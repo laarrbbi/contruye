@@ -30,6 +30,10 @@ return [
     'anthropic' => [
         // Server side only (constitution V: secrets fail closed).
         'api_key' => env('ANTHROPIC_API_KEY'),
+        // Where the requests, and so the key, go. Said here and passed to the SDK, which would
+        // otherwise take the machine's ANTHROPIC_BASE_URL: a variable some hosts set for their own
+        // tools would send the key to them. Change it only for a gateway of your own.
+        'base_url' => env('ASSISTANT_API_BASE_URL', 'https://api.anthropic.com'),
         // A request that takes longer is cut, and the student's credits come back.
         'timeout' => (float) env('ASSISTANT_TIMEOUT', 45),
         'max_retries' => (int) env('ASSISTANT_MAX_RETRIES', 1),

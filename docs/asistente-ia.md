@@ -161,6 +161,12 @@ es quitar uno de `assistant.cascade`. Cualquiera de esos cambios es una versión
 - **La clave no sale del servidor.** El navegador solo habla con esta API; la clave
   (`ANTHROPIC_API_KEY`) no se registra, no se devuelve, no está en ningún rastro.
   `app:check-secrets --strict` falla si el asistente está activado sin clave.
+  Y va solo a donde la aplicación dice (`assistant.anthropic.base_url`, la API de Anthropic): el
+  SDK, por su cuenta, tomaría la dirección de la variable `ANTHROPIC_BASE_URL` de la máquina, y una
+  máquina que la tuviera para otra cosa habría recibido la clave. La clave se escribe en el almacén
+  de secretos de donde corre el programa (el `.env` del servidor, las variables de Vercel), nunca
+  en un chat, un correo ni un archivo del repositorio; una clave que haya pasado por ahí se revoca
+  y se crea otra.
 - **Filtro de entrada** (`Guard::question`): limpia caracteres invisibles y de dirección, pliega
   las letras parecidas (NFKC), impide que una pregunta cierre las etiquetas en que viaja, y contesta
   él mismo —sin llamar al modelo y sin gastar créditos— los intentos claros: saltarse las
@@ -246,3 +252,11 @@ días.
    pierde el «Pronto» y los alumnos matriculados ven el chat.
 
 `/admin/assistant` dice en todo momento qué falta.
+
+**Ensayar antes de abrir** (`deploy/assistant-rehearsal.sh`): la misma evaluación, con el modelo
+real, sobre una base de datos de usar y tirar (el curso y sus traducciones en un archivo SQLite,
+su índice, la comprobación de la búsqueda y las 29 preguntas). Sirve para probar un cambio antes
+de desplegarlo y para medir lo que cuesta de verdad una respuesta; no abre nada, porque la pasada
+que cuenta es la del servidor, sobre su base de datos. Necesita `ANTHROPIC_API_KEY` en el entorno
+de quien lo lanza y gasta lo que una evaluación; `--list` enseña los casos sin llamar a nadie y
+`--case=…` lanza solo algunos.

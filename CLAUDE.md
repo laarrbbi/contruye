@@ -66,6 +66,7 @@ public coupon codes. It refuses to run in production; a live database is filled 
 | Course translations: check / load | `docker compose exec -T php php artisan app:check-translations` · `… db:seed --class=CourseTranslationSeeder` |
 | Deploy / backups | `deploy/README.md` — `deploy/deploy.sh`, `deploy/backup.sh`, `deploy/restore-drill.sh` |
 | Benchmark | `docker compose exec -T php php artisan bench:endpoints` |
+| Nicolás IA: search check (free) / evaluation rehearsed on a scratch database (real model, costs) | `docker compose exec -T php php artisan assistant:retrieval` · `deploy/assistant-rehearsal.sh` (needs `ANTHROPIC_API_KEY` in the environment; never take a key through chat) |
 | Company directory: import | `docker compose exec -T php php artisan directory:import <file.xlsx>…` (Orbis export; see README «Directorio de empresas» on data rights) |
 | Front-end build / lint | `npm --prefix web run build` · `npm --prefix web run lint` |
 | Financial templates (engine = Excel; service) | `npm --prefix curso/2_plantilla_financiera/motor test` (the package's 44 checks) · `npm --prefix financials test` |
@@ -156,7 +157,9 @@ makes that work lives in `docker/mysql-test/`.
   only when `ASSISTANT_ENABLED`, the key, and `assistant:eval` passed for it (the search check
   first, then every model of the cascade answering its own cases); a version is the prompt, the
   tools, the models and their budgets, the router, the search settings and the index. Admins can
-  try it once the key is set. Tests use `Tests\Support\FakeLlm`, never the network.
+  try it once the key is set. The key is sent only to the address the app names
+  (`assistant.anthropic.base_url`), never to the machine's `ANTHROPIC_BASE_URL`. Tests use
+  `Tests\Support\FakeLlm`, never the network.
 - Aprendizaje 3D (`/learn/<slug>/mundo-3d`, `World3DPage`, `components/world3d/`,
   `config/course_world.php`, `CourseWorldController`, `docs/aprendizaje-3d.md`): a three.js town with
   the institutions the course sends the promoter to and, in the middle, the plot where the course's

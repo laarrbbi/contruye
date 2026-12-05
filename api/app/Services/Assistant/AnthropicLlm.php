@@ -12,7 +12,9 @@ use Anthropic\Core\Exceptions\RateLimitException;
 /**
  * Claude, through the official PHP SDK (anthropic-ai/sdk). The key is read
  * from config/assistant.php on the server and handed to the SDK only: it is
- * never logged and never part of an error message.
+ * never logged and never part of an error message, and it is sent to the
+ * address the app names (assistant.anthropic.base_url), not to whatever
+ * ANTHROPIC_BASE_URL the machine happens to have.
  *
  * - The system prompt and the tools are the stable prefix, cached (prompt
  *   caching, the breakpoint on the last system block); the question and the
@@ -129,10 +131,16 @@ final class AnthropicLlm implements Llm
 
         return $this->client ??= new Client(
             apiKey: $key,
+            // The key goes where the requests go: the address is the app's own setting, never
+            // the machine's ANTHROPIC_BASE_URL, which the SDK reads when none is passed.
+            baseUrl: (string) config('assistant.anthropic.base_url'),
             requestOptions: [
                 'timeout' => (float) config('assistant.anthropic.timeout'),
                 'maxRetries' => (int) config('assistant.anthropic.max_retries'),
             ],
+            // Nor does it read the machine's ANTHROPIC_OPEN_TELEMETRY_* variables: no question
+            // or course text is exported as a trace unless the app is written to do it.
+            openTelemetry: false,
         );
     }
 }
