@@ -253,6 +253,15 @@ export function World3DPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // The building can be looked into once the student's own module has put it up,
+  // and a step's works watched once more: both stand in one group under the scene.
+  const built = useMemo(
+    () => tour === null && world.data !== undefined && piecesAt(world.data, index).some((key) => key.startsWith('site.structure.')),
+    [tour, world.data, index],
+  )
+  const canReplay = !reduced && tour === null && step !== null && (step.adds.length > 0 || step.show.length > 0)
+  const worksShown = canReplay || built
+
   // ── The panels' room: the scene centres what it shows in the free part ──
   const header = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLElement>(null)
@@ -270,10 +279,13 @@ export function World3DPage() {
       setUnder(foot)
       setHead(s && h ? Math.max(0, Math.round(h.bottom - s.top)) : 0)
       const rtl = document.documentElement.dir === 'rtl'
+      // The works' buttons stand on the bar and the subtitle on them: the scene keeps clear of both.
+      const band = worksShown ? WORKS_BAR + 8 : 0
       scene.current?.setInsets({
         right: isWide && p ? (rtl ? -1 : 1) * (p.width + 32) : 0,
-        bottom: foot + (isWide ? 0 : 8),
+        bottom: foot + (isWide ? 0 : 8) + band,
         top: h ? h.height + 16 : 0,
+        caption: foot + (isWide ? 12 : 8) + band,
       })
     }
     measure()
@@ -284,7 +296,7 @@ export function World3DPage() {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [ready, wide, sheetOpen, world.data, moduleRow?.id, tour, index, i18n.language])
+  }, [ready, wide, sheetOpen, world.data, moduleRow?.id, tour, index, i18n.language, worksShown])
 
   // ── How the building is looked at: as the step says, or as the student asks on that step ──
   const lookKey = `${moduleRow?.id ?? 0}:${index}:${tour ?? ''}`
@@ -343,18 +355,12 @@ export function World3DPage() {
     h.setMode({ cutaway: xray ? 1 : 0, plan: plan ? 1 : 0, dusk: ended ? (row?.dusk ?? 0) : (world.data?.start_dusk ?? 0) })
   }, [ready, overview.data, moduleRow, world.data, index, total, tour, xray, plan])
 
-  // The building can be looked into once the student's own module has put it up.
-  const built = useMemo(
-    () => tour === null && world.data !== undefined && piecesAt(world.data, index).some((key) => key.startsWith('site.structure.')),
-    [tour, world.data, index],
-  )
   const toggleXray = () => setLook({ at: lookKey, xray: !xray, plan })
   const togglePlan = () => {
     setLook({ at: lookKey, xray, plan: !plan })
     scene.current?.focus(plan ? (step?.place ?? 'site') : 'site', { view: plan ? undefined : 'plan' })
   }
   // The works of the step, once more: what stood before it, then the step.
-  const canReplay = !reduced && tour === null && step !== null && (step.adds.length > 0 || step.show.length > 0)
   const replay = () => {
     const h = scene.current
     if (!h || !world.data || !step) return
@@ -362,11 +368,6 @@ export function World3DPage() {
     h.setPieces(piecesAt(world.data, index))
     h.focus(step.place, { view: plan ? 'plan' : undefined })
   }
-  // The subtitle stands on the bar, or on the works' buttons where the step has them.
-  const worksShown = canReplay || built
-  useEffect(() => {
-    scene.current?.setInsets({ caption: under + (wide ? 12 : 8) + (worksShown ? WORKS_BAR + 8 : 0) })
-  }, [ready, under, wide, worksShown])
 
   // The tour moves on by itself; the construction module takes longer to watch.
   useEffect(() => {
