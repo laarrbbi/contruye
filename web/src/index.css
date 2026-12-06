@@ -1116,6 +1116,45 @@ html.lenis {
     color: #006ffe;
   }
 }
+/* What the works are doing, said under them («Estructura · Armaduras»), and
+   what a part is, where it was touched. Neither takes a tap. */
+.w3d-caption,
+.w3d-tip {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+  border-radius: 9999px;
+  background: rgb(20 26 34 / 0.86);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 8px 22px -10px rgb(20 26 34 / 0.6);
+  backdrop-filter: blur(6px);
+}
+.w3d-caption {
+  position: absolute;
+  max-width: calc(100% - 1.5rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.8rem;
+  opacity: 0;
+  transform: translate(-50%, 6px);
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+.w3d-caption.is-on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.w3d-tip {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.72rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .w3d-caption {
+    transition: none;
+  }
+}
 @keyframes w3d-pop {
   from {
     opacity: 0;

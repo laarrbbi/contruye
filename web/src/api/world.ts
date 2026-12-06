@@ -37,12 +37,19 @@ export interface WorldTax {
   note: string | null
 }
 
-/** A row of the module's «Dónde ir» table, cell by cell, as the course writes it. */
+/**
+ * A row of the module's «Dónde ir» table, cell by cell, as the course writes
+ * it, each under the heading its column has in that module («Qué pides»,
+ * «Cuándo»…). A column the module's table does not have is null, cell and heading.
+ */
 export interface WorldWhere {
   institution_html: string | null
   ask_html: string | null
+  ask_label: string | null
   get_html: string | null
+  get_label: string | null
   plazo_html: string | null
+  plazo_label: string | null
 }
 
 export interface WorldStep {
@@ -66,11 +73,18 @@ export interface WorldStep {
   warning_html: string | null
   taxes: WorldTax[]
   checklist: { id: number; order: number; text_html: string | null; checked: boolean }[]
+  /**
+   * What the step builds, takes away and shows only while it lasts: a piece of
+   * the engine, or a piece and where its film stops (`site.facade.2@0.72`).
+   */
   adds: string[]
   removes: string[]
   show: string[]
   emit: ('paper' | 'tax' | 'stamp')[]
+  /** The building seen through: its installations. */
   cutaway: boolean
+  /** A floor of homes opened from above. */
+  plan: boolean
 }
 
 export interface WorldModule {
@@ -83,6 +97,8 @@ export interface WorldModule {
   region: { name: string; itp: number; ajd: number } | null
   content_locale: string
   steps: WorldStep[]
+  /** The course's own words for what the works name while they are shown, by the engine's key. */
+  terms: Record<string, string>
   checklist_total: number
   /** Every item of the module with the student's tick (the steps name most of them, not all). */
   checklist: { id: number; checked: boolean }[]
@@ -132,14 +148,26 @@ export function lessonName(title: string): string {
   return at >= 0 ? title.slice(at + 3).trim() : title
 }
 
-/** What stands at a given step: the module's start, with every step's additions and removals up to it. */
-export function piecesAt(world: WorldModule, index: number): string[] {
+/** `site.facade.2@0.72` → `site.facade.2`. */
+const pieceOf = (entry: string) => {
+  const at = entry.indexOf('@')
+  return at < 0 ? entry : entry.slice(0, at)
+}
+
+/**
+ * What stands at a given step: the module's start, with every step's
+ * additions and removals up to it, and what that step alone shows. A piece
+ * added again further on (`site.roof@0.38`, then `site.roof@0.52`) is the
+ * same piece, further built.
+ */
+export function piecesAt(world: Pick<WorldModule, 'start' | 'end' | 'steps'>, index: number): string[] {
   if (index >= world.steps.length) return world.end
-  const set = new Set(world.start)
+  const standing = new Map<string, string>()
+  for (const entry of world.start) standing.set(pieceOf(entry), entry)
   for (let i = 0; i <= index && i < world.steps.length; i++) {
-    for (const key of world.steps[i].adds) set.add(key)
-    for (const key of world.steps[i].removes) set.delete(key)
+    for (const entry of world.steps[i].adds) standing.set(pieceOf(entry), entry)
+    for (const entry of world.steps[i].removes) standing.delete(pieceOf(entry))
   }
-  if (index >= 0) for (const key of world.steps[index].show) set.add(key)
-  return [...set]
+  if (index >= 0) for (const entry of world.steps[index].show) standing.set(pieceOf(entry), entry)
+  return [...standing.values()]
 }

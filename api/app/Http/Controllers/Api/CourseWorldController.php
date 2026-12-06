@@ -33,9 +33,15 @@ use Illuminate\Http\Request;
  * papers, taxes (at the rates in force, ITP and AJD those of the student's
  * region), the checklist items with the student's ticks, the place the camera
  * flies to and what gets built; at an institution, the module's «Dónde ir»
- * row and the student's own office (Anexo A), the websites the lesson names,
- * its «Errores típicos». Behind the module's gate and metered, like the
- * lesson's text; the course's words carry the reader's fingerprint.
+ * row (each cell with the heading its column has in that module's table) and
+ * the student's own office (Anexo A), the websites the lesson names, its
+ * «Errores típicos». What gets built goes out as the script writes it: a
+ * piece, or a piece and where its film stops (`site.facade.2@0.72`), with the
+ * step's view of it (`cutaway`, the X-ray; `plan`, a floor opened from
+ * above). With the steps, the module's `terms`: the course's own words for
+ * what the works name while they are shown, by the engine's key. Behind the
+ * module's gate and metered, like the lesson's text; the course's words carry
+ * the reader's fingerprint.
  */
 class CourseWorldController extends Controller
 {
@@ -93,7 +99,8 @@ class CourseWorldController extends Controller
         $checked = $user->checkedChecklistItems()->where('checklist_items.module_id', $module->id)->pluck('checklist_items.id')->all();
         $parameters = LegalParameter::query()->pluck('value', 'code');
         $region = $this->region($user);
-        $previous = $course->modules()->where('kind', '!=', Module::KIND_FINANCIALS)->where('order', '<', $module->order)->orderByDesc('order')->value('order');
+        // The module before this one. `max`, not a descending order: the relation is already ordered by `order`, upwards.
+        $previous = $course->modules()->where('kind', '!=', Module::KIND_FINANCIALS)->where('order', '<', $module->order)->max('order');
         $where = CourseTables::whereToGo($module);
         $offices = $user->province_id === null ? null
             : ProvinceGuide::query()->where('province_id', $user->province_id)->first()?->phaseRows($module->order);
@@ -118,11 +125,15 @@ class CourseWorldController extends Controller
                 'figures' => $step['figures'] ?? [],
                 'plazo' => $step['plazo'] ?? null,
                 'quote_rows' => $this->quoteRows($step, $user),
+                // A column the module's table does not have is null, cell and heading.
                 'where' => array_values(array_filter(array_map(fn (int $row) => isset($where[$row]) ? [
                     'institution_html' => self::cell($where[$row]['institution'], $user),
                     'ask_html' => self::cell($where[$row]['ask'], $user),
+                    'ask_label' => $where[$row]['labels']['ask'],
                     'get_html' => self::cell($where[$row]['get'], $user),
+                    'get_label' => $where[$row]['labels']['get'],
                     'plazo_html' => self::cell($where[$row]['plazo'], $user),
+                    'plazo_label' => $where[$row]['labels']['plazo'],
                 ] : null, $step['where'] ?? []))),
                 // The student's own offices (Anexo A); null when they have not said their province.
                 'offices' => ($step['offices'] ?? []) === [] ? [] : ($offices === null ? null : array_values(array_filter(array_map(
@@ -142,6 +153,7 @@ class CourseWorldController extends Controller
                 'show' => $step['show'] ?? [],
                 'emit' => $step['emit'] ?? [],
                 'cutaway' => (bool) ($step['cutaway'] ?? false),
+                'plan' => (bool) ($step['plan'] ?? false),
             ];
         }
 
@@ -163,6 +175,8 @@ class CourseWorldController extends Controller
             // The course is written in Spanish; the 3D script's translations come with the course's (traducciones/).
             'content_locale' => 'es',
             'steps' => $steps,
+            // The module's words for what its works name; an object, also when it names nothing.
+            'terms' => (object) ($config['terms'][$module->order] ?? []),
             'checklist_total' => $items->count(),
             // Every item of the module with the student's tick, the ones no step names included.
             'checklist' => $items->map(fn (ChecklistItem $item) => ['id' => $item->id, 'checked' => in_array($item->id, $checked, true)])->values(),

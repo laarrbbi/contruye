@@ -29,14 +29,14 @@ function Outcome({ phase }: { phase: WorldPhase | null }) {
   )
 }
 
-/** The first time: what to click, in four lines. Also behind the «?» button. */
+/** The first time: what to click, in five lines. Also behind the «?» button. */
 export function HowItWorks({ onDone, className, phone }: { onDone?(): void; className?: string; phone?: boolean }) {
   const { t } = useTranslation()
   return (
     <div className={cn('rounded-xl bg-plume p-4 text-white', className)}>
       <p className="text-[0.95rem] font-bold">{t('world3d.howTitle')}</p>
       <ol className="mt-2.5 space-y-2 text-sm leading-snug text-white/85">
-        {[1, 2, 3, 4].map((n) => (
+        {[1, 2, 3, 4, 5].map((n) => (
           <li key={n} className="flex gap-2.5">
             <span aria-hidden className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-bold">
               {n}
@@ -261,6 +261,7 @@ export function ModuleSoonPanel({
   slug,
   module,
   total,
+  scripted,
   firstScripted,
   onSelectModule,
   onTour,
@@ -268,6 +269,8 @@ export function ModuleSoonPanel({
   slug: string
   module: WorldOverviewModule
   total: number
+  /** The modules that have their steps in 3D, by number. */
+  scripted: number[]
   firstScripted: WorldOverviewModule | null
   onSelectModule(moduleId: number): void
   onTour(): void
@@ -283,7 +286,10 @@ export function ModuleSoonPanel({
         </h2>
         <Outcome phase={module.phase} />
       </div>
-      <p className="text-sm leading-relaxed text-foreground/75">{module.is_locked ? t('world3d.lockedText') : t('world3d.soonText')}</p>
+      <p className="text-sm leading-relaxed text-foreground/75">
+        {module.is_locked ? t('world3d.lockedText') : t('world3d.soonText')}
+        {!module.is_locked && scripted.length > 0 && <> {t('world3d.soonScripted', { list: scripted.map((number) => t('world3d.module', { number })).join(' · ') })}</>}
+      </p>
       <div className="space-y-2">
         {module.is_locked && (
           <Link to={`/checkout/${slug}?modules=${module.id}`} className={PRIMARY}>

@@ -253,9 +253,10 @@ export function StepPanel(props: StepPanelProps) {
                     }}
                   />
                   <dl className="mt-2.5 grid gap-2">
-                    <WhereLine label={t('world3d.ask')} html={row.ask_html} lang={locale} />
-                    <WhereLine label={t('world3d.get')} html={row.get_html} lang={locale} />
-                    <WhereLine label={t('world3d.when')} html={row.plazo_html} lang={locale} strong />
+                    {/* Each cell under the heading its column has in this module's table («Qué pides», «Cuándo»…). */}
+                    <WhereLine label={row.ask_label ?? t('world3d.ask')} html={row.ask_html} lang={locale} />
+                    <WhereLine label={row.get_label ?? t('world3d.get')} html={row.get_html} lang={locale} />
+                    <WhereLine label={row.plazo_label ?? t('world3d.when')} html={row.plazo_html} lang={locale} strong />
                   </dl>
                 </div>
               ))}

@@ -161,18 +161,24 @@ makes that work lives in `docker/mysql-test/`.
   (`assistant.anthropic.base_url`), never to the machine's `ANTHROPIC_BASE_URL`. Tests use
   `Tests\Support\FakeLlm`, never the network.
 - Aprendizaje 3D (`/learn/<slug>/mundo-3d`, `World3DPage`, `components/world3d/`,
-  `config/course_world.php`, `CourseWorldController`, `docs/aprendizaje-3d.md`): a three.js town with
-  the institutions the course sends the promoter to and, in the middle, the plot where the course's
-  own example (B+5, 18 homes) is built module after module. A module's script (steps with the
-  lesson's verbatim words, papers, taxes at the rates in force, checklist, place, what gets built) is
-  served behind the module's gate and metered; the geometry is in the bundle. A step can also show,
-  in the course's words, its «Dónde ir» row, the student's own office (Anexo A), the lesson's
-  websites and «Errores típicos» (`where`, `offices`, `links`, `warning`; `CourseTables` reads the
-  tables, and the modules are named by the introduction's «Las 12 fases»). The step lives in the
-  address (`?paso=`) and this browser remembers each module's (`hud/memory.ts`), so the lesson and
-  its video are left and come back to. `CourseWorldTest`
-  checks every quote and name is the course's and every piece/place exists in the engine. Module 1
-  is scripted; the others have their end states (the «whole promotion» tour) and wait for theirs:
+  `config/course_world.php`, `CourseWorldController`, `docs/aprendizaje-3d.md`): a three.js town
+  with the institutions the course sends the promoter to and, in the middle, the plot where the
+  course's own example (B+5, 18 homes) is built module after module. A module's script (steps with
+  the lesson's verbatim words, papers, taxes at the rates in force, checklist, place, what gets
+  built) is served behind the module's gate and metered; the geometry is in the bundle. A step can
+  also show, in the course's words, its «Dónde ir» row, the student's own office (Anexo A), the
+  lesson's websites and «Errores típicos» (`where`, `offices`, `links`, `warning`; `CourseTables`
+  reads the tables, and the modules are named by the introduction's «Las 12 fases»). The step lives
+  in the address (`?paso=`) and this browser remembers each module's (`hud/memory.ts`), so the
+  lesson and its video are left and come back to. The works are films (`kit.ts` `film`,
+  `siteWorks.ts`, `siteFitout.ts`): a piece is built part after part, and a step can stop it where
+  the lesson does (`site.facade.2@0.72`: the three layers up, no joinery yet), show itself in X-ray
+  (`cutaway`) or with the second floor opened from above (`plan`). While something is built a
+  subtitle names the stage and the operation, and a tap on a part names it, in the module's own
+  words (`terms`, by module, served with the script; `terms.ts` has the keys); what the course does
+  not name is drawn and left unnamed. `CourseWorldTest` checks every quote, name and term is the
+  course's, every piece/place/term exists in the engine and no film is left half-way. Modules 1 and
+  6 are scripted; the others have their end states (the «whole promotion» tour) and wait for theirs:
   their storyboard drafts, quotes checked against the course, are in `docs/aprendizaje-3d/`.
 - Data centers (`/data-centers`, `DataCentersPage`, `SeoPageController::dataCenters`): the next
   course, announced and nothing more (no programme, price or date until there is one); a sign-up to

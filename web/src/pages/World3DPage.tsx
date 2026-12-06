@@ -17,11 +17,14 @@ import {
   Home,
   Landmark,
   Layers,
+  LayoutGrid,
   ListOrdered,
   Minus,
   Pause,
   Play,
   Plus,
+  RotateCcw,
+  ScanEye,
   Volume2,
   VolumeX,
 } from 'lucide-react'
@@ -47,6 +50,10 @@ import type { WorldHandle } from '@/components/world3d/worldScene'
 import { cn } from '@/lib/utils'
 import { useLearn } from '@/api/learn'
 import { CourseReferencesProvider } from '@/components/course/CourseReferences'
+
+/** In the tour, the works of Module 6 are a time-lapse: this long, in seconds, and what the tour waits for them. */
+const TOUR_WORKS = 16
+const TOUR_WAIT = { works: 19000, other: 6500 }
 
 const CARD = 'rounded-2xl border border-white/60 bg-white/[0.93] shadow-[0_10px_40px_-16px_rgb(20_26_34/0.45)] backdrop-blur-md'
 // A bottom sheet on a phone, built on the dialog.
@@ -208,6 +215,9 @@ export function World3DPage() {
   const placeNameRef = useRef(placeName)
   placeNameRef.current = placeName
   const pickRef = useRef<(key: PlaceKey) => void>(() => {})
+  // The course's own words for what the works name: they come with the module's script.
+  const termsRef = useRef<Record<string, string>>({})
+  termsRef.current = world.data?.terms ?? {}
 
   useEffect(() => {
     let disposed = false
@@ -219,6 +229,7 @@ export function World3DPage() {
         reduced,
         maxPixelRatio: window.matchMedia('(pointer: coarse)').matches ? 1.75 : 2,
         placeName: (key) => placeNameRef.current(key),
+        term: (key) => termsRef.current[key] ?? null,
         onPick: (key) => pickRef.current(key),
         onFirstFrame: () => setReady(true),
         onFail: () => setFailed(true),
@@ -266,15 +277,26 @@ export function World3DPage() {
     }
   }, [ready, wide, sheetOpen, world.data, moduleRow?.id, tour, index, i18n.language])
 
+  // ── How the building is looked at: as the step says, or as the student asks on that step ──
+  const lookKey = `${moduleRow?.id ?? 0}:${index}:${tour ?? ''}`
+  const [look, setLook] = useState<{ at: string; xray: boolean; plan: boolean } | null>(null)
+  const asked = look?.at === lookKey ? look : null
+  const xray = asked?.xray ?? (tour === null && step?.cutaway === true)
+  const plan = asked?.plan ?? (tour === null && step?.plan === true)
+
   // ── What the scene shows: the step, or the module's start and end ──────
+  // A step next to the one shown is played from it (forwards, its works are
+  // built; backwards, undone). A jump, or the first sight of a module, sets
+  // what stood before the step and plays only the step's own works.
+  const shown = useRef<{ module: number; index: number } | null>(null)
   useEffect(() => {
     const h = scene.current
     if (!h || !ready || !overview.data || !moduleRow) return
     h.setAutoRotate(tour !== null)
     if (tour !== null) {
       const done = tour === 0 ? null : overview.data.modules[tour - 1]
-      h.setPieces(done?.end ?? overview.data.start)
-      h.setMode({ cutaway: 0, dusk: done?.dusk ?? 0 })
+      shown.current = null
+      h.setPieces(done?.end ?? overview.data.start, { within: TOUR_WORKS })
       h.setActive([])
       h.focus('site')
       return
@@ -282,28 +304,55 @@ export function World3DPage() {
     if (!world.data) {
       // A module without its script yet (or locked): how the plot stands once it is done.
       const done = overview.data.modules.find((m) => m.id === moduleRow.id)
+      shown.current = null
       h.setPieces(done?.end ?? overview.data.start)
-      h.setMode({ cutaway: 0, dusk: done?.dusk ?? 0 })
       h.setActive(['site'])
       h.focus('site')
       return
     }
+    const last = shown.current
+    const next = last !== null && last.module === moduleRow.id && Math.abs(last.index - index) <= 1
+    if (!next && index >= 0) h.setPieces(piecesAt(world.data, index - 1), { instant: true })
     h.setPieces(piecesAt(world.data, index))
+    shown.current = { module: moduleRow.id, index }
     if (step) {
-      h.focus(step.place)
+      h.focus(step.place, { view: step.plan ? 'plan' : undefined })
       h.setActive([step.place])
-      h.setMode({ cutaway: step.cutaway ? 1 : 0, dusk: world.data.start_dusk })
       const timers = step.emit.map((kind, i) => window.setTimeout(() => h.emit(step.place, kind), 1300 + i * 450))
       return () => timers.forEach((id) => window.clearTimeout(id))
     }
-    const finished = index >= total
     h.focus('site')
     h.setActive(['site'])
-    h.setMode({
-      cutaway: 0,
-      dusk: finished ? (overview.data.modules.find((m) => m.id === moduleRow.id)?.dusk ?? 0) : world.data.start_dusk,
-    })
   }, [ready, overview.data, moduleRow, world.data, index, step, total, tour])
+
+  // The light of the hour and the way the building is opened.
+  useEffect(() => {
+    const h = scene.current
+    if (!h || !ready || !overview.data || !moduleRow) return
+    const row = tour !== null ? (tour === 0 ? null : overview.data.modules[tour - 1]) : overview.data.modules.find((m) => m.id === moduleRow.id)
+    const ended = tour !== null || !world.data || index >= total
+    h.setMode({ cutaway: xray ? 1 : 0, plan: plan ? 1 : 0, dusk: ended ? (row?.dusk ?? 0) : (world.data?.start_dusk ?? 0) })
+  }, [ready, overview.data, moduleRow, world.data, index, total, tour, xray, plan])
+
+  // The building can be looked into once the student's own module has put it up.
+  const built = useMemo(
+    () => tour === null && world.data !== undefined && piecesAt(world.data, index).some((key) => key.startsWith('site.structure.')),
+    [tour, world.data, index],
+  )
+  const toggleXray = () => setLook({ at: lookKey, xray: !xray, plan })
+  const togglePlan = () => {
+    setLook({ at: lookKey, xray, plan: !plan })
+    scene.current?.focus(plan ? (step?.place ?? 'site') : 'site', { view: plan ? undefined : 'plan' })
+  }
+  // The works of the step, once more: what stood before it, then the step.
+  const canReplay = !reduced && tour === null && step !== null && (step.adds.length > 0 || step.show.length > 0)
+  const replay = () => {
+    const h = scene.current
+    if (!h || !world.data || !step) return
+    h.setPieces(piecesAt(world.data, index - 1), { instant: true })
+    h.setPieces(piecesAt(world.data, index))
+    h.focus(step.place, { view: plan ? 'plan' : undefined })
+  }
 
   // The tour moves on by itself; the construction module takes longer to watch.
   useEffect(() => {
@@ -314,7 +363,7 @@ export function World3DPage() {
       return () => window.clearTimeout(id)
     }
     // The end of Module 6 is the building going up: it gets the time to be watched.
-    const wait = overview.data.modules[tour - 1]?.order === 6 ? 15000 : 6500
+    const wait = overview.data.modules[tour - 1]?.order === 6 ? TOUR_WAIT.works : TOUR_WAIT.other
     const id = window.setTimeout(() => setTour((v) => (v === null ? null : v + 1)), wait)
     return () => window.clearTimeout(id)
   }, [tour, overview.data])
@@ -477,7 +526,17 @@ export function World3DPage() {
   let panelContent: ReactNode = null
   if (moduleRow && tour === null) {
     if (!scripted) {
-      panelContent = <ModuleSoonPanel slug={slug ?? ''} module={moduleRow} total={modules.length} firstScripted={firstScripted} onSelectModule={selectModule} onTour={startTour} />
+      panelContent = (
+        <ModuleSoonPanel
+          slug={slug ?? ''}
+          module={moduleRow}
+          total={modules.length}
+          scripted={modules.filter((m) => m.steps > 0).map((m) => m.order)}
+          firstScripted={firstScripted}
+          onSelectModule={selectModule}
+          onTour={startTour}
+        />
+      )
     } else if (world.isError) {
       panelContent = (
         <div role="alert" className="space-y-3 p-5 text-sm">
@@ -569,6 +628,21 @@ export function World3DPage() {
       <ToolButton label={labelsOn ? t('world3d.labelsOff') : t('world3d.labelsOn')} pressed={labelsOn} onClick={() => setLabelsOn((v) => !v)}>
         {labelsOn ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
       </ToolButton>
+      {canReplay && (
+        <ToolButton label={t('world3d.replay')} onClick={replay}>
+          <RotateCcw className="h-5 w-5" />
+        </ToolButton>
+      )}
+      {built && (
+        <>
+          <ToolButton label={xray ? t('world3d.xrayOff') : t('world3d.xrayOn')} pressed={xray} onClick={toggleXray}>
+            <ScanEye className="h-5 w-5" />
+          </ToolButton>
+          <ToolButton label={plan ? t('world3d.planOff') : t('world3d.planOn')} pressed={plan} onClick={togglePlan}>
+            <LayoutGrid className="h-5 w-5" />
+          </ToolButton>
+        </>
+      )}
       {narration.supported && (
         <ToolButton label={voiceOn ? t('world3d.voiceOff') : t('world3d.voiceOn')} pressed={voiceOn} onClick={() => setVoiceOn((v) => !v)}>
           {voiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}

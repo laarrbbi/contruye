@@ -13,8 +13,10 @@ use Illuminate\Support\Facades\DB;
 
 /*
  * The 3D world of the course (config/course_world.php): its script quotes the
- * instructor and names only what the course names; it only calls pieces and
- * places the 3D engine has; and a module's steps reach its owners only.
+ * instructor and names only what the course names, the parts of the works
+ * included (`terms`); it only calls pieces, places and terms the 3D engine
+ * has, and leaves no film of the works half-way; and a module's steps reach
+ * its owners only.
  */
 
 /** A module's file of the package, as delivered. */
@@ -83,6 +85,29 @@ function worldEngineKeys(string $kind): array
     }
 
     return array_values(array_unique($keys));
+}
+
+/**
+ * A piece as a script writes it: its key and how far its film runs, the whole
+ * of it unless the script stops it part-way (`site.facade.2@0.72`).
+ *
+ * @return array{0: string, 1: float}
+ */
+function worldPiece(string $piece): array
+{
+    return preg_match('/^(.+)@(0\.\d+|1)$/', $piece, $m) === 1 ? [$m[1], (float) $m[2]] : [$piece, 1.0];
+}
+
+/** @return list<string> what the engine can name while the works are shown (terms.ts) */
+function worldEngineTerms(): array
+{
+    $source = (string) file_get_contents(base_path('../web/src/components/world3d/terms.ts'));
+    if (preg_match('/export const TERMS = \[(.*?)\] as const/s', $source, $list) !== 1) {
+        return [];
+    }
+    preg_match_all("/'([a-z_]+)'/", $list[1], $m);
+
+    return $m[1];
 }
 
 it('quotes the lessons as written and names only what the course names', function () {
@@ -155,6 +180,17 @@ it('quotes the lessons as written and names only what the course names', functio
             }
         }
     }
+
+    // What the works name while they are shown, they name in that module's own words.
+    expect($config['terms'])->not->toBeEmpty();
+    foreach ($config['terms'] as $order => $terms) {
+        expect($config['steps'])->toHaveKey($order);
+        $flat = preg_replace('/\s+/u', ' ', worldModuleText($order));
+        foreach ($terms as $key => $words) {
+            expect(trim($words))->toBe($words)->not->toBe('')
+                ->and(mb_stripos($flat, $words))->not->toBeFalse("Módulo {$order}: the course does not say «{$words}» ({$key})");
+        }
+    }
 });
 
 it('calls only on pieces and places the 3D engine has', function () {
@@ -165,13 +201,17 @@ it('calls only on pieces and places the 3D engine has', function () {
     expect($pieces)->toContain('plot.ground', 'plot.fence', 'site.structure.5', 'site.facade.0', 'site.keys', 'place.oficina_ventas')
         ->and($places)->toContain('site', 'ayuntamiento', 'notaria', 'registro_propiedad', 'hacienda');
 
+    // Where the plot starts and where each module leaves it: whole pieces.
     $used = $config['start'];
     foreach ($config['modules'] as $module) {
         $used = [...$used, ...$module['end']];
     }
     foreach ($config['steps'] as $steps) {
         foreach ($steps as $step) {
-            $used = [...$used, ...($step['adds'] ?? []), ...($step['removes'] ?? []), ...($step['show'] ?? [])];
+            // In a step a piece's film can stop part-way: `key@fraction`.
+            foreach ([...($step['adds'] ?? []), ...($step['removes'] ?? []), ...($step['show'] ?? [])] as $piece) {
+                $used[] = worldPiece($piece)[0];
+            }
             expect($places)->toContain($step['place']);
             expect(array_diff($step['emit'] ?? [], ['paper', 'tax', 'stamp']))->toBe([]);
             foreach ($step['taxes'] ?? [] as $tax) {
@@ -180,19 +220,39 @@ it('calls only on pieces and places the 3D engine has', function () {
         }
     }
     expect(array_values(array_diff(array_unique($used), $pieces)))->toBe([]);
+});
 
-    // Every module's script ends where the module says it ends.
+it('names the works with the terms the 3D engine has, each with a module\'s words', function () {
+    $config = config('course_world');
+    $terms = worldEngineTerms();
+    expect($terms)->toContain('foundation', 'rebar', 'lift');
+    $named = [];
+    foreach ($config['terms'] as $order => $words) {
+        expect(array_values(array_diff(array_keys($words), $terms)))->toBe([], "Módulo {$order}: terms the engine does not have");
+        $named = [...$named, ...array_keys($words)];
+    }
+    expect(array_values(array_diff($terms, $named)))->toBe([], 'terms.ts has names no module gives words to');
+});
+
+it('ends every script where its module says it ends, with no film left half-way', function () {
+    $config = config('course_world');
+
+    // From where the module before left the plot, a film only runs forward
+    // (`show` builds nothing) and the last step leaves the module's `end`.
     foreach ($config['steps'] as $order => $steps) {
         $previous = $order === 1 ? $config['start'] : $config['modules'][$order - 1]['end'];
-        $state = array_flip($previous);
-        foreach ($steps as $step) {
-            foreach ($step['adds'] ?? [] as $key) {
-                $state[$key] = true;
+        $state = array_fill_keys($previous, 1.0);
+        foreach ($steps as $i => $step) {
+            foreach ($step['adds'] ?? [] as $piece) {
+                [$key, $at] = worldPiece($piece);
+                expect($at > ($state[$key] ?? 0.0))->toBeTrue("Módulo {$order}, paso ".($i + 1).": «{$piece}» does not take its film further");
+                $state[$key] = $at;
             }
-            foreach ($step['removes'] ?? [] as $key) {
-                unset($state[$key]);
+            foreach ($step['removes'] ?? [] as $piece) {
+                unset($state[worldPiece($piece)[0]]);
             }
         }
+        expect(array_keys(array_filter($state, fn (float $at) => $at < 1.0)))->toBe([], "Módulo {$order}: a film is left half-way");
         $end = array_keys($state);
         sort($end);
         $expected = $config['modules'][$order]['end'];
@@ -227,7 +287,15 @@ it('serves a module\'s steps to its owners only, with the student\'s regional ra
         ->and($overview['modules'][0]['phase'])->toBe(['name' => 'Solar', 'outcome' => 'Solar comprado (u opcionado) sin sorpresas'])
         ->and($overview['modules'][11]['phase']['name'])->toBe('Postventa y cierre');
 
-    $world = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$one->id}/world")->assertOk()->json('data');
+    // The overview says what stands and how many steps a module has, never the words its works are named with.
+    expect($overview)->not->toHaveKey('terms')
+        ->and(collect($overview['modules'])->firstWhere('order', 6))->toMatchArray(['is_locked' => true, 'steps' => count(config('course_world.steps.6'))]);
+
+    $response = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$one->id}/world")->assertOk();
+    $world = $response->json('data');
+    // A module whose works name nothing says so with an empty object.
+    expect($response->getContent())->toContain('"terms":{}')
+        ->and(array_unique(array_column($world['steps'], 'plan')))->toBe([false]);
     expect($world['steps'])->toHaveCount(count(config('course_world.steps.1')))
         ->and($world['start'])->toBe(config('course_world.start'))
         ->and($world['region'])->toMatchArray(['name' => 'Comunitat Valenciana'])
@@ -243,6 +311,10 @@ it('serves a module\'s steps to its owners only, with the student\'s regional ra
     expect($cedula['where'][0]['institution_html'])->toContain('<strong>Ayuntamiento · Urbanismo</strong>')->not->toContain('**')
         ->and($cedula['where'][0]['ask_html'])->toContain('Informe o cédula urbanística')
         ->and($cedula['where'][0]['plazo_html'])->toContain('1-3 meses')
+        // Each cell under its column's own heading in the module's table.
+        ->and($cedula['where'][0]['ask_label'])->toBe('Qué pides')
+        ->and($cedula['where'][0]['get_label'])->toBe('Qué te dan')
+        ->and($cedula['where'][0]['plazo_label'])->toBe('Plazo / coste orientativo')
         ->and($cedula['offices'][0]['name'])->toBe('Ayuntamiento de Alicante y municipios de la provincia · Urbanismo')
         ->and($cedula['warning_html'])->toContain('Errores típicos');
 
@@ -287,4 +359,80 @@ it('serves a module\'s steps to its owners only, with the student\'s regional ra
     $adminWorld = $this->actingAs($admin)->getJson("/api/courses/{$course->slug}/modules/{$one->id}/world")->assertOk()->json('data');
     expect($adminWorld['steps'][11]['offices'])->toBeNull()
         ->and($adminWorld['steps'][0]['offices'])->toBe([]);
+});
+
+it('serves the works of Module 6: films stopped part-way, the X-ray, the plan and the course\'s name for each part', function () {
+    $this->seed([CurriculumV2Seeder::class, ChecklistSeeder::class, ProvinceGuideSeeder::class]);
+    $course = Course::query()->firstOrFail();
+    $one = Module::query()->where('course_id', $course->id)->where('order', 1)->firstOrFail();
+    $six = Module::query()->where('course_id', $course->id)->where('order', 6)->firstOrFail();
+    $script = config('course_world.steps.6');
+
+    $provinceId = (int) DB::table('provinces')->where('code', 3)->value('id'); // Alicante
+    $student = User::factory()->create(['province_id' => $provinceId]);
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => $six->id]);
+
+    $world = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$six->id}/world")->assertOk()->json('data');
+    expect($world['steps'])->toHaveCount(count($script))
+        // The plot as Module 5 left it, and where Module 6 leaves it.
+        ->and($world['start'])->toBe(config('course_world.modules.5.end'))
+        ->and($world['end'])->toBe(config('course_world.modules.6.end'))
+        ->and($world['checklist_total'])->toBe(8)
+        // The words the works are named with, key for key.
+        ->and($world['terms'])->toBe(config('course_world.terms.6'))
+        ->and($world['terms']['rebar'])->toBe('Armaduras');
+
+    // Every step's pieces as the script writes them, the fraction a film stops at included.
+    foreach ($script as $i => $step) {
+        expect($world['steps'][$i])->toMatchArray([
+            'key' => '6.'.($i + 1),
+            'title' => $step['title'],
+            'place' => $step['place'],
+            'adds' => $step['adds'] ?? [],
+            'removes' => $step['removes'] ?? [],
+            'show' => $step['show'] ?? [],
+            'cutaway' => $step['cutaway'] ?? false,
+            'plan' => $step['plan'] ?? false,
+        ]);
+        expect($world['steps'][$i]['lesson']['number'])->toBe($step['lesson']);
+    }
+    $steps = collect($world['steps'])->keyBy('title');
+
+    // The last slab waits with its armaduras in place until they are checked.
+    expect($steps['Estructura']['adds'])->toContain('site.structure.4', 'site.structure.5@0.72')
+        ->and($steps['Armaduras y hormigonado']['adds'])->toBe(['site.structure.5'])
+        ->and($steps['Armaduras y hormigonado']['quote_html'])->toContain('el director de ejecución controla armaduras y hormigonado')
+        ->and($steps['Armaduras y hormigonado']['warning_html'])->toContain('Errores típicos')->toContain('hormigonar sin la revisión de armaduras');
+
+    // The installations through the walls; the homes from above.
+    expect($steps['Telecomunicaciones (ICT)'])->toMatchArray(['cutaway' => true, 'plan' => false, 'adds' => ['site.mep@0.76']])
+        ->and($steps['Acabados interiores'])->toMatchArray(['cutaway' => false, 'plan' => true, 'adds' => ['site.finishes@0.74']])
+        ->and($steps['Fachada'])->toMatchArray(['cutaway' => false, 'plan' => false]);
+
+    // Module 6's «Dónde ir» has three columns: what you ask for and when, and nothing they give you.
+    $lifts = $steps['Ascensores y registro en Industria'];
+    expect($lifts['where'])->toHaveCount(1)
+        ->and($lifts['where'][0]['institution_html'])->toContain('<strong>Servicio de Industria de la CCAA</strong>')->not->toContain('**')
+        ->and($lifts['where'][0]['ask_html'])->toContain('Registro de las instalaciones (electricidad, térmicas, PCI, ascensores)')
+        ->and($lifts['where'][0]['ask_label'])->toBe('Qué pides')
+        ->and($lifts['where'][0]['get_html'])->toBeNull()
+        ->and($lifts['where'][0]['get_label'])->toBeNull()
+        ->and($lifts['where'][0]['plazo_html'])->toContain('Al terminar cada instalación')
+        ->and($lifts['where'][0]['plazo_label'])->toBe('Cuándo')
+        // The student's own Servicio de Industria (Anexo A), and the checklist item it closes.
+        ->and($lifts['offices'][0]['name'])->toBe('Servicio de Industria de la Comunitat Valenciana en Alicante')
+        ->and(array_column($lifts['checklist'], 'order'))->toBe([4]);
+    expect(array_map(fn (array $row) => strip_tags($row['institution_html']), $steps['Trabajos previos']['where']))
+        ->toBe(['Distribuidora eléctrica (Anexo A)', 'Empresa municipal de aguas', 'Fundación Laboral de la Construcción'])
+        ->and($steps['Trabajos previos']['offices'][0]['name'])->toBe('i-DE (Iberdrola)');
+
+    // The lesson's own words, with its figures.
+    expect($steps['Coordinar las instalaciones']['quote_html'])->toContain('Pesan el 20–30 % del PEM.')
+        ->and($steps['Coordinar las instalaciones']['figures'])->toBe(['20–30 %']);
+
+    // Its owners only: not the owner of another module, and not this one's of Module 1.
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$one->id}/world")->assertForbidden();
+    $other = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $other->id, 'course_id' => $course->id, 'module_id' => $one->id]);
+    $this->actingAs($other)->getJson("/api/courses/{$course->slug}/modules/{$six->id}/world")->assertForbidden();
 });

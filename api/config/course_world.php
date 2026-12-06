@@ -30,14 +30,31 @@
 |
 | What makes a step say more, still in the course's words:
 | - `where`: rows of the module's «Dónde ir» table, numbered from 1 as they
-|   stand (institution, what you ask for, what they give you, deadline and
-|   cost), read from the stored module text (App\Support\Course\CourseTables).
+|   stand (the institution and, as that module's table has them, what you
+|   ask for, what they give you, when or how long), read from the stored
+|   module text (App\Support\Course\CourseTables).
 | - `offices`: rows of the module's phase in Anexo A, for the student's own
 |   province (the same rows, in the same order, in every province).
 | - `links`: websites the lesson names, by their name in
 |   config/lesson_resources.php.
 | - `warning`: the lesson's «Errores típicos» line, as written.
 | - `columns`: for a quote that is a row of a table, that table's header.
+|
+| The works are films: a piece of the building arrives as it is built, part
+| after part. `site.facade.2@0.72` in `adds` or `show` stops that film where
+| a part of it is done (the fractions are the engine's own: siteWorks.ts and
+| siteFitout.ts), and a later plain `site.facade.2` finishes it; a module's
+| script leaves no film half-way. `cutaway` shows the step in X-ray (the
+| installations through the walls); `plan` opens the second floor from above
+| (the homes' interiors).
+|
+| `terms` gives, by module, the course's words for what the works name
+| while they are shown: the stage a film belongs to, what is being done at
+| each moment of it and what a part is when it is touched. The keys are the
+| engine's (web/src/components/world3d/terms.ts), each with its words in
+| some module; the words are that module's own (CourseWorldTest fails if
+| its text does not say them). What the course does not name has no key:
+| it is drawn and left unnamed.
 |
 | Served behind the module's gate (CourseWorldController), metered like the
 | lesson's text. Everything else — the geometry — is in the web bundle and
@@ -64,8 +81,8 @@ return [
         12 => ['end' => ['site.excavation', 'site.foundation', 'site.structure.0', 'site.structure.1', 'site.structure.2', 'site.structure.3', 'site.structure.4', 'site.structure.5', 'site.facade.0', 'site.facade.1', 'site.facade.2', 'site.facade.3', 'site.facade.4', 'site.facade.5', 'site.roof', 'site.mep', 'site.finishes', 'site.street', 'site.keys'], 'dusk' => 1],
     ],
 
-    // Each module's script, by order. Module 1 is the first written; the
-    // others follow the plan in docs/aprendizaje-3d.md.
+    // Each module's script, by order. Modules 1 and 6 are written; the others
+    // follow the plan in docs/aprendizaje-3d.md (their drafts: docs/aprendizaje-3d/).
     'steps' => [
         1 => [
             // ── Lección 1.1 — Define el producto y encuentra el solar ──
@@ -159,6 +176,216 @@ return [
             ['lesson' => '1.4', 'place' => 'site', 'title' => 'Solar escriturado',
                 'quote' => '**Resultado:** solar escriturado a nombre de la SPE o con opción de compra firmada.',
                 'adds' => ['plot.fence'], 'removes' => ['plot.forsale', 'plot.survey', 'plot.envelope'], 'emit' => ['stamp']],
+        ],
+
+        // Módulo 6 — Construcción: the works, from the hoarding to the acta de
+        // recepción. The plot starts as Module 5 left it (fenced, the huts, the
+        // setting-out, the crane) and ends on the finished building.
+        6 => [
+            // ── Lección 6.1 — Movimiento de tierras, cimentación y estructura ──
+            ['lesson' => '6.1', 'place' => 'site', 'title' => 'Trabajos previos',
+                'quote' => '**Trabajos previos:** vallado, casetas, acometidas de obra, replanteo topográfico, protección de medianeras, desvío de servicios, derribo (con retirada de amianto por empresa inscrita en el RERA si lo hay).',
+                'documents' => ['punto de conexión', 'suministro de obra', 'Tarjeta Profesional de la Construcción'], 'people' => ['empresa inscrita en el RERA'], 'checklist' => [1],
+                'where' => [1, 2, 5], 'offices' => [2, 3],
+                'adds' => ['site.supplies', 'site.protection']],
+            ['lesson' => '6.1', 'place' => 'site', 'title' => 'Movimiento de tierras y agua freática',
+                'quote' => 'Agua freática: bombeo o drenaje. Es la gran fuente de sobrecostes.',
+                'adds' => ['site.excavation'], 'removes' => ['plot.ground', 'site.setout'], 'show' => ['site.dewatering']],
+            ['lesson' => '6.1', 'place' => 'site', 'title' => 'Tierras: reutilizar o gestor autorizado',
+                'quote' => 'Tierras: reutilízalas si están limpias (Orden APM/1007/2017) o llévalas a gestor autorizado. Guarda los certificados.',
+                'documents' => ['certificados de gestión'], 'people' => ['gestor autorizado'], 'checklist' => [5], 'emit' => ['paper'],
+                'where' => [4], 'offices' => [4],
+                'show' => ['site.haul']],
+            ['lesson' => '6.1', 'place' => 'site', 'title' => 'Cimentación',
+                'quote' => '**Cimentación** (la define el geotécnico y la calcula el estructurista):',
+                'people' => ['geotécnico', 'estructurista'],
+                'adds' => ['site.foundation']],
+            ['lesson' => '6.1', 'place' => 'site', 'title' => 'Estructura',
+                'quote' => '**Estructura:** hormigón armado in situ (lo habitual), con forjados reticulares, unidireccionales o losas. Mixta con acero o prefabricados para ganar plazo.',
+                'adds' => ['site.structure.0', 'site.structure.1', 'site.structure.2', 'site.structure.3', 'site.structure.4', 'site.structure.5@0.72'], 'removes' => ['site.blueprint']],
+            // The last slab waits with its armaduras in place (0.72): it is poured once they are checked.
+            ['lesson' => '6.1', 'place' => 'site', 'title' => 'Armaduras y hormigonado',
+                'quote' => '**Control:** el director de ejecución controla armaduras y hormigonado.',
+                'people' => ['director de ejecución'],
+                'adds' => ['site.structure.5'],
+                'warning' => '**Errores típicos:** no tener geotecnia suficiente antes de excavar; hormigonar sin la revisión de armaduras; perder los albaranes y certificados del hormigón (los pide el OCT).'],
+            ['lesson' => '6.1', 'place' => 'laboratorio_oct', 'title' => 'Control de armaduras, hormigón y acero',
+                'quote' => 'Un laboratorio acreditado ensaya el hormigón (probetas, resistencia a 28 días) y el acero según el Código Estructural. El OCT inspecciona para la aseguradora.',
+                'documents' => ['albaranes y certificados del hormigón'], 'people' => ['laboratorio acreditado', 'OCT', 'aseguradora'], 'figures' => ['28 días'], 'checklist' => [2], 'emit' => ['paper', 'paper']],
+
+            // ── Lección 6.2 — Fachadas, carpinterías y cubiertas ──
+            // The façade stops with its three layers up (0.72) and the joinery closes it; the roof is
+            // waterproofed (0.38), flooded for the test (0.52), then insulated and protected.
+            ['lesson' => '6.2', 'place' => 'site', 'title' => 'Fachada',
+                'quote' => 'Ladrillo + aislamiento + trasdosado.',
+                'adds' => ['site.facade.0@0.72', 'site.facade.1@0.72', 'site.facade.2@0.72', 'site.facade.3@0.72', 'site.facade.4@0.72', 'site.facade.5@0.72']],
+            ['lesson' => '6.2', 'place' => 'site', 'title' => 'Carpinterías',
+                'quote' => '**Carpinterías:** PVC o aluminio con rotura de puente térmico, doble o triple vidrio bajo emisivo. Revisa los valores exigidos para tu zona climática.',
+                'adds' => ['site.facade.0', 'site.facade.1', 'site.facade.2', 'site.facade.3', 'site.facade.4', 'site.facade.5']],
+            ['lesson' => '6.2', 'place' => 'site', 'title' => 'Cubierta',
+                'quote' => '**Cubierta:** plana (impermeabilización + aislamiento + protección) o inclinada.',
+                'adds' => ['site.roof@0.38']],
+            ['lesson' => '6.2', 'place' => 'site', 'title' => 'Prueba de estanqueidad',
+                'quote' => '**Prueba de estanqueidad** antes de acabar: inundación o riego, con acta.',
+                'documents' => ['acta de la prueba'], 'people' => ['Laboratorio acreditado'], 'checklist' => [3], 'emit' => ['paper'],
+                'adds' => ['site.roof@0.52']],
+            ['lesson' => '6.2', 'place' => 'site', 'title' => 'Impermeabilización revisada por el OCT',
+                'quote' => '**Impermeabilización de sótanos y cubiertas:** la revisa el OCT. Es la incidencia más frecuente en postventa.',
+                'people' => ['OCT'],
+                'adds' => ['site.roof']],
+            ['lesson' => '6.2', 'place' => 'site', 'title' => 'Puentes térmicos y estanqueidad de fachadas',
+                'quote' => '**Pruebas de estanqueidad** de fachadas y carpinterías además de cubiertas y terrazas, y comprobación del aislamiento.',
+                'removes' => ['site.crane']],
+
+            // ── Lección 6.3 — Instalaciones ──
+            // One network a step, seen through the walls: water and aerotermia (0.45), electricity
+            // (0.62), telecommunications (0.76), fire protection (0.86), and the lift ends the film.
+            ['lesson' => '6.3', 'place' => 'estudio_arquitectura', 'title' => 'Coordinar las instalaciones',
+                'quote' => 'Pesan el 20–30 % del PEM. Coordínalas desde el proyecto (BIM ayuda).',
+                'figures' => ['20–30 %']],
+            ['lesson' => '6.3', 'place' => 'site', 'title' => 'Agua, saneamiento, ACS y climatización',
+                'quote' => 'Hoy lo habitual es **aerotermia** para ACS, calefacción y refrigeración, sin gas.',
+                'documents' => ['proyecto o memoria técnica', 'certificado del instalador'], 'people' => ['instalador'], 'figures' => ['60 %', '70 %'], 'emit' => ['paper', 'paper'],
+                'adds' => ['site.mep@0.45'], 'cutaway' => true],
+            ['lesson' => '6.3', 'place' => 'site', 'title' => 'Electricidad y recarga de vehículo eléctrico',
+                'quote' => 'Centralización de contadores, línea general, derivaciones individuales.',
+                'documents' => ['Certificado de instalación eléctrica (CIE)'], 'people' => ['instalador autorizado'], 'figures' => ['5.750 W', '9.200 W'], 'emit' => ['paper'],
+                'adds' => ['site.mep@0.62'], 'cutaway' => true],
+            ['lesson' => '6.3', 'place' => 'site', 'title' => 'Telecomunicaciones (ICT)',
+                'quote' => '**Telecomunicaciones (ICT):** RITI y RITS, red de fibra óptica, coaxial y pares hasta cada vivienda.',
+                'documents' => ['Certificado de fin de obra de la ICT', 'boletín del instalador'], 'people' => ['instalador'], 'emit' => ['paper', 'paper'],
+                'adds' => ['site.mep@0.76'], 'cutaway' => true],
+            ['lesson' => '6.3', 'place' => 'site', 'title' => 'Protección contra incendios',
+                'quote' => 'Detección de CO y ventilación en garaje, extintores, BIE según superficie.',
+                'people' => ['Instalador habilitado'],
+                'adds' => ['site.mep@0.86'], 'cutaway' => true],
+            ['lesson' => '6.3', 'place' => 'site', 'title' => 'Ascensores y registro en Industria',
+                'quote' => '**Ascensores:** marcado CE, empresa conservadora autorizada, registro en Industria.',
+                'documents' => ['Registro de las instalaciones'], 'people' => ['empresa conservadora autorizada'], 'checklist' => [4], 'emit' => ['stamp'],
+                'where' => [3], 'offices' => [1],
+                'adds' => ['site.mep'], 'cutaway' => true],
+            ['lesson' => '6.3', 'place' => 'site', 'title' => 'Renovables, extracción de garajes y puesta a tierra',
+                'quote' => '**Energías renovables:** fotovoltaica u otros sistemas cuando lo exija el CTE HE5 o lo prevea el proyecto.',
+                'show' => ['site.solar']],
+
+            // ── Lección 6.4 — Acabados y urbanización ──
+            // The homes' interiors from above (0.74), then the common areas and the garage; the street
+            // gets its pavement and trees (0.5) and is finished with the definitive connections.
+            ['lesson' => '6.4', 'place' => 'site', 'title' => 'Acabados interiores',
+                'quote' => 'Tabiquería (cerámica o placa de yeso laminado), solados (gres porcelánico, parquet), alicatados, pintura, carpintería interior, armarios, cocina (muebles y, según segmento, electrodomésticos).',
+                'adds' => ['site.finishes@0.74'], 'plan' => true],
+            ['lesson' => '6.4', 'place' => 'site', 'title' => 'Zonas comunes y garaje',
+                'quote' => 'Garaje: pavimento, señalización, ventilación, detección de CO, puerta automática.',
+                'adds' => ['site.finishes']],
+            ['lesson' => '6.4', 'place' => 'site', 'title' => 'Urbanización exterior y entrega al ayuntamiento',
+                'quote' => 'Urbanización exterior y entrega al ayuntamiento de lo que sea dominio público, si la licencia lo exige.',
+                'people' => ['ayuntamiento'],
+                'adds' => ['site.street@0.5'], 'removes' => ['plot.fence', 'site.huts', 'site.notice']],
+            ['lesson' => '6.4', 'place' => 'oficina_ventas', 'title' => 'Congela la memoria de calidades',
+                'quote' => '**Consejo:** congela la memoria de calidades del contrato con los compradores. Cada cambio comercial a mitad de obra es un modificado.',
+                'documents' => ['memoria de calidades', 'contrato con los compradores'], 'people' => ['compradores'],
+                'show' => ['place.oficina_ventas']],
+            ['lesson' => '6.4', 'place' => 'site', 'title' => 'Zonas comunes y urbanización interior',
+                'quote' => 'Cerramientos de parcela, alumbrado exterior, conexiones definitivas y obras de urbanización asociadas.',
+                'where' => [1, 2], 'offices' => [2],
+                'adds' => ['site.street'], 'removes' => ['site.supplies', 'site.protection']],
+
+            // ── Lección 6.5 — Final de obra y recepción ──
+            ['lesson' => '6.5', 'place' => 'site', 'title' => 'Certificado final de obra (CFO)',
+                'quote' => '**Certificado final de obra (CFO):** lo firman el director de obra y el director de ejecución; acredita que la obra se ha ejecutado según el proyecto.',
+                'documents' => ['Certificado final de obra (CFO)'], 'people' => ['director de obra', 'director de ejecución'], 'emit' => ['paper']],
+            ['lesson' => '6.5', 'place' => 'colegio_profesional', 'title' => 'Visado del CFO',
+                'quote' => '**Visado obligatorio** (RD 1000/2010).',
+                'documents' => ['certificado final de obra visado'], 'checklist' => [6], 'emit' => ['stamp'],
+                'where' => [6]],
+            ['lesson' => '6.5', 'place' => 'site', 'title' => 'Acta de recepción',
+                'quote' => 'Dentro de los 30 días siguientes a la fecha de terminación del CFO. Si no hay acta ni rechazo motivado en ese plazo, la recepción se entiende tácita.',
+                'documents' => ['Acta de recepción', 'lista de repasos'], 'people' => ['promotor', 'constructor', 'dirección facultativa'], 'figures' => ['30 días'], 'checklist' => [7], 'emit' => ['paper']],
+            ['lesson' => '6.5', 'place' => 'site', 'title' => 'Las garantías empiezan a correr',
+                'quote' => '**Las garantías de 1, 3 y 10 años corren desde la recepción sin reservas, o desde que se subsanan las reservas** (art. 17.1 LOE).',
+                'figures' => ['1, 3 y 10 años']],
+            ['lesson' => '6.5', 'place' => 'promotor', 'title' => 'Documentación de la obra ejecutada',
+                'quote' => '**Documentación de la obra ejecutada (art. 7 LOE):** el director de obra se la entrega al promotor (proyecto con modificaciones, relación de agentes, instrucciones de uso y mantenimiento, certificados). Es la base del Libro del Edificio (Módulo 9).',
+                'documents' => ['proyecto con modificaciones', 'relación de agentes', 'instrucciones de uso y mantenimiento', 'certificados', 'Libro del Edificio'], 'people' => ['director de obra', 'promotor'], 'emit' => ['paper', 'paper']],
+            ['lesson' => '6.5', 'place' => 'promotor', 'title' => 'Documentación final del constructor',
+                'quote' => '**Pide al constructor:** planos de lo construido, garantías de equipos, certificados de instaladores, certificados de gestión de residuos, manuales.',
+                'documents' => ['planos de lo construido', 'garantías de equipos', 'certificados de instaladores', 'certificados de gestión de residuos', 'manuales'], 'people' => ['constructor'], 'checklist' => [8], 'emit' => ['paper', 'paper']],
+        ],
+    ],
+
+    // What the works name while they are shown, in the course's own words:
+    // by module, the engine's key (terms.ts) and what that module calls it.
+    'terms' => [
+        6 => [
+            // The stages of the works.
+            'previos' => 'Trabajos previos',
+            'earthworks' => 'Movimiento de tierras',
+            'foundation' => 'Cimentación',
+            'structure' => 'Estructura',
+            'facade' => 'Fachada',
+            'roof' => 'Cubierta',
+            'installations' => 'Instalaciones',
+            'finishes' => 'Acabados',
+            'urbanisation' => 'Urbanización exterior',
+            // Opening the works.
+            'fence' => 'Vallado',
+            'huts' => 'Casetas',
+            'supplies' => 'Acometidas de obra',
+            'setout' => 'Replanteo topográfico',
+            'protection' => 'Protección de medianeras',
+            // Earthworks.
+            'clearing' => 'Desbroce y limpieza del solar',
+            'earth' => 'Tierras',
+            'pit_bottom' => 'Fondo de excavación',
+            'groundwater' => 'Agua freática',
+            // Foundations and structure.
+            'rebar' => 'Armaduras',
+            'footings' => 'Zapatas',
+            'tie_beams' => 'Vigas de atado',
+            'pour' => 'Hormigonado',
+            'slabs' => 'Forjados',
+            'probes' => 'Probetas',
+            // The envelope.
+            'brick' => 'Ladrillo',
+            'insulation' => 'Aislamiento',
+            'lining' => 'Trasdosado',
+            'joinery' => 'Carpinterías',
+            'glazing' => 'Vidrio bajo emisivo',
+            // The roof.
+            'waterproofing' => 'Impermeabilización',
+            'flood_test' => 'Prueba de estanqueidad',
+            'roof_protection' => 'Protección',
+            'terraces' => 'Terrazas',
+            // Installations.
+            'water' => 'Agua y saneamiento',
+            'aerothermal' => 'Aerotermia',
+            'electricity' => 'Electricidad',
+            'meters' => 'Centralización de contadores',
+            'main_line' => 'Línea general',
+            'branches' => 'Derivaciones individuales',
+            'ict' => 'Telecomunicaciones (ICT)',
+            'riti' => 'RITI',
+            'rits' => 'RITS',
+            'fire' => 'Protección contra incendios',
+            'extinguishers' => 'Extintores',
+            'lift' => 'Ascensor',
+            'photovoltaic' => 'Fotovoltaica',
+            // Finishes.
+            'partitions' => 'Tabiquería',
+            'flooring' => 'Solados',
+            'tiling' => 'Alicatados',
+            'paint' => 'Pintura',
+            'doors' => 'Carpintería interior',
+            'wardrobes' => 'Armarios',
+            'kitchen' => 'Cocina',
+            'common' => 'Zonas comunes',
+            'garage' => 'Garaje',
+            'portal' => 'Portal',
+            'stairs' => 'Escaleras',
+            // The street.
+            'connections' => 'Conexiones definitivas',
+            'enclosure' => 'Cerramientos de parcela',
+            'lighting' => 'Alumbrado exterior',
         ],
     ],
 ];

@@ -51,5 +51,40 @@ it('reads a module\'s «Dónde ir» rows, numbered as they stand', function () {
     foreach ($rows as $row) {
         expect($text)->toContain("| {$row['institution']} | {$row['ask']} | {$row['get']} | {$row['plazo']} |");
     }
-    expect($rows[1]['ask'])->toBe('Nota simple de la finca');
+    expect($rows[1]['ask'])->toBe('Nota simple de la finca')
+        ->and($rows[1]['labels'])->toBe(['ask' => 'Qué pides', 'get' => 'Qué te dan', 'plazo' => 'Plazo / coste orientativo']);
+});
+
+it('reads every module\'s «Dónde ir» whole, each cell under its own column', function () {
+    $this->seed(CurriculumV2Seeder::class);
+
+    // The tables do not all have the same columns: Module 6 says what you ask for and when.
+    $six = CourseTables::whereToGo(Module::query()->where('order', 6)->firstOrFail());
+    expect($six)->toHaveCount(6)
+        ->and($six[3])->toBe([
+            'institution' => '**Servicio de Industria de la CCAA**',
+            'ask' => 'Registro de las instalaciones (electricidad, térmicas, PCI, ascensores)',
+            'get' => null,
+            'plazo' => 'Al terminar cada instalación',
+            'labels' => ['ask' => 'Qué pides', 'get' => null, 'plazo' => 'Cuándo'],
+        ]);
+
+    // No row and no cell of any module's table is lost.
+    foreach (range(1, 12) as $order) {
+        $text = courseFile(sprintf('%02d', $order).'_*.md');
+        preg_match('/^## Dónde ir\R(.*?)(?=^## |\z)/msu', $text, $section);
+        $lines = array_values(array_filter(preg_split('/\R/u', $section[1] ?? ''), fn (string $line) => str_starts_with($line, '|')));
+        $header = array_map('trim', explode('|', trim($lines[0] ?? '', "| \t")));
+        expect(count($header))->toBeGreaterThanOrEqual(2, "Módulo {$order} has a «Dónde ir» table");
+
+        $rows = CourseTables::whereToGo(Module::query()->where('order', $order)->firstOrFail());
+        expect($rows)->toHaveCount(count($lines) - 2, "Módulo {$order}: every row of «Dónde ir»");
+        foreach ($rows as $row) {
+            $cells = array_filter([$row['institution'], $row['ask'], $row['get'], $row['plazo']], fn (?string $cell) => $cell !== null);
+            expect($cells)->toHaveCount(count($header), "Módulo {$order}: a column of «Dónde ir» is not read")
+                ->and($text)->toContain('| '.implode(' | ', $cells).' |');
+            // Each cell under the heading its column has in the table.
+            expect(array_values(array_filter($row['labels'])))->toBe(array_slice($header, 1));
+        }
+    }
 });

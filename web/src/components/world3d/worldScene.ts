@@ -1,4 +1,5 @@
 import {
+  ACESFilmicToneMapping,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -10,11 +11,9 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  NeutralToneMapping,
   PCFSoftShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   Raycaster,
   RingGeometry,
   Scene,
@@ -23,16 +22,19 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  type Intersection,
   type Object3D,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
 import { paperTexture } from './brand'
-import { easeInOutCubic, easeOutBack, easeOutCubic, lerp, PALETTE, popPiece, type Piece } from './kit'
+import { clamp01, easeInOutCubic, easeOutBack, easeOutCubic, lerp, PALETTE, popPiece, setNight, type Piece } from './kit'
 import { buildPlace, placeDef, PLACES, type PlaceKey } from './places'
-import { buildSite } from './site'
-import { buildTown } from './town'
+import { buildSite, PLAN_VIEW } from './site'
+import { createSky, HAZE } from './sky'
+import { isShell } from './siteMats'
+import { setTextureQuality } from './textures'
+import { buildTown, PLOT } from './town'
 
 /**
  * The 3D world: one board, one camera, the town, its institutions and the
@@ -46,6 +48,8 @@ export interface WorldMode {
   cutaway: number
   /** 0 day, 1 dusk with the homes lit. */
   dusk: number
+  /** 0 the whole building, 1 a floor of homes opened from above. */
+  plan: number
 }
 
 export interface WorldOptions {
@@ -53,14 +57,22 @@ export interface WorldOptions {
   maxPixelRatio: number
   /** A place's name in the student's language, for its label. */
   placeName(key: PlaceKey): string
+  /** The course's own words for something the works name (a stage, an operation, a part); null where it has none. */
+  term(key: string): string | null
   onPick(key: PlaceKey): void
   onFirstFrame(): void
   onFail(reason: 'context'): void
 }
 
 export interface WorldHandle {
-  setPieces(keys: string[], options?: { instant?: boolean }): void
-  focus(key: PlaceKey | null, options?: { instant?: boolean }): void
+  /**
+   * What stands on the plot: a piece by its key, or a piece and where its
+   * film stops (`site.facade.2@0.72`). What arrives is built in the order of
+   * the works, in `within` seconds at most (a far jump is a time-lapse).
+   */
+  setPieces(keys: string[], options?: { instant?: boolean; within?: number }): void
+  /** `view: 'plan'` looks at the plot's building from above, its street at the bottom. */
+  focus(key: PlaceKey | null, options?: { instant?: boolean; view?: 'plan' }): void
   setActive(keys: PlaceKey[]): void
   setMode(mode: Partial<WorldMode>, options?: { instant?: boolean }): void
   emit(from: PlaceKey, kind: 'paper' | 'tax' | 'stamp'): void
@@ -85,66 +97,98 @@ interface Tween {
   done?(): void
 }
 
-const DAY_SKY = new Color('#DCE6F2')
-const DUSK_SKY = new Color('#1B2B48')
-const DAY_FOG = new Color('#E4EBF4')
-const DUSK_FOG = new Color('#22324F')
+/** A piece on its way: where it is, where it is going, and how. */
+interface Motion {
+  piece: Piece
+  t: number
+  target: number
+  /** Seconds before it moves, and how much of itself it covers in a second. */
+  delay: number
+  speed: number
+  /** Up to here it does not wait and goes fast: what an earlier step was still bringing. */
+  rush: number
+  rushSpeed: number
+}
+
+/** How long what an earlier step left half-built takes to be finished, and what leaves at most. */
+const HURRY = 0.6
+const LEAVE = 1.5
+/** The least a part of a film is shown for, and how much quicker the second floor goes than the first. */
+const SHOWN_FOR = 1.6
+const REPEAT = 1.8
+/** A step's works at their own pace last no longer than this. */
+const WITHIN = 22
+
+/** What a mode's change takes, in seconds. */
+const MODES = ['cutaway', 'dusk', 'plan'] as const
+const MODE_TIME = 1.6
+
+/** The day's light: the sun, the sky's own, and how the camera is exposed to them. */
+const SUN = 3.1
+const HEMI = 0.55
+const EXPOSURE = 0.92
 
 export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, options: WorldOptions): WorldHandle {
   let renderer: WebGLRenderer
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    // The stencil is for the far town's shadows, drawn once however many overlap.
+    renderer = new WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' })
   } catch {
     options.onFail('context')
     return nullWorld()
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, options.maxPixelRatio))
   renderer.outputColorSpace = SRGBColorSpace
-  renderer.toneMapping = NeutralToneMapping
-  renderer.toneMappingExposure = 1.05
+  renderer.toneMapping = ACESFilmicToneMapping
+  renderer.toneMappingExposure = EXPOSURE
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = PCFSoftShadowMap
+  // The town stands still: its shadows are drawn again only when something on it moves.
+  renderer.shadowMap.autoUpdate = false
+  renderer.shadowMap.needsUpdate = true
+  // The plan cuts the plot's building with a plane of its own materials.
+  renderer.localClippingEnabled = true
+
+  const coarse = window.matchMedia('(pointer: coarse)').matches
+  setTextureQuality(coarse ? 'low' : 'high')
 
   const scene = new Scene()
-  scene.background = DAY_SKY.clone()
-  scene.fog = new Fog(DAY_FOG.clone(), 260, 520)
-  const pmrem = new PMREMGenerator(renderer)
-  const environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environment = environment
-  scene.environmentIntensity = 0.45
+  scene.fog = new Fog(HAZE.day.clone(), 240, 1050)
+  const sky = createSky(renderer, scene)
+  scene.add(sky.dome)
 
-  const hemi = new HemisphereLight('#F4F7FF', '#B7AE9C', 1.25)
+  const hemi = new HemisphereLight('#DCE9FF', '#A39B8C', HEMI)
   scene.add(hemi)
-  const sun = new DirectionalLight('#FFF4E2', 2.4)
-  sun.position.set(70, 120, 60)
+  const sun = new DirectionalLight('#FFF1DC', SUN)
+  sun.position.copy(sky.sun).multiplyScalar(320)
   sun.castShadow = true
-  const coarse = window.matchMedia('(pointer: coarse)').matches
-  sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048)
+  sun.shadow.mapSize.set(coarse ? 2048 : 4096, coarse ? 2048 : 4096)
   const sc = sun.shadow.camera
-  sc.left = -95
-  sc.right = 95
-  sc.top = 95
-  sc.bottom = -95
-  sc.near = 20
-  sc.far = 320
-  sun.shadow.bias = -0.0004
-  sun.shadow.normalBias = 0.6
+  sc.left = -132
+  sc.right = 132
+  sc.top = 132
+  sc.bottom = -132
+  sc.near = 60
+  sc.far = 640
+  sun.shadow.bias = -0.0003
+  sun.shadow.normalBias = 0.16
   scene.add(sun)
   scene.add(sun.target)
 
-  const camera = new PerspectiveCamera(30, 1, 1, 1200)
-  const HOME_TARGET = new Vector3(0, 4, 6)
-  const HOME_POS = new Vector3(96, 150, 128)
+  const camera = new PerspectiveCamera(30, 1, 2, 3600)
+  // The whole centre from the south-east, the bank's tower included.
+  const HOME_TARGET = new Vector3(6, 8, 0)
+  const HOME_POS = new Vector3(104, 162, 134)
   camera.position.copy(HOME_POS)
 
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.target.copy(HOME_TARGET)
   controls.enableDamping = !options.reduced
   controls.dampingFactor = 0.08
-  controls.minDistance = 22
+  controls.minDistance = 16
   controls.maxDistance = 300
   controls.minPolarAngle = 0.32
-  controls.maxPolarAngle = 1.22
+  controls.maxPolarAngle = 1.36
   controls.screenSpacePanning = false
   controls.zoomToCursor = true
   controls.update()
@@ -159,11 +203,13 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   scene.add(town.root)
   const placeObjects = new Map<PlaceKey, Object3D>()
   const labelObjects = new Map<PlaceKey, { object: CSS2DObject; element: HTMLDivElement }>()
-  const pieceTs = new Map<string, { piece: Piece; t: number; target: number }>()
+  // In the order of the works: site.ts lists its pieces as they are built.
+  const motions = new Map<string, Motion>()
+  const still = (piece: Piece): Motion => ({ piece, t: 0, target: 0, delay: 0, speed: 1, rush: 0, rushSpeed: 1 })
 
   const site = buildSite()
   scene.add(site.root)
-  for (const piece of site.pieces.values()) pieceTs.set(piece.key, { piece, t: 0, target: 0 })
+  for (const piece of site.pieces.values()) motions.set(piece.key, still(piece))
 
   for (const def of PLACES) {
     const object = buildPlace(def)
@@ -174,7 +220,7 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
       holder.add(object)
       const piece = popPiece('place.oficina_ventas', holder, { duration: 1.1 })
       piece.set(0)
-      pieceTs.set(piece.key, { piece, t: 0, target: 0 })
+      motions.set(piece.key, still(piece))
       scene.add(holder)
     } else {
       scene.add(object)
@@ -212,6 +258,40 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   scene.add(ring)
 
   let pinBase = new Vector3()
+  /** The place of the step, if it has one. */
+  let active: PlaceKey | null = null
+  // Once the works are on, the plot needs no pin: the works are what is looked at.
+  const WORKS = /^site\.(excavation|foundation|structure|facade|roof|mep|finishes|street)/
+  let underWay = false
+  const showPin = () => {
+    const on = active !== null && !(active === 'site' && underWay)
+    pin.visible = on
+    ring.visible = on
+  }
+
+  // ── What the works are doing, said under them; what a part is, where it is touched ──
+  const caption = document.createElement('div')
+  caption.className = 'w3d-caption'
+  caption.setAttribute('aria-live', 'polite')
+  labelHost.appendChild(caption)
+  let captionUntil = 0
+  const tipElement = document.createElement('div')
+  tipElement.className = 'w3d-tip'
+  const named = new CSS2DObject(tipElement)
+  named.center.set(0.5, 1.35)
+  named.visible = false
+  scene.add(named)
+  let tipUntil = 0
+
+  /** «Estructura · Armaduras»: the stage a piece belongs to and what is being done at this moment of it. */
+  const saying = (m: Motion): string | null => {
+    const stage = m.piece.stage ? options.term(m.piece.stage) : null
+    let key: string | undefined
+    for (const c of m.piece.captions ?? []) if (c.at <= m.t + 1e-6) key = c.key
+    const doing = key ? options.term(key) : null
+    if (stage && doing && doing !== stage) return `${stage} · ${doing}`
+    return doing ?? stage
+  }
 
   // ── Animation ──────────────────────────────────────────────────────────
   const tweens: Tween[] = []
@@ -225,21 +305,20 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     wake()
   }
 
-  const mode: WorldMode = { cutaway: 0, dusk: 0 }
+  const mode: WorldMode = { cutaway: 0, dusk: 0, plan: 0 }
+  const modeTarget: WorldMode = { ...mode }
   const applyMode = () => {
     site.setCutaway(mode.cutaway)
-    site.setLit(mode.dusk)
-    ;(scene.background as Color).copy(DAY_SKY).lerp(DUSK_SKY, mode.dusk)
-    ;(scene.fog as Fog).color.copy(DAY_FOG).lerp(DUSK_FOG, mode.dusk)
-    sun.intensity = lerp(2.4, 0.35, mode.dusk)
-    sun.color.set('#FFF4E2').lerp(new Color('#FFB27A'), mode.dusk)
-    hemi.intensity = lerp(1.25, 0.45, mode.dusk)
-    const windowMat = town.windows.material as MeshStandardMaterial
-    windowMat.emissive.set(PALETTE.lit)
-    windowMat.emissiveIntensity = 0.75 * mode.dusk
-    const lampMat = town.lamps.material as MeshStandardMaterial
-    lampMat.emissive.set('#FFE2A8')
-    lampMat.emissiveIntensity = 2 * mode.dusk
+    site.setPlan(mode.plan)
+    sky.set(mode.dusk)
+    ;(scene.fog as Fog).color.copy(HAZE.day).lerp(HAZE.dusk, mode.dusk)
+    sun.intensity = lerp(SUN, 0.3, mode.dusk)
+    sun.color.set('#FFF1DC').lerp(new Color('#FF9E66'), mode.dusk)
+    hemi.intensity = lerp(HEMI, 0.3, mode.dusk)
+    renderer.toneMappingExposure = lerp(EXPOSURE, EXPOSURE * 0.92, mode.dusk)
+    town.setDusk(mode.dusk)
+    setNight(mode.dusk)
+    renderer.shadowMap.needsUpdate = true
   }
   applyMode()
 
@@ -279,12 +358,55 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
       }
     }
 
-    for (const p of pieceTs.values()) {
-      if (p.t > 0.999 && p.piece.tick && p.piece.root.visible) {
-        p.piece.tick(dt)
+    let turned = false
+    for (const k of MODES) {
+      if (mode[k] === modeTarget[k]) continue
+      const step = dt / MODE_TIME
+      mode[k] = modeTarget[k] > mode[k] ? Math.min(modeTarget[k], mode[k] + step) : Math.max(modeTarget[k], mode[k] - step)
+      turned = true
+    }
+    if (turned) {
+      applyMode()
+      busy = true
+    }
+
+    // A piece arriving or leaving moves the shadows; the camera does not.
+    let moved3d = tweens.length > 0
+    let building: Motion | null = null
+    for (const m of motions.values()) {
+      if (m.t !== m.target) {
         busy = true
+        const arriving = m.target > m.t
+        const waiting = m.delay > 0
+        if (waiting) m.delay -= dt
+        if (m.t < m.rush) m.t = Math.min(m.rush, m.t + m.rushSpeed * dt)
+        else if (waiting) continue
+        else m.t = arriving ? Math.min(m.target, m.t + m.speed * dt) : Math.max(m.target, m.t - m.speed * dt)
+        m.piece.set(m.t)
+        moved3d = true
+        // The one furthest on in the works speaks for them all.
+        if (arriving) building = m
+      } else if (m.t > 0.999 && m.piece.tick && m.piece.root.visible && m.piece.tick(dt) !== false) {
+        busy = true
+        moved3d = true
       }
     }
+    if (moved3d) renderer.shadowMap.needsUpdate = true
+
+    const words = building ? saying(building) : null
+    if (words) {
+      if (caption.textContent !== words) caption.textContent = words
+      caption.classList.add('is-on')
+      captionUntil = now + 1400
+    } else if (captionUntil && now > captionUntil) {
+      caption.classList.remove('is-on')
+      captionUntil = 0
+    }
+    if (tipUntil && now > tipUntil) {
+      named.visible = false
+      tipUntil = 0
+    }
+    if (captionUntil || tipUntil) busy = true
 
     if (pin.visible) {
       const bob = Math.sin(now / 380) * 0.8
@@ -310,6 +432,10 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
       }
     }
 
+    // The eye stays over the town: it cannot be dragged out to the fields.
+    controls.target.x = Math.max(-150, Math.min(150, controls.target.x))
+    controls.target.z = Math.max(-150, Math.min(150, controls.target.z))
+    controls.target.y = Math.max(0, Math.min(70, controls.target.y))
     const moved = controls.update(dt)
     if (moved || controls.autoRotate) busy = true
 
@@ -347,9 +473,37 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   }
   document.addEventListener('visibilitychange', onVisibility)
 
-  // ── Picking: a tap on a building opens what happens there ──────────────
+  // ── Picking: a tap on a building opens what happens there; on the works, it names what is touched ──
   const raycaster = new Raycaster()
   const pointer = new Vector2()
+  const pieceOf = new Map<Object3D, Piece>()
+  for (const m of motions.values()) pieceOf.set(m.piece.root, m.piece)
+  /** There to be touched: neither hidden, nor faded by the X-ray. */
+  const touchable = (hit: Intersection) => {
+    for (let o: Object3D | null = hit.object; o; o = o.parent) if (!o.visible) return false
+    const material = (hit.object as Mesh).material
+    const one = Array.isArray(material) ? material[0] : material
+    return !one || (one.visible && !(mode.cutaway > 0.5 && isShell(one)))
+  }
+  /** The course's name for what was touched on the plot: the part, within its stage. */
+  const nameOf = (object: Object3D): string | null => {
+    let part: string | null = null
+    let stage: string | null = null
+    for (let o: Object3D | null = object; o && o !== site.root; o = o.parent) {
+      if (!part && o.userData.part) part = options.term(o.userData.part as string)
+      const piece = pieceOf.get(o)
+      if (piece?.stage) stage = options.term(piece.stage)
+    }
+    if (part && stage && part !== stage) return `${stage} · ${part}`
+    return part ?? stage
+  }
+  const say = (name: string, at: Vector3) => {
+    tipElement.textContent = name
+    named.position.copy(at)
+    named.visible = true
+    tipUntil = performance.now() + 2600
+    wake()
+  }
   let down: { x: number; y: number } | null = null
   const onDown = (e: PointerEvent) => {
     down = { x: e.clientX, y: e.clientY }
@@ -360,14 +514,35 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(pointer, camera)
     const hits = raycaster.intersectObjects([...placeObjects.values(), site.root], true)
+    const cut = site.cut()
+    // A tap on the works goes there; once there, what is touched says what it
+    // is. What the course does not name (a scaffold, a net, a machine) lets the
+    // finger through to what stands behind it.
+    const naming = active === 'site' || active === null
+    // The street is not asked what was touched, so the finger would go through
+    // it into the plot's ground: what lies under the street is not there.
+    const ray = raycaster.ray
+    const ground = ray.direction.y < 0 ? ray.origin.clone().addScaledVector(ray.direction, -ray.origin.y / ray.direction.y) : null
+    const intoPlot = ground !== null && ground.x > PLOT.x0 && ground.x < PLOT.x1 && ground.z > PLOT.z0 && ground.z < PLOT.z1
+    let onSite = false
     for (const hit of hits) {
+      if (hit.point.y < -0.02 && !intoPlot) break
+      if (!touchable(hit)) continue
       let o: Object3D | null = hit.object
       while (o && !o.userData.place && o.name !== 'site') o = o.parent
-      if (o) {
-        options.onPick(o.name === 'site' ? 'site' : (o.userData.place as PlaceKey))
-        return
+      if (!o) continue
+      if (o.name !== 'site') {
+        if (onSite) break
+        return options.onPick(o.userData.place as PlaceKey)
       }
+      // What the plan has cut away is not there to be touched.
+      if (hit.point.y > cut) continue
+      onSite = true
+      if (!naming) break
+      const name = nameOf(hit.object)
+      if (name) return say(name, hit.point)
     }
+    if (onSite) options.onPick('site')
   }
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointerup', onUp)
@@ -414,72 +589,127 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     if (ox === 0 && oy === 0) camera.clearViewOffset()
     else camera.setViewOffset(size.w, size.h, ox, oy, size.w, size.h)
     camera.updateProjectionMatrix()
+    caption.style.left = `${(size.w - insets.right) / 2}px`
+    caption.style.bottom = `${Math.max(14, insets.bottom)}px`
+  }
+
+  /** The plot's building from above, its street at the bottom: far enough for a whole floor to fit in the free part. */
+  const planView = () => {
+    const target = new Vector3(PLAN_VIEW.x, PLAN_VIEW.y, PLAN_VIEW.z)
+    const half = Math.tan((camera.fov * Math.PI) / 360)
+    const freeW = Math.max(0.3, 1 - Math.abs(insets.right) / size.w)
+    const freeH = Math.max(0.3, 1 - (insets.top + insets.bottom) / size.h)
+    const distance = Math.max(PLAN_VIEW.width / (2 * half * camera.aspect * freeW), PLAN_VIEW.depth / (2 * half * freeH))
+    const e = PLAN_VIEW.elevation
+    return { position: target.clone().add(new Vector3(0, Math.sin(e) * distance, Math.cos(e) * distance)), target }
   }
 
   const handle: WorldHandle = {
     setPieces(keys, opts = {}) {
-      const wanted = new Set(keys)
-      // What arrives comes in the order of the works (site.ts lists the pieces
-      // in that order), each starting a little before the previous ends: the
-      // building goes up floor after floor. What goes, goes once it is all up;
-      // only the soil sinks first, as the excavation opens.
-      const changes = [...pieceTs].filter(([key, p]) => (wanted.has(key) ? 1 : 0) !== p.target)
-      let clock = 0
-      const arrivals = new Map<string, number>()
-      for (const [key, p] of changes) {
-        if (!wanted.has(key)) continue
-        arrivals.set(key, clock)
-        clock += p.piece.duration * (changes.length > 3 ? 0.55 : 0.3)
-      }
-      for (const [key, p] of changes) {
-        const target = wanted.has(key) ? 1 : 0
-        p.target = target
-        const from = p.t
-        const delay = target === 1 ? (arrivals.get(key) ?? 0) : key === 'plot.ground' ? 0 : clock
-        if (opts.instant) {
-          p.t = target
-          p.piece.set(target)
-        } else {
-          tween(from, target, p.piece.duration * (target === 1 ? 1 : 0.55), (v) => {
-            p.t = v
-            p.piece.set(v)
-          }, delay)
-        }
+      const wanted = new Map<string, number>()
+      for (const entry of keys) {
+        const at = entry.indexOf('@')
+        wanted.set(at < 0 ? entry : entry.slice(0, at), at < 0 ? 1 : clamp01(Number(entry.slice(at + 1))))
       }
       // A place that is a piece (the sales office) shows its name only once it stands.
       const sales = labelObjects.get('oficina_ventas')
-      if (sales) sales.object.visible = wanted.has('place.oficina_ventas')
+      if (sales) sales.object.visible = (wanted.get('place.oficina_ventas') ?? 0) > 0
+      named.visible = false
+      tipUntil = 0
+      underWay = [...wanted.keys()].some((key) => WORKS.test(key))
+      showPin()
+
+      if (opts.instant || options.reduced) {
+        for (const [key, m] of motions) {
+          const target = wanted.get(key) ?? 0
+          m.target = target
+          m.delay = 0
+          m.rush = 0
+          if (m.t !== target) {
+            m.t = target
+            m.piece.set(target)
+          }
+        }
+        renderer.shadowMap.needsUpdate = true
+        wake()
+        return
+      }
+
+      // What an earlier step was still bringing is finished quickly and what
+      // leaves, leaves at once. Then what arrives is built in the order of the
+      // works: each piece starts when the one before lets it (its `lead`), the
+      // first of a stage at its own pace and the next ones, already seen, quicker.
+      let rushing = false
+      let leaving = false
+      const arrivals: { m: Motion; from: number }[] = []
+      for (const [key, m] of motions) {
+        const target = wanted.get(key) ?? 0
+        const shared = Math.min(m.target, target)
+        m.rush = shared > m.t ? shared : 0
+        if (m.rush) {
+          m.rushSpeed = (m.rush - m.t) / HURRY
+          rushing = true
+        }
+        m.target = target
+        m.delay = 0
+        const from = Math.max(m.t, m.rush)
+        if (target < from) {
+          const d = from - target
+          m.speed = d / Math.min(LEAVE, Math.max(0.35, m.piece.duration * 0.55 * d))
+          leaving = true
+        } else if (target > from) arrivals.push({ m, from })
+      }
+      const start = (rushing ? HURRY : 0) + (leaving ? 0.3 : 0)
+      let clock = start
+      let end = start
+      const seen = new Set<string>()
+      for (const { m, from } of arrivals) {
+        const d = m.target - from
+        const stage = m.piece.lead === undefined ? undefined : m.piece.stage
+        const pace = stage && seen.has(stage) ? REPEAT : 1
+        if (stage) seen.add(stage)
+        const time = Math.max(m.piece.duration * d, Math.min(SHOWN_FOR, m.piece.duration)) / pace
+        m.delay = clock
+        m.speed = d / time
+        end = Math.max(end, clock + time)
+        clock += time * (m.piece.lead ?? (arrivals.length > 3 ? 0.55 : 0.3))
+      }
+      // More than can be watched at its own pace: the same works, quicker.
+      const k = (opts.within ?? WITHIN) / Math.max(0.001, end - start)
+      if (k < 1) {
+        for (const { m } of arrivals) {
+          m.delay = start + (m.delay - start) * k
+          m.speed /= k
+        }
+      }
       wake()
     },
     focus(key, opts = {}) {
       if (key === null) return handle.overview()
-      const view = viewOf(key)
+      const view = opts.view === 'plan' && key === 'site' ? planView() : viewOf(key)
       fly(view.position, view.target, !!opts.instant)
     },
     setActive(keys) {
       for (const [key, label] of labelObjects) label.element.classList.toggle('is-active', keys.includes(key))
       const first = keys[0]
-      if (!first) {
-        pin.visible = false
-        ring.visible = false
-      } else {
+      active = first ?? null
+      if (first) {
         const def = placeDef(first)
         pinBase = new Vector3(def.x, (first === 'site' ? Math.max(6, def.height * 0.6) : def.height) + 4, def.z)
-        pin.visible = true
-        ring.visible = true
         ring.position.set(def.x, 0.25, def.z)
       }
+      showPin()
       wake()
     },
     setMode(next, opts = {}) {
-      for (const k of ['cutaway', 'dusk'] as const) {
+      const instant = opts.instant || options.reduced
+      for (const k of MODES) {
         const target = next[k]
-        if (target === undefined || target === mode[k]) continue
-        tween(mode[k], target, opts.instant ? 0 : 1.6, (v) => {
-          mode[k] = v
-          applyMode()
-        })
+        if (target === undefined) continue
+        modeTarget[k] = target
+        if (instant) mode[k] = target
       }
+      if (instant) applyMode()
       wake()
     },
     emit(from, kind) {
@@ -542,14 +772,13 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
         const m = o as Mesh
         if (m.geometry) m.geometry.dispose()
       })
-      environment.dispose()
-      pmrem.dispose()
+      sky.dispose()
       renderer.dispose()
     },
   }
   handle.resize()
   wake()
-  if (import.meta.env.DEV) (window as unknown as { __w3d: unknown }).__w3d = { pieces: pieceTs, scene, camera, controls }
+  if (import.meta.env.DEV) (window as unknown as { __w3d: unknown }).__w3d = { pieces: motions, scene, camera, controls, renderer, sun, hemi }
   return handle
 }
 

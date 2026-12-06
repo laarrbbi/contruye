@@ -18,13 +18,26 @@ function stepState(i: number, index: number, visited: Visited) {
 export function StepDots({ steps, index, visited, onSelect }: { steps: WorldStep[]; index: number; visited: Visited; onSelect(i: number): void }) {
   const { t } = useTranslation()
   const lessons = lessonsOf(steps)
+  const list = useRef<HTMLOListElement>(null)
+  const current = useRef<HTMLButtonElement>(null)
+  // A long module's dots do not fit: they keep their size and the row scrolls
+  // sideways (its parent), bringing the current step to the middle.
+  useEffect(() => {
+    const box = list.current?.parentElement
+    const dot = current.current
+    if (!box || !dot || box.scrollWidth <= box.clientWidth) return
+    const frame = box.getBoundingClientRect()
+    const at = dot.getBoundingClientRect()
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    box.scrollBy({ left: at.left + at.width / 2 - (frame.left + frame.width / 2), behavior: reduced ? 'auto' : 'smooth' })
+  }, [index, steps.length])
 
   return (
-    <ol className="flex min-w-0 items-end gap-5" aria-label={t('world3d.stepsTitle')}>
+    <ol ref={list} className="flex w-max items-end gap-5 px-1.5 pb-1.5" aria-label={t('world3d.stepsTitle')}>
       {lessons.map((lesson) => {
         const here = index >= lesson.first && index < lesson.first + lesson.count
         return (
-          <li key={lesson.id} className="flex min-w-0 flex-col">
+          <li key={lesson.id} className="flex shrink-0 flex-col">
             <button
               type="button"
               onClick={() => onSelect(lesson.first)}
@@ -44,6 +57,7 @@ export function StepDots({ steps, index, visited, onSelect }: { steps: WorldStep
                 return (
                   <li key={step.key}>
                     <button
+                      ref={state === 'current' ? current : undefined}
                       type="button"
                       onClick={() => onSelect(i)}
                       aria-current={state === 'current' ? 'step' : undefined}

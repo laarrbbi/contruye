@@ -2,7 +2,14 @@
 
 [← El plan](../aprendizaje-3d.md)
 
-Los borradores del guion 3D de todo el curso: cada lección partida en pasos, y cada paso con su cita del curso, el lugar del mundo al que va la cámara, lo que se ve (la escena), los papeles, impuestos, personas y cifras que aparecen, y los ítems del checklist que marca. De ellos sale el guion de cada módulo en `api/config/course_world.php`, como el del Módulo 1.
+Los borradores del guion 3D de todo el curso: cada lección partida en pasos, y cada paso con su cita del curso, el lugar del mundo al que va la cámara, lo que se ve (la escena), los papeles, impuestos, personas y cifras que aparecen, y los ítems del checklist que marca. De ellos sale el guion de cada módulo en `api/config/course_world.php`, como los de los Módulos 1 y 6.
+
+**El Módulo 6 ya está guionizado** (31 pasos; el borrador tenía 29). El guion en vigor es el de
+`course_world.php`: parte la obra en más pasos donde la lección nombra un material o una prueba (el
+último forjado espera armado al control de armaduras; la cubierta se impermeabiliza, se inunda y se
+protege en tres pasos; las instalaciones van una red por paso en rayos X; los acabados, con una planta
+abierta). Cómo se escribe una película parada a medias (`site.facade.2@0.72`), los rayos X (`cutaway`),
+la planta (`plan`) y los nombres de la obra (`terms`): [el plan](../aprendizaje-3d.md#cómo-está-hecho).
 
 ## Cómo se leen
 
@@ -43,7 +50,7 @@ de la 2.5 y la plusvalía (11.5 y 12), y las cifras del ejemplo de Nicolás, que
 | Módulo 3 — Proyectos técnicos | 4 | 23 | [modulo-03.md](modulo-03.md) |
 | Módulo 4 — Licencias y autorizaciones administrativas | 4 | 26 | [modulo-04.md](modulo-04.md) |
 | Módulo 5 — Financiación y contratación | 4 | 28 | [modulo-05.md](modulo-05.md) |
-| Módulo 6 — Construcción | 5 | 29 | [modulo-06.md](modulo-06.md) |
+| Módulo 6 — Construcción (guionizado: 31 pasos) | 5 | 29 | [modulo-06.md](modulo-06.md) |
 | Módulo 7 — Control de obra | 4 | 26 | [modulo-07.md](modulo-07.md) |
 | Módulo 8 — Comercialización | 4 | 26 | [modulo-08.md](modulo-08.md) |
 | Módulo 9 — Legalización | 5 | 28 | [modulo-09.md](modulo-09.md) |
