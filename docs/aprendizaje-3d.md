@@ -45,9 +45,12 @@ Módulos 1 y 6).
 - **La obra se explica sola.** Mientras algo se construye, un **subtítulo** dice la fase y lo que se
   está haciendo con las palabras del curso («Estructura · Hormigonado», «Fachada · Aislamiento»,
   «Instalaciones · Electricidad»). **Tocar una parte del edificio** dice cómo se llama («Fachada ·
-  Ladrillo», «Estructura · Forjados»). Tres botones: **volver a ver la obra de este paso**, **ver
-  el edificio por dentro** (rayos X) y **abrir una planta**. Lo que el curso no nombra (encofrados,
-  puntales, redes, andamios, la grúa, las máquinas) se dibuja y no lleva nombre.
+  Ladrillo», «Estructura · Forjados»). Bajo la escena, junto al subtítulo, tres botones con su
+  palabra: **«Repetir»** (volver a ver la obra de este paso), **«Por dentro»** (el edificio en
+  rayos X) y **«Planta»** (abrir una planta); en ordenador y en móvil. Los iconos de la vista
+  (vista general, zoom, nombres, voz, ayuda) van aparte, en una columna que se parte en dos
+  cuando la pantalla es baja, sin tapar la tarjeta del módulo. Lo que el curso no nombra
+  (encofrados, puntales, redes, andamios, la grúa, las máquinas) se dibuja y no lleva nombre.
 - **Cada paso**, en un panel por secciones con títulos claros: arriba la lección (número y título),
   «Paso 9 de 23» con su barra, el título del paso y **dónde** ocurre. Debajo: **lo que dice la
   lección**, tal como está escrito (con la huella invisible del lector; una fila de tabla, con las

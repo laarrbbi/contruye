@@ -56,6 +56,8 @@ const TOUR_WORKS = 16
 const TOUR_WAIT = { works: 19000, other: 6500 }
 
 const CARD = 'rounded-2xl border border-white/60 bg-white/[0.93] shadow-[0_10px_40px_-16px_rgb(20_26_34/0.45)] backdrop-blur-md'
+// The height of the works' buttons (a control is 40px to a finger), which the subtitle stands on.
+const WORKS_BAR = 40
 // A bottom sheet on a phone, built on the dialog.
 const SHEET =
   'bottom-0 left-0 top-auto max-h-[85svh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:rounded-b-none sm:rounded-t-2xl'
@@ -139,7 +141,9 @@ export function World3DPage() {
   const [video, setVideo] = useState<{ id: number; title: string } | null>(null)
   const [howOpen, setHowOpen] = useState(() => !readFlag('help'))
   const [provinceOpen, setProvinceOpen] = useState(false)
-  const [barHeight, setBarHeight] = useState(0)
+  // What the bar takes of the scene's foot and the header of its top, to their far edges.
+  const [under, setUnder] = useState(0)
+  const [head, setHead] = useState(0)
   const [checked, setChecked] = useState<Record<number, boolean>>({})
   const [visited, setVisited] = useState<Set<number>>(() => new Set())
   const [ready, setReady] = useState(false)
@@ -256,14 +260,19 @@ export function World3DPage() {
   useEffect(() => {
     const measure = () => {
       const isWide = window.innerWidth >= 1024
+      const s = stage.current?.getBoundingClientRect()
       const b = bar.current?.getBoundingClientRect()
       const h = header.current?.getBoundingClientRect()
       const p = panel.current?.getBoundingClientRect()
-      setBarHeight(Math.round(b?.height ?? 0))
+      // From the scene's foot to the bar's top: on a phone the bar stands clear
+      // of the home indicator, which its own height does not count.
+      const foot = s && b ? Math.max(0, Math.round(s.bottom - b.top)) : 0
+      setUnder(foot)
+      setHead(s && h ? Math.max(0, Math.round(h.bottom - s.top)) : 0)
       const rtl = document.documentElement.dir === 'rtl'
       scene.current?.setInsets({
         right: isWide && p ? (rtl ? -1 : 1) * (p.width + 32) : 0,
-        bottom: (b?.height ?? 0) + 16,
+        bottom: foot + (isWide ? 0 : 8),
         top: h ? h.height + 16 : 0,
       })
     }
@@ -353,6 +362,11 @@ export function World3DPage() {
     h.setPieces(piecesAt(world.data, index))
     h.focus(step.place, { view: plan ? 'plan' : undefined })
   }
+  // The subtitle stands on the bar, or on the works' buttons where the step has them.
+  const worksShown = canReplay || built
+  useEffect(() => {
+    scene.current?.setInsets({ caption: under + (wide ? 12 : 8) + (worksShown ? WORKS_BAR + 8 : 0) })
+  }, [ready, under, wide, worksShown])
 
   // The tour moves on by itself; the construction module takes longer to watch.
   useEffect(() => {
@@ -628,21 +642,6 @@ export function World3DPage() {
       <ToolButton label={labelsOn ? t('world3d.labelsOff') : t('world3d.labelsOn')} pressed={labelsOn} onClick={() => setLabelsOn((v) => !v)}>
         {labelsOn ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />}
       </ToolButton>
-      {canReplay && (
-        <ToolButton label={t('world3d.replay')} onClick={replay}>
-          <RotateCcw className="h-5 w-5" />
-        </ToolButton>
-      )}
-      {built && (
-        <>
-          <ToolButton label={xray ? t('world3d.xrayOff') : t('world3d.xrayOn')} pressed={xray} onClick={toggleXray}>
-            <ScanEye className="h-5 w-5" />
-          </ToolButton>
-          <ToolButton label={plan ? t('world3d.planOff') : t('world3d.planOn')} pressed={plan} onClick={togglePlan}>
-            <LayoutGrid className="h-5 w-5" />
-          </ToolButton>
-        </>
-      )}
       {narration.supported && (
         <ToolButton label={voiceOn ? t('world3d.voiceOff') : t('world3d.voiceOn')} pressed={voiceOn} onClick={() => setVoiceOn((v) => !v)}>
           {voiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
@@ -652,6 +651,27 @@ export function World3DPage() {
         <CircleHelp className="h-5 w-5" />
       </ToolButton>
     </>
+  )
+
+  // What is done with the works of the step, each said in a word, under the scene.
+  const works = worksShown && (
+    <div role="group" aria-label={t('world3d.worksTitle')} className={cn(CARD, 'pointer-events-auto flex max-w-full overflow-x-auto rounded-xl [scrollbar-width:none]')}>
+      {canReplay && (
+        <WorksButton label={t('world3d.replayShort')} hint={t('world3d.replay')} onClick={replay}>
+          <RotateCcw className="h-4 w-4" aria-hidden />
+        </WorksButton>
+      )}
+      {built && (
+        <>
+          <WorksButton label={t('world3d.xrayShort')} hint={xray ? t('world3d.xrayOff') : t('world3d.xrayOn')} pressed={xray} onClick={toggleXray}>
+            <ScanEye className="h-4 w-4" aria-hidden />
+          </WorksButton>
+          <WorksButton label={t('world3d.planShort')} hint={plan ? t('world3d.planOff') : t('world3d.planOn')} pressed={plan} onClick={togglePlan}>
+            <LayoutGrid className="h-4 w-4" aria-hidden />
+          </WorksButton>
+        </>
+      )}
+    </div>
   )
 
   const moduleHeading = moduleRow && (
@@ -788,17 +808,28 @@ export function World3DPage() {
             </div>
           </div>
 
-          {/* ── The tools, beside the scene ── */}
-          <div className="pointer-events-auto absolute start-4 z-10 flex flex-col gap-1.5" style={{ bottom: `calc(${barHeight}px + 1.75rem)` }}>
+          {/* ── The tools, beside the scene: a second column where one does not fit under the module's card ── */}
+          <div
+            className="pointer-events-auto absolute start-4 z-10 flex flex-col flex-wrap content-start justify-end gap-1.5"
+            style={{ bottom: `calc(${under}px + 0.75rem)`, maxHeight: `calc(100% - ${head + under}px - 1.5rem)` }}
+          >
             {tools}
           </div>
+          {works && (
+            <div
+              className={cn('pointer-events-none absolute start-0 z-10 flex justify-center px-28', panelContent ? 'end-[28rem] xl:end-[30rem]' : 'end-0')}
+              style={{ bottom: `calc(${under}px + 0.75rem)` }}
+            >
+              {works}
+            </div>
+          )}
 
           {/* ── The step (or the module's start, end, «pronto») ── */}
           {panelContent && (
             <aside
               ref={panel}
               className={cn(CARD, 'pointer-events-auto absolute end-4 top-4 z-10 flex w-[26rem] flex-col overflow-hidden xl:w-[28rem]')}
-              style={{ bottom: `calc(${barHeight}px + 1.75rem)` }}
+              style={{ bottom: `calc(${under}px + 0.75rem)` }}
             >
               <ProtectedArea className="flex min-h-0 flex-1 flex-col">{panelContent}</ProtectedArea>
             </aside>
@@ -881,7 +912,17 @@ export function World3DPage() {
             </div>
           </div>
 
-          <div className="pointer-events-auto absolute end-2 top-[4.25rem] z-10 flex flex-col gap-1.5">{tools}</div>
+          <div
+            className="pointer-events-auto absolute end-2 top-[4.25rem] z-10 flex flex-col flex-wrap-reverse content-start gap-1.5"
+            style={{ maxHeight: `calc(100% - ${under + (works ? WORKS_BAR + 8 : 0)}px - 4.75rem)` }}
+          >
+            {tools}
+          </div>
+          {works && (
+            <div className="pointer-events-none absolute inset-x-2 z-10 flex justify-center" style={{ bottom: `calc(${under}px + 0.5rem)` }}>
+              {works}
+            </div>
+          )}
 
           {/* ── Phone: one dock with the step (folded or open) and ‹ ▶ › ── */}
           <div
@@ -1134,6 +1175,25 @@ function ToolButton({ label, onClick, children, pressed, className }: { label: s
       <span className="pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 whitespace-nowrap rounded-md bg-plume px-2 py-1 text-xs font-semibold text-white opacity-0 shadow transition-opacity duration-150 group-focus-visible:opacity-100 max-lg:end-full max-lg:me-2 lg:start-full lg:ms-2 [@media(hover:hover)]:group-hover:opacity-100">
         {label}
       </span>
+    </button>
+  )
+}
+
+/** One thing to do with the works, said in a word; the whole sentence is its tooltip. */
+function WorksButton({ label, hint, onClick, children, pressed }: { label: string; hint: string; onClick(): void; children: ReactNode; pressed?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={hint}
+      aria-pressed={pressed}
+      className={cn(
+        'inline-flex h-10 shrink-0 items-center gap-1.5 px-3 text-[0.8rem] font-semibold transition-colors first:rounded-s-xl last:rounded-e-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&+&]:border-s [&+&]:border-foreground/[0.08]',
+        pressed ? 'bg-[#006FFE]/10 text-[#006FFE]' : 'text-foreground/75 hover:bg-foreground/[0.05] hover:text-foreground active:bg-foreground/[0.08]',
+      )}
+    >
+      {children}
+      {label}
     </button>
   )
 }

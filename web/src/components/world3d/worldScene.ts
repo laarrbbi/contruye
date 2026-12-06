@@ -81,8 +81,12 @@ export interface WorldHandle {
   setLabels(visible: boolean): void
   /** The camera turns slowly round what it looks at (the tour of the promotion). */
   setAutoRotate(on: boolean): void
-  /** How much of the canvas the panels cover, in CSS pixels. */
-  setInsets(insets: { right: number; bottom: number; top?: number }): void
+  /**
+   * How much of the canvas the panels cover, in CSS pixels, and how far above
+   * its foot the subtitle stands (`caption`; on the bottom inset when not said).
+   * Only what is given changes.
+   */
+  setInsets(insets: { right?: number; bottom?: number; top?: number; caption?: number }): void
   resize(): void
   dispose(): void
 }
@@ -582,7 +586,7 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   // The panels over the canvas: the scene's centre moves into the free part,
   // so what the step points at is not hidden behind them.
   const size = { w: 1, h: 1 }
-  const insets = { right: 0, bottom: 0, top: 0 }
+  const insets: { right: number; bottom: number; top: number; caption: number | null } = { right: 0, bottom: 0, top: 0, caption: null }
   const applyInsets = () => {
     const ox = insets.right / 2
     const oy = (insets.bottom - insets.top) / 2
@@ -590,7 +594,7 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     else camera.setViewOffset(size.w, size.h, ox, oy, size.w, size.h)
     camera.updateProjectionMatrix()
     caption.style.left = `${(size.w - insets.right) / 2}px`
-    caption.style.bottom = `${Math.max(14, insets.bottom)}px`
+    caption.style.bottom = `${Math.max(14, insets.caption ?? insets.bottom)}px`
   }
 
   /** The plot's building from above, its street at the bottom: far enough for a whole floor to fit in the free part. */
@@ -755,9 +759,10 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
       wake()
     },
     setInsets(next) {
-      insets.right = next.right
-      insets.bottom = next.bottom
-      insets.top = next.top ?? 0
+      if (next.right !== undefined) insets.right = next.right
+      if (next.bottom !== undefined) insets.bottom = next.bottom
+      if (next.top !== undefined) insets.top = next.top
+      if (next.caption !== undefined) insets.caption = next.caption
       applyInsets()
       wake()
     },
