@@ -42,6 +42,14 @@ use Illuminate\Http\Request;
  * what the works name while they are shown, by the engine's key. Behind the
  * module's gate and metered, like the lesson's text; the course's words carry
  * the reader's fingerprint.
+ *
+ * track(): a second sequence of a module (`tracks`): the same lessons, in the
+ * same words, shown on other works of the town («La obra del Banco», Module 6
+ * on the bank's tower). The same answer as module(), step for step, with
+ * where the camera stands for each (`view`) and the floor a plan opens
+ * (`level`); the course's plot stays as the module found it. Behind the same
+ * gate, ownership of the module, and metered the same; the overview names a
+ * module's tracks by key, place and number of steps only.
  */
 class CourseWorldController extends Controller
 {
@@ -74,6 +82,9 @@ class CourseWorldController extends Controller
                 'end' => $config['modules'][$module->order]['end'] ?? [],
                 'dusk' => (float) ($config['modules'][$module->order]['dusk'] ?? 0),
                 'steps' => count($config['steps'][$module->order] ?? []),
+                // Its other sequences: which works they are on and how long, never a word of them.
+                'tracks' => collect($config['tracks'] ?? [])->filter(fn (array $track) => $track['module'] === $module->order)
+                    ->map(fn (array $track, string $key) => ['key' => $key, 'place' => $track['place'], 'steps' => count($track['steps'])])->values(),
                 'phase' => $phases[$module->order] ?? null,
             ]);
 
@@ -90,10 +101,35 @@ class CourseWorldController extends Controller
         abort_if($module->course_id !== $course->id, 404);
         $this->authorizeModuleAccess($user, $module);
 
-        $config = config('course_world');
-        $script = $config['steps'][$module->order] ?? [];
+        $script = config('course_world.steps')[$module->order] ?? [];
         abort_if($script === [], 404);
 
+        return $this->script($user, $course, $module, $script, null);
+    }
+
+    public function track(Request $request, Course $course, Module $module, string $track): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_if($module->course_id !== $course->id, 404);
+        // The module's gate first: who does not own the module learns nothing of its tracks here.
+        $this->authorizeModuleAccess($user, $module);
+
+        $entry = config('course_world.tracks', [])[$track] ?? null;
+        abort_if($entry === null || $entry['module'] !== $module->order, 404);
+
+        return $this->script($user, $course, $module, $entry['steps'], ['key' => $track, ...$entry]);
+    }
+
+    /**
+     * A script as it goes out: the module's own, or one of its tracks'.
+     *
+     * @param  list<array<string, mixed>>  $script
+     * @param  array{key: string, place: string, views: array{start: string, end: string}, start: list<string>, end: list<string>}|null  $track
+     */
+    private function script(User $user, Course $course, Module $module, array $script, ?array $track): JsonResponse
+    {
+        $config = config('course_world');
         $lessons = $module->lessons()->orderBy('order')->get()->keyBy(fn (Lesson $l) => LessonResources::number($l));
         $items = ChecklistItem::query()->where('module_id', $module->id)->orderBy('order')->get()->values();
         $checked = $user->checkedChecklistItems()->where('checklist_items.module_id', $module->id)->pluck('checklist_items.id')->all();
@@ -110,7 +146,7 @@ class CourseWorldController extends Controller
         foreach ($script as $i => $step) {
             $lesson = $lessons[$step['lesson']] ?? null;
             $steps[] = [
-                'key' => "{$module->order}.".($i + 1),
+                'key' => "{$module->order}.".($track === null ? '' : "{$track['key']}.").($i + 1),
                 'lesson' => $lesson === null ? null : [
                     'id' => $lesson->id,
                     'number' => $step['lesson'],
@@ -154,8 +190,13 @@ class CourseWorldController extends Controller
                 'emit' => $step['emit'] ?? [],
                 'cutaway' => (bool) ($step['cutaway'] ?? false),
                 'plan' => (bool) ($step['plan'] ?? false),
+                // On a track: where the camera stands, and the floor a plan opens.
+                'view' => $step['view'] ?? null,
+                'level' => $step['level'] ?? null,
             ];
         }
+        // Where the plot stands when the module begins: where the one before ended.
+        $start = $previous === null ? $config['start'] : ($config['modules'][$previous]['end'] ?? $config['start']);
 
         return response()->json(['data' => [
             'module' => [
@@ -167,10 +208,11 @@ class CourseWorldController extends Controller
                 'quiz_id' => $module->quiz()->value('id'),
             ],
             'province' => $user->province?->localizedName(),
-            // Where the plot stands when the module begins: where the one before ended.
-            'start' => $previous === null ? $config['start'] : ($config['modules'][$previous]['end'] ?? $config['start']),
+            // A track leaves the course's plot as the module found it, and says what stands on its own lot.
+            'track' => $track === null ? null : ['key' => $track['key'], 'place' => $track['place'], 'views' => $track['views']],
+            'start' => $track === null ? $start : [...$start, ...$track['start']],
             'start_dusk' => (float) ($previous === null ? 0 : ($config['modules'][$previous]['dusk'] ?? 0)),
-            'end' => $config['modules'][$module->order]['end'] ?? [],
+            'end' => $track === null ? ($config['modules'][$module->order]['end'] ?? []) : [...$start, ...$track['end']],
             'region' => $region === null ? null : ['name' => $region->name, 'itp' => (float) $region->itp, 'ajd' => (float) $region->ajd],
             // The course is written in Spanish; the 3D script's translations come with the course's (traducciones/).
             'content_locale' => 'es',

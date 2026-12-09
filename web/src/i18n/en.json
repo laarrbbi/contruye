@@ -2194,6 +2194,23 @@
     "retry": "Try again",
     "how4Phone": "Under «Modules», at the top, are the course's 12 modules: choose one to see how the development stands.",
     "moduleEndTitle": "End of Module {{number}}",
+    "worksChoice": "The works you see the lessons on",
+    "worksCourse": "The course's building",
+    "seeOn": "See these lessons on other works: {{name}}",
+    "seeOnCourse": "Back to the course's building",
+    "levelsTitle": "The floor that is opened",
+    "levelOpen": "Open: {{name}}",
+    "levels": {
+      "plant": "Basement 2",
+      "garage": "Basement 1",
+      "office": "Typical floor"
+    },
+    "tracks": {
+      "banco": {
+        "name": "The Bank's tower",
+        "note": "The same lessons, on works with what the course's building does not have: basements, diaphragm walls, piles, a raft, a composite steel structure and a ventilated façade. It is an illustration: the course's example is still its building of 18 homes."
+      }
+    },
     "places": {
       "site": "Your plot",
       "promotor": "Developer's office",

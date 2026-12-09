@@ -2194,6 +2194,23 @@
     "retry": "Réessayer",
     "how4Phone": "Dans « Modules », en haut, les 12 modules du cours : choisissez-en un pour voir où en est la promotion.",
     "moduleEndTitle": "Fin du Module {{number}}",
+    "worksChoice": "Le chantier sur lequel vous voyez les leçons",
+    "worksCourse": "Immeuble du cours",
+    "seeOn": "Voir ces leçons sur un autre chantier : {{name}}",
+    "seeOnCourse": "Revenir à l'immeuble du cours",
+    "levelsTitle": "Niveau ouvert",
+    "levelOpen": "Ouvrir : {{name}}",
+    "levels": {
+      "plant": "Sous-sol 2",
+      "garage": "Sous-sol 1",
+      "office": "Étage courant"
+    },
+    "tracks": {
+      "banco": {
+        "name": "Tour de la Banque",
+        "note": "Les mêmes leçons, sur un chantier qui a ce que l'immeuble du cours n'a pas : sous-sols, parois moulées, pieux, radier, structure mixte acier-béton et façade ventilée. C'est une illustration : l'exemple du cours reste son immeuble de 18 logements."
+      }
+    },
     "places": {
       "site": "Votre terrain",
       "promotor": "Bureau du promoteur",

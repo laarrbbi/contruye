@@ -1,18 +1,42 @@
 import { type Material, type MeshStandardMaterial } from 'three'
 import { glows, lerp } from './kit'
-import { sm, ss } from './siteKit'
+import { ownerNow, sm, ss } from './siteKit'
 
 /**
- * What the building is made of. Its shell (walls, slabs, glass, roofs) can be
- * seen through: in the X-ray each material fades to a share of itself and
- * stops hiding what is behind it, so the installations show; what is inside
- * the homes goes altogether.
+ * What a building under works is made of. Its shell (walls, slabs, glass,
+ * roofs) can be seen through: in the X-ray each material fades to a share of
+ * itself and stops hiding what is behind it, so the installations show; what
+ * is inside the homes goes altogether. Each works (the plot's building, the
+ * bank's tower) is seen through and cut open on its own.
  */
 
-const shells = new Map<MeshStandardMaterial, { base: number; xray: number }>()
+interface Scope {
+  shells: Map<MeshStandardMaterial, { base: number; xray: number }>
+  /** The steel cast into the concrete. A cut that crosses a slab or a column would show it inside: while the building is cut open it is left out. */
+  cast: Set<MeshStandardMaterial>
+  xray: number
+  opened: boolean
+}
+const scopes = new Map<string, Scope>()
+const scopeOf = (who: string): Scope => {
+  let scope = scopes.get(who)
+  if (!scope) {
+    scope = { shells: new Map(), cast: new Set(), xray: 0, opened: false }
+    scopes.set(who, scope)
+  }
+  return scope
+}
+const shellOf = (material: Material) => {
+  for (const scope of scopes.values()) {
+    const s = scope.shells.get(material as MeshStandardMaterial)
+    if (s) return s
+  }
+  return undefined
+}
 
 /** A material of the building's shell: in the X-ray it keeps `xray` of its opacity. */
 export function shell<T extends MeshStandardMaterial>(material: T, xray: number): T {
+  const { shells } = scopeOf(ownerNow())
   if (!shells.has(material)) {
     shells.set(material, { base: material.opacity, xray })
     // Always blended, so that fading it never needs its program built again.
@@ -20,44 +44,41 @@ export function shell<T extends MeshStandardMaterial>(material: T, xray: number)
   }
   return material
 }
+/** Steel that stays in the concrete: left out while the building is cut open. */
+export function inConcrete<T extends MeshStandardMaterial>(material: T): T {
+  scopeOf(ownerNow()).cast.add(material)
+  return material
+}
 /** A shell that is solid in the day: drawn before what is really see-through. */
-export const isSolidShell = (material: Material) => (shells.get(material as MeshStandardMaterial)?.base ?? 0) >= 1
-export const isShell = (material: Material) => shells.has(material as MeshStandardMaterial)
+export const isSolidShell = (material: Material) => (shellOf(material)?.base ?? 0) >= 1
+export const isShell = (material: Material) => shellOf(material) !== undefined
 
-// The steel cast into the concrete. A cut that crosses a slab or a column
-// would show it inside: while the building is cut open it is left out.
-const cast = new Set<MeshStandardMaterial>()
-let xray = 0
-let opened = false
-
-function show() {
-  for (const [material, s] of shells) {
-    const opacity = s.base * lerp(1, s.xray, xray)
+function show(scope: Scope) {
+  for (const [material, s] of scope.shells) {
+    const opacity = s.base * lerp(1, s.xray, scope.xray)
     material.opacity = opacity
-    material.depthWrite = s.base >= 1 && xray < 0.02
-    material.visible = opacity > 0.01 && !(opened && cast.has(material))
+    material.depthWrite = s.base >= 1 && scope.xray < 0.02
+    material.visible = opacity > 0.01 && !(scope.opened && scope.cast.has(material))
   }
 }
 
 /** 0 the building as built, 1 seen through. */
-export function setXray(t: number) {
-  xray = t
-  show()
+export function setXray(t: number, who = 'site') {
+  const scope = scopeOf(who)
+  scope.xray = t
+  show(scope)
 }
 
 /** Whether the building is cut open from above (the plan). */
-export function setOpened(open: boolean) {
-  if (open === opened) return
-  opened = open
-  show()
+export function setOpened(open: boolean, who = 'site') {
+  const scope = scopeOf(who)
+  if (open === scope.opened) return
+  scope.opened = open
+  show(scope)
 }
 
 export function siteMaterials() {
   const inside = <T extends MeshStandardMaterial>(material: T) => shell(material, 0)
-  const inConcrete = <T extends MeshStandardMaterial>(material: T) => {
-    cast.add(material)
-    return material
-  }
   const pipe = (color: string) => sm(color, { rough: 0.45, metal: 0.15 })
   return {
     // The ground.

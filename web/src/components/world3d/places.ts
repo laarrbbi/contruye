@@ -13,6 +13,8 @@ import {
   type Object3D,
 } from 'three'
 import { signTexture } from './brand'
+import { CD, CH, CT, CW, CX, LOBBY, LOWER, PD, PH, PW, SD, ST, SW, SX, TOP, UPPER } from './bankGrid'
+import { BACK, carDoor, coreMachine, covers, cowl, cradle, crownPosts, LOOP, machine, MACHINES, pvPanels, ring, roofLoop, SHAFT, skyLobby } from './bankParts'
 import { EAST, flatRoof, NORTH, PARTS, sideOf, SOUTH, tileRoof, WEST, windowAt, type Dir, type WindowStyle } from './buildings'
 import { Builder, glass, glows, mat, PALETTE, seeded, surf } from './kit'
 
@@ -457,10 +459,12 @@ function banco(): Group {
   const white = M.white()
   const alu = M.alu()
   const curtain = surf('curtain', { night: 1.1 })
+  // What its works leave on it (bankParts.ts) is drawn here as they draw it, in what they make it of.
+  const steel = mat('#B9BEC4', { rough: 0.3, metal: 0.8 })
+  const unit = mat('#F1F2F0', { rough: 0.5, metal: 0.1 })
+  const duct = mat('#B9C0C7', { rough: 0.35, metal: 0.7 })
+  const pipe = (color: string) => mat(color, { rough: 0.45, metal: 0.15 })
   // The podium: the banking hall, two storeys of glass behind a colonnade, under one deep white edge.
-  const PW = 22
-  const PD = 18
-  const PH = 8
   b.box(granite, PW + 0.8, 0.45, PD + 0.8, 0, 0, 0)
   b.box(M.hall(), PW - 1.4, PH - 1.2, PD - 1.4, 0, 0.45, 0, { cast: false })
   for (let x = -PW / 2 + 0.5; x <= PW / 2 - 0.49; x += 3) for (const z of [PD / 2 - 0.4, -PD / 2 + 0.4]) b.box(white, 0.6, PH - 1.4, 0.6, x, 0.45, z)
@@ -472,6 +476,9 @@ function banco(): Group {
   for (const x of [-3.6, 3.6]) b.cyl(alu, 0.24, 3.75, x, 0.45, PD / 2 + 3.7)
   b.cyl(M.glass(), 2.6, 2.9, 0, 0.45, PD / 2 - 0.3, { cast: false })
   b.cyl(M.dark(), 2.8, 0.16, 0, 3.35, PD / 2 - 0.3, { cast: false })
+  // The way in for the cars: the lift's door on the back street, and the covers of its connections by the avenue's kerb.
+  carDoor(b, surf('louvre', { tint: '#B4BBC3', scale: 0.6 }), M.dark(), granite)
+  covers(b, mat('#24272B', { rough: 0.6 }))
   // Its roof is a terrace: pavers, planters, a rail of glass.
   b.box(M.pavers(), PW + 1.2, 0.08, PD + 1.2, 0, PH, 0, { cast: false })
   for (const [w, d, x, z] of [[PW + 1.2, 0.05, 0, PD / 2 + 0.6], [PW + 1.2, 0.05, 0, -PD / 2 - 0.6], [0.05, PD + 1.2, PW / 2 + 0.6, 0], [0.05, PD + 1.2, -PW / 2 - 0.6, 0]] as const) b.box(PARTS.railGlass(), w, 1.1, d, x, PH, z, { cast: false })
@@ -481,18 +488,15 @@ function banco(): Group {
   }
 
   // The tower: an office plate of glass, and beside it the core that carries it, clad in pale panels.
-  const SX = -2
-  const SW = 15
-  const SD = 15
-  const ST = 3.75
-  const lower = 9
-  const upper = 4
-  const lobby = PH + lower * ST
-  const top = lobby + ST + upper * ST
+  const lower = LOWER
+  const upper = UPPER
+  const lobby = LOBBY
+  const top = TOP
   b.box(curtain, SW, lower * ST, SD, SX, PH, 0)
   // Two thirds up, a floor set back: the sky lobby and its terrace.
-  b.box(M.hall(), SW - 2.4, ST, SD - 2.4, SX, lobby, 0, { cast: false })
-  for (const dx of [-1, 1]) for (const dz of [-1, 1]) b.box(alu, 0.5, ST, 0.5, SX + dx * (SW / 2 - 0.5), lobby, dz * (SD / 2 - 0.5))
+  b.box(M.hall(), SW - 2 * BACK, ST, SD - 2 * BACK, SX, lobby, 0, { cast: false })
+  b.box(M.pavers(), SW - 0.16, 0.06, SD - 0.32, SX + 0.08, lobby + 0.02, 0, { cast: false })
+  skyLobby(b, alu, PARTS.railGlass(), lobby, lobby + ST)
   b.box(curtain, SW, upper * ST, SD, SX, lobby + ST, 0)
   // Slab edges in aluminium, storey after storey.
   for (let f = 0; f <= lower; f++) b.box(alu, SW + 0.14, 0.12, SD + 0.14, SX, PH + f * ST - 0.06, 0, { cast: false })
@@ -502,44 +506,57 @@ function banco(): Group {
     b.box(alu, 0.6, top - PH, 0.11, SX - SW / 2 - 0.3, PH, -SD / 2 + k * 1.5, { cast: false })
     b.box(alu, 0.11, top - PH, 0.6, SX - SW / 2 + k * 1.5, PH, -SD / 2 - 0.3, { cast: false })
   }
-  // The crown: a screen round the machines of the roof.
-  const CH = 2.6
+  // The crown: a screen round the machines of the roof, on its posts.
   for (const [w, d, x, z] of [[SW, 0.3, 0, SD / 2 - 0.15], [SW, 0.3, 0, -SD / 2 + 0.15], [0.3, SD - 0.6, SW / 2 - 0.15, 0], [0.3, SD - 0.6, -SW / 2 + 0.15, 0]] as const) b.box(M.panelDark(), w, CH, d, SX + x, top, z)
+  crownPosts(b, steel)
   b.box(M.gravel(), SW - 0.6, 0.1, SD - 0.6, SX, top, 0, { cast: false })
-  for (const [x, z] of [[-4, -3.5], [-4, 1], [0.5, -3.5]] as const) {
-    b.box(PARTS.unit(), 3.4, 1.7, 2.6, SX + x, top + 0.3, z)
-    b.box(PARTS.louvre(), 3.42, 1.1, 2.62, SX + x, top + 0.6, z, { cast: false })
-    b.cyl(M.steel(), 1.5, 0.25, SX + x - 0.8, top + 2, z, { cast: false })
-    b.cyl(M.steel(), 1.5, 0.25, SX + x + 0.8, top + 2, z, { cast: false })
-  }
-  // The cradle that cleans the glass, on its rail.
-  b.box(M.steel(), 1.6, 1.1, 1.6, SX + 3.5, top + 0.2, 4)
-  b.box(M.steel(), 0.22, 0.22, 5.4, SX + 3.5, top + 1.5, 6, { rx: -0.25, cast: false })
+  // The machines, their flow and return on the way to the core, and the cradle that cleans the glass.
+  for (const [x, z] of MACHINES) machine(b, unit, PARTS.louvre(), steel, x, z)
+  roofLoop(b, pipe('#E8503A'), LOOP.hot)
+  roofLoop(b, pipe('#2F80ED'), LOOP.cold)
+  cradle(b, steel)
 
-  const CX = 8
-  const CW = 5
-  const CD = 16.6
-  const CT = top + 5.4
   b.box(M.panelWarm(), CW, CT, CD, CX, 0, 0)
   b.box(M.dark(), 0.5, CT - 9, CD + 0.02, CX - CW / 2 - 0.2, 8, 0, { cast: false })
   b.box(M.ribbon(), 1.1, top - 12, 0.1, CX, 10, CD / 2 + 0.03, { cast: false })
   b.box(M.ribbon(), 1.1, top - 12, 0.1, CX, 10, -CD / 2 - 0.03, { cast: false })
-  b.box(alu, CW + 0.3, 0.3, CD + 0.3, CX, CT, 0)
-  b.box(PARTS.unit(), 2.6, 1.4, 4, CX, CT + 0.3, -3)
-  b.cyl(M.steel(), 0.16, 7.5, CX, CT + 0.3, 4.6, { cast: false })
+  // Its roof, inside a cap of aluminium: gravel, the panels of the sun, a machine, the garage's air going out, the mast and its light.
+  ring(b, alu, CT, 0.3, (CW + 0.3) / 2, (CD + 0.3) / 2, 0.5, {}, CX)
+  b.box(M.gravel(), CW - 0.2, 0.06, CD - 0.2, CX, CT + 0.02, 0, { cast: false })
+  pvPanels(b, mat('#1D2B45', { rough: 0.2, metal: 0.6 }), steel)
+  coreMachine(b, unit)
+  b.box(duct, 0.7, 0.3, 0.5, SHAFT[0], CT, SHAFT[1], { cast: false })
+  cowl(b, duct)
+  b.cyl(steel, 0.16, 7.8, CX, CT, 4.6, { cast: false })
   b.put(ball, glows(mat('#B4161C', { rough: 0.4, emissive: '#FF2A2A' }), 2.5), 0.5, 0.5, 0.5, CX, CT + 7.9, 4.6, { cast: false })
   rnd()
-  // Its flags on the plaza, by the avenue.
+  bankFlags(b)
+  return model(b, ...bankSigns())
+}
+
+/** The bank's flags on the plaza, by the avenue. */
+function bankFlags(b: Builder) {
   flag(b, SPAIN, 2.4, 0.2, 16.6, 9)
   flag(b, EUROPE, 0, 0.2, 16.6, 9)
   flag(b, [PALETTE.navy, '#FFFFFF', PALETTE.navy], -2.4, 0.2, 16.6, 9)
+}
 
-  const signs = [
-    placed(sign(['BANCO'], 6.2, 1.5, { bg: '#4D535B', fg: '#FFFFFF', glow: 1.2 }), SX, top + CH / 2, SD / 2 + 0.02),
-    placed(sign(['BANCO'], 6.2, 1.5, { bg: '#4D535B', fg: '#FFFFFF', glow: 1.2 }), SX - SW / 2 - 0.02, top + CH / 2, 0, -Math.PI / 2),
+/** Its name: on the crown's two faces towards the town, and over the door. */
+function bankSigns(): Mesh[] {
+  return [
+    placed(sign(['BANCO'], 6.2, 1.5, { bg: '#4D535B', fg: '#FFFFFF', glow: 1.2 }), SX, TOP + CH / 2, SD / 2 + 0.02),
+    placed(sign(['BANCO'], 6.2, 1.5, { bg: '#4D535B', fg: '#FFFFFF', glow: 1.2 }), SX - SW / 2 - 0.02, TOP + CH / 2, 0, -Math.PI / 2),
     placed(sign(['BANCO'], 4.6, 0.95, { bg: '#F8F7F4', fg: PALETTE.navy, glow: 0.5 }), 0, PH - 0.75, PD / 2 + 0.72),
   ]
-  return model(b, ...signs)
+}
+
+/** What the bank's works end with (bank.ts), as its finished model has it: the flags and the name, in the bank's own space. */
+export function bankDressing(): { flags: Group; signs: Group } {
+  const b = new Builder()
+  bankFlags(b)
+  const signs = new Group()
+  signs.add(...bankSigns())
+  return { flags: b.build(), signs }
 }
 
 function estudioArquitectura(): Group {

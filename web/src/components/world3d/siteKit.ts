@@ -12,21 +12,36 @@ import type { SurfaceKind } from './textures'
  * and cylinders, like the rest of the world.
  */
 
-// ── The site's own materials ───────────────────────────────────────────
+// ── The works' own materials ───────────────────────────────────────────
 
-const owned = new Set<Material>()
+/** Whose works are being made: the plot's building, or another one's (the bank's). Each has materials of its own. */
+let owner = 'site'
+const owned = new Map<Material, string>()
 
-/** A material that belongs to the site alone. */
+/** What `make` builds belongs to `who`: its materials are that works' own, cut and seen through apart from the plot's. */
+export function madeFor<T>(who: string, make: () => T): T {
+  const before = owner
+  owner = who
+  try {
+    return make()
+  } finally {
+    owner = before
+  }
+}
+export const ownerNow = () => owner
+
+/** A material that belongs to the works being made alone. */
 export function own<T extends Material>(material: T): T {
-  owned.add(material)
+  if (!owned.has(material)) owned.set(material, owner)
   return material
 }
-export const isOwn = (material: Material) => owned.has(material)
+/** Whether a material is some works' own, or those of `who`. */
+export const isOwn = (material: Material, who?: string) => (who === undefined ? owned.has(material) : owned.get(material) === who)
 
-/** A plain colour of the site's own. */
-export const sm = (color: PaletteKey | string, finish: MatFinish = {}) => own(mat(color, { ...finish, id: 'site' }))
-/** A surface of the site's own. */
-export const ss = (kind: SurfaceKind, options: SurfOptions = {}) => own(surf(kind, { ...options, id: 'site' }))
+/** A plain colour of the works' own. */
+export const sm = (color: PaletteKey | string, finish: MatFinish = {}) => own(mat(color, { ...finish, id: owner }))
+/** A surface of the works' own. */
+export const ss = (kind: SurfaceKind, options: SurfOptions = {}) => own(surf(kind, { ...options, id: owner }))
 
 /** What a part is, for the finger that touches it. */
 export function tag<T extends Object3D>(object: T, part: Term): T {

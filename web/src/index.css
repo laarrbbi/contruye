@@ -1086,6 +1086,13 @@ html.lenis {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  /* The renderer places each name from the left edge, whatever way the page reads. */
+  direction: ltr;
+}
+.w3d-label,
+.w3d-tip {
+  /* A name reads the way its own script does. */
+  unicode-bidi: plaintext;
 }
 .w3d-label {
   pointer-events: auto;
@@ -1102,7 +1109,12 @@ html.lenis {
   color: #141a22;
   box-shadow: 0 6px 18px -8px rgb(20 26 34 / 0.45);
   backdrop-filter: blur(6px);
-  transition: background-color 200ms ease, color 200ms ease, transform 200ms ease;
+  transition: background-color 200ms ease, color 200ms ease, transform 200ms ease, opacity 200ms ease;
+}
+/* A name that would stand over the works being shown steps aside. */
+.w3d-label.is-shy {
+  opacity: 0;
+  pointer-events: none;
 }
 .w3d-label.is-active {
   background: #006ffe;

@@ -144,9 +144,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Per-module action checklists + the student's own tasks
     Route::get('/courses/{course:slug}/checklists', [ChecklistController::class, 'index'])->middleware('content');
-    // The 3D world: what stands after each module (geometry), and a module's script (behind its gate, metered)
+    // The 3D world: what stands after each module (geometry), a module's script and its tracks' (behind its gate, metered)
     Route::get('/courses/{course:slug}/world', [CourseWorldController::class, 'overview']);
     Route::get('/courses/{course:slug}/modules/{module}/world', [CourseWorldController::class, 'module'])->whereNumber('module')->middleware('content');
+    Route::get('/courses/{course:slug}/modules/{module}/world/{track}', [CourseWorldController::class, 'track'])
+        ->whereNumber('module')->where('track', '[a-z_]+')->middleware('content');
     Route::put('/checklist-items/{item}', [ChecklistController::class, 'toggle'])->whereNumber('item');
     Route::post('/modules/{module}/tasks', [ChecklistController::class, 'storeTask'])->whereNumber('module');
     Route::patch('/tasks/{task}', [ChecklistController::class, 'updateTask'])->whereNumber('task');

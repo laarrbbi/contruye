@@ -177,9 +177,18 @@ makes that work lives in `docker/mysql-test/`.
   subtitle names the stage and the operation, and a tap on a part names it, in the module's own
   words (`terms`, by module, served with the script; `terms.ts` has the keys); what the course does
   not name is drawn and left unnamed. `CourseWorldTest` checks every quote, name and term is the
-  course's, every piece/place/term exists in the engine and no film is left half-way. Modules 1 and
-  6 are scripted; the others have their end states (the «whole promotion» tour) and wait for theirs:
-  their storyboard drafts, quotes checked against the course, are in `docs/aprendizaje-3d/`.
+  course's, every piece/place/term exists in the engine and no film is left half-way. A module can
+  have a second script on other works of the town (`tracks`): «La obra del Banco» (`?obra=banco`,
+  41 steps) is Module 6 again on the bank's tower (`bank*.ts`: diaphragm walls, two basements,
+  piles and a raft, steel round a concrete core, a ventilated façade, a floor and the garage opened
+  from above), the pilot for showing how a building is built. It is chosen in the module's card;
+  the course's building stays the default and the page says the tower is an illustration (the
+  course's example and figures are its own building's). A track is served by
+  `…/modules/{module}/world/{track}` behind the module's gate and the meter; its steps name a view
+  (`BANK_VIEWS`: a box the scene fits into the room the panels leave) and, for a plan, the floor to
+  open (`level`). Modules 1 and 6 are scripted; the others have their end states (the «whole
+  promotion» tour) and wait for theirs: their storyboard drafts, quotes checked against the course,
+  are in `docs/aprendizaje-3d/`.
 - Data centers (`/data-centers`, `DataCentersPage`, `SeoPageController::dataCenters`): the next
   course, announced and nothing more (no programme, price or date until there is one); a sign-up to
   the newsletter with the source `datacenters`, so the owner counts who is waiting for it.

@@ -3,8 +3,9 @@
  * convenience, never the record of anything) and under their account, so a
  * shared computer does not hand one student's place to another: the step, the
  * steps they have seen, and the lesson it belongs to, so the lesson's «Ver en
- * 3D» card can offer to carry on. Every access is wrapped: private windows and
- * blocked storage simply start from the beginning.
+ * 3D» card can offer to carry on. A track of the module (the bank's works)
+ * has its own place, apart from the module's. Every access is wrapped: private
+ * windows and blocked storage simply start from the beginning.
  */
 export interface WorldMemory {
   /** 1-based step, or 0 for the module's end. */
@@ -16,12 +17,12 @@ export interface WorldMemory {
   title: string
 }
 
-const key = (userId: number, slug: string, moduleId: number) => `construye.w3d.${userId}.${slug}.${moduleId}`
+const key = (userId: number, slug: string, moduleId: number, track: string | null | undefined) => `construye.w3d.${userId}.${slug}.${moduleId}${track ? `.${track}` : ''}`
 
-export function readMemory(userId: number | null | undefined, slug: string | undefined, moduleId: number | null | undefined): WorldMemory | null {
+export function readMemory(userId: number | null | undefined, slug: string | undefined, moduleId: number | null | undefined, track?: string | null): WorldMemory | null {
   if (!userId || !slug || !moduleId) return null
   try {
-    const raw = window.localStorage.getItem(key(userId, slug, moduleId))
+    const raw = window.localStorage.getItem(key(userId, slug, moduleId, track))
     if (!raw) return null
     const value = JSON.parse(raw) as Partial<WorldMemory>
     if (typeof value.paso !== 'number' || !Array.isArray(value.visited)) return null
@@ -38,10 +39,10 @@ export function readMemory(userId: number | null | undefined, slug: string | und
   }
 }
 
-export function writeMemory(userId: number | null | undefined, slug: string | undefined, moduleId: number | null | undefined, memory: WorldMemory): void {
+export function writeMemory(userId: number | null | undefined, slug: string | undefined, moduleId: number | null | undefined, track: string | null | undefined, memory: WorldMemory): void {
   if (!userId || !slug || !moduleId) return
   try {
-    window.localStorage.setItem(key(userId, slug, moduleId), JSON.stringify(memory))
+    window.localStorage.setItem(key(userId, slug, moduleId, track), JSON.stringify(memory))
   } catch {
     // Storage full or blocked: the URL still keeps the step.
   }

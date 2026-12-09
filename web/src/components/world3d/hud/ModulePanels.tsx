@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, CheckCircle2, ChevronRight, ClipboardCheck, FileText, GraduationCap, Landmark, Lock, Play, RotateCcw } from 'lucide-react'
+import { ArrowRight, Building2, CheckCircle2, ChevronRight, ClipboardCheck, FileText, GraduationCap, Landmark, Lock, Play, RotateCcw } from 'lucide-react'
 import { lessonName, type WorldLesson, type WorldModule, type WorldOverviewModule, type WorldPhase } from '@/api/world'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { ContentLanguageNote } from '@/components/player/ContentLanguageNote'
@@ -57,19 +57,46 @@ export function HowItWorks({ onDone, className, phone }: { onDone?(): void; clas
 /**
  * Before the first step: which module this is, what the course says it is
  * for (its «Objetivo», «Duración» and «Resultado»), and its lessons as ways
- * in. One main button: «Empezar», or «Seguir en el paso N».
+ * in. One main button: «Empezar», or «Seguir en el paso N». On a track, the
+ * works it is told on and what they are: an illustration of the lessons.
  */
-export function ModuleStartPanel({ world, total, lessons, resumeAt, onStart }: { world: WorldModule; total: number; lessons: WorldLesson[]; resumeAt: number | null; onStart(index: number): void }) {
+export function ModuleStartPanel({
+  world,
+  total,
+  lessons,
+  works,
+  note,
+  resumeAt,
+  onStart,
+}: {
+  world: WorldModule
+  total: number
+  lessons: WorldLesson[]
+  /** The works the lessons are told on, when they are not the course's building, and what the student should know of them. */
+  works: string | null
+  note: string | null
+  resumeAt: number | null
+  onStart(index: number): void
+}) {
   const { t } = useTranslation()
   const steps = world.steps.length
 
   return (
     <>
       <div className="w3d-enter w3d-fade-bottom min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4 sm:px-5">
-        <Eyebrow>{t('world3d.moduleOf', { number: world.module.order, total })}</Eyebrow>
+        <Eyebrow>
+          {t('world3d.moduleOf', { number: world.module.order, total })}
+          {works && ` · ${works}`}
+        </Eyebrow>
         <h2 id="w3d-step-title" tabIndex={-1} className="mt-1 text-[1.35rem] font-bold leading-tight text-plume outline-none">
           {world.module.title}
         </h2>
+        {note && (
+          <p className="mt-3 flex gap-2 rounded-xl bg-or/15 px-3 py-2.5 text-sm leading-snug text-foreground/85">
+            <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-or-fonce" aria-hidden />
+            {note}
+          </p>
+        )}
         {world.module.description_html && <MarkdownContent html={world.module.description_html} className="mt-3 text-[0.92rem] leading-relaxed [&_p]:my-1" />}
         <p className="mt-3 text-sm font-medium text-foreground/70">
           {t('world3d.moduleCounts', {
@@ -138,6 +165,8 @@ export function ModuleEndPanel({
   taxes,
   checklistDone,
   seen,
+  works,
+  other,
   next,
   onSelectModule,
   onRestart,
@@ -151,6 +180,9 @@ export function ModuleEndPanel({
   checklistDone: number
   /** How many of the module's steps the student has seen. */
   seen: number
+  /** The works these steps were told on, when not the course's building; and the way to the module's other works. */
+  works: string | null
+  other: { label: string; onSelect(): void } | null
   next: WorldOverviewModule | null
   onSelectModule(moduleId: number): void
   onRestart(): void
@@ -162,7 +194,10 @@ export function ModuleEndPanel({
     <>
       <div className="w3d-enter min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
         <div>
-          <Eyebrow>{t('world3d.moduleOf', { number: world.module.order, total })}</Eyebrow>
+          <Eyebrow>
+            {t('world3d.moduleOf', { number: world.module.order, total })}
+            {works && ` · ${works}`}
+          </Eyebrow>
           <h2 id="w3d-step-title" tabIndex={-1} className="mt-1 text-[1.35rem] font-bold leading-tight text-plume outline-none">
             {seen < world.steps.length ? t('world3d.moduleEndTitle', { number: world.module.order }) : t('world3d.moduleDoneTitle', { number: world.module.order })}
           </h2>
@@ -223,6 +258,13 @@ export function ModuleEndPanel({
             {t('world3d.checklistComplete')}
           </Link>
         </section>
+
+        {other && (
+          <button type="button" onClick={other.onSelect} className={SECONDARY}>
+            <Building2 className="h-4 w-4 text-[#006FFE]" aria-hidden />
+            {other.label}
+          </button>
+        )}
 
         {next && (
           <section className="rounded-xl bg-plume p-4 text-white">

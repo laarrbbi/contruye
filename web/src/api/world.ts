@@ -8,6 +8,17 @@ export interface WorldPhase {
   outcome: string
 }
 
+/**
+ * A track: the module's lessons told once more on other works than the
+ * course's own building (the bank's tower, for the construction module). The
+ * overview says which a module has, where they stand and how many steps.
+ */
+export interface WorldTrackRef {
+  key: string
+  place: PlaceKey
+  steps: number
+}
+
 export interface WorldOverviewModule {
   id: number
   order: number
@@ -18,6 +29,7 @@ export interface WorldOverviewModule {
   /** How many 3D steps the module has (0: not scripted yet). */
   steps: number
   phase: WorldPhase | null
+  tracks: WorldTrackRef[]
 }
 
 /** What stands on the plot after each module, which modules have their 3D script, each one's phase. */
@@ -85,10 +97,15 @@ export interface WorldStep {
   cutaway: boolean
   /** A floor of homes opened from above. */
   plan: boolean
+  /** On a track: the view of its works the step is looked at from, and the floor its plan opens. */
+  view: string | null
+  level: string | null
 }
 
 export interface WorldModule {
   module: { id: number; order: number; title: string; description_html: string | null; quiz_id: number | null }
+  /** The works this script is told on, when they are not the course's own building: where they stand, and how they are looked at before the first step and after the last. */
+  track: { key: string; place: PlaceKey; views: { start: string; end: string } } | null
   /** The student's province, for «en tu provincia». */
   province: string | null
   start: string[]
@@ -112,12 +129,13 @@ export function useWorldOverview(slug: string | undefined) {
   })
 }
 
-export function useWorldModule(slug: string | undefined, moduleId: number | null) {
+/** A module's script: its own, or that of one of its tracks. */
+export function useWorldModule(slug: string | undefined, moduleId: number | null, track: string | null = null) {
   return useQuery({
-    queryKey: ['world', slug, moduleId],
+    queryKey: ['world', slug, moduleId, track],
     enabled: Boolean(slug && moduleId),
     retry: false,
-    queryFn: async () => (await api.get(`/courses/${slug}/modules/${moduleId}/world`)).data.data as WorldModule,
+    queryFn: async () => (await api.get(`/courses/${slug}/modules/${moduleId}/world${track ? `/${track}` : ''}`)).data.data as WorldModule,
   })
 }
 
@@ -153,6 +171,9 @@ const pieceOf = (entry: string) => {
   const at = entry.indexOf('@')
   return at < 0 ? entry : entry.slice(0, at)
 }
+
+/** Whether a piece stands among those of a step, however far its film has got. */
+export const stands = (pieces: string[], key: string) => pieces.some((entry) => pieceOf(entry) === key)
 
 /**
  * What stands at a given step: the module's start, with every step's

@@ -48,6 +48,20 @@
 | installations through the walls); `plan` opens the second floor from above
 | (the homes' interiors).
 |
+| `tracks` holds a second sequence of a module: the same lessons, in the
+| same words, shown on other works of the town. «La obra del Banco» is
+| Module 6 on the bank's tower (web/src/components/world3d/bank.ts): a
+| building with what the course's example does not have (two basements
+| between diaphragm walls, piles and a raft, a steel frame round a concrete
+| core, a ventilated façade, a garage). A track's steps are a module's
+| (the same fields, the same checks), each on the track's `place`, with
+| `view` (where the camera stands: a name of the engine's BANK_VIEWS) and,
+| for a `plan`, the `level` it opens (the engine's LEVELS). The course's
+| plot does not move while a track is shown: it stays as the module found
+| it, and the track's `start` and `end` say what stands on its own lot.
+| A track illustrates the lesson; the course's numbers and its example are
+| those of the 18-home building.
+|
 | `terms` gives, by module, the course's words for what the works name
 | while they are shown: the stage a film belongs to, what is being done at
 | each moment of it and what a part is when it is touched. The keys are the
@@ -313,6 +327,188 @@ return [
         ],
     ],
 
+    // A second sequence of a module, on other works of the town.
+    'tracks' => [
+        // «La obra del Banco»: Module 6 on the bank's tower, from the lot as it is
+        // found to the forecourt on the avenue. Two basements between diaphragm
+        // walls, piles and a raft, a concrete core with a steel frame round it,
+        // a ventilated façade and a skin of glass, the installations seen through
+        // it, an office floor and the garage from above.
+        'banco' => [
+            'module' => 6,
+            'place' => 'banco',
+            'views' => ['start' => 'lot', 'end' => 'tower'],
+            'start' => ['bank.lot'],
+            'end' => ['bank.walls', 'bank.dig', 'bank.piles', 'bank.raft', 'bank.basement', 'bank.podium', 'bank.frame.0', 'bank.frame.1', 'bank.frame.2', 'bank.frame.3', 'bank.frame.4', 'bank.frame.5', 'bank.frame.6', 'bank.frame.7', 'bank.frame.8', 'bank.frame.9', 'bank.frame.10', 'bank.frame.11', 'bank.frame.12', 'bank.frame.13', 'bank.top', 'bank.cladding', 'bank.sate', 'bank.skin.0', 'bank.skin.1', 'bank.skin.2', 'bank.skin.3', 'bank.skin.4', 'bank.skin.5', 'bank.skin.6', 'bank.skin.7', 'bank.skin.8', 'bank.skin.9', 'bank.skin.10', 'bank.skin.11', 'bank.skin.12', 'bank.skin.13', 'bank.hall', 'bank.roofs', 'bank.water', 'bank.climate', 'bank.power', 'bank.fire', 'bank.lifts', 'bank.solar', 'bank.offices', 'bank.garage', 'bank.plaza'],
+            'steps' => [
+                // ── Lección 6.1 — Movimiento de tierras, cimentación y estructura ──
+                // The walls are cast before anything is dug; the pit goes down between them, propped
+                // twice (0.66), pumped dry (0.9) and levelled; piles, the raft, the two basements.
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'lot', 'title' => 'Trabajos previos',
+                    'quote' => '**Trabajos previos:** vallado, casetas, acometidas de obra, replanteo topográfico, protección de medianeras, desvío de servicios, derribo (con retirada de amianto por empresa inscrita en el RERA si lo hay).',
+                    'documents' => ['punto de conexión', 'suministro de obra', 'Tarjeta Profesional de la Construcción'], 'people' => ['empresa inscrita en el RERA'], 'checklist' => [1],
+                    'where' => [1, 2, 5], 'offices' => [2, 3],
+                    'adds' => ['bank.fence', 'bank.huts', 'bank.supplies']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'lot', 'title' => 'Desbroce, limpieza y replanteo',
+                    'quote' => '**No olvides:** desbroce y limpieza del solar antes de excavar, y que el geotécnico valide el fondo de excavación antes de cimentar.',
+                    'adds' => ['bank.setout'], 'removes' => ['bank.lot']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'pit', 'title' => 'Pantallas',
+                    'quote' => 'Vaciado de sótanos. Pantallas o muros de contención si hay medianeras.',
+                    'adds' => ['bank.walls']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'pit', 'title' => 'Vaciado de sótanos y tierras',
+                    'quote' => 'Tierras: reutilízalas si están limpias (Orden APM/1007/2017) o llévalas a gestor autorizado. Guarda los certificados.',
+                    'documents' => ['certificados de gestión'], 'people' => ['gestor autorizado'], 'checklist' => [5], 'emit' => ['paper'],
+                    'where' => [4], 'offices' => [4],
+                    'adds' => ['bank.dig@0.66'], 'removes' => ['bank.setout'], 'show' => ['bank.haul']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'pit', 'title' => 'Agua freática',
+                    'quote' => 'Agua freática: bombeo o drenaje. Es la gran fuente de sobrecostes.',
+                    'adds' => ['bank.dig@0.9', 'bank.dewatering']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'pit', 'title' => 'Fondo de excavación',
+                    'quote' => '**Geotécnico** (el laboratorio del estudio geotécnico): define la cimentación y valida el fondo de excavación.',
+                    'people' => ['Geotécnico'],
+                    'adds' => ['bank.dig']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'pit', 'title' => 'Cimentación: pilotes',
+                    'quote' => 'Pilotes: buen terreno profundo.',
+                    'adds' => ['bank.piles']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'pit', 'title' => 'Cimentación: losa',
+                    'quote' => 'Losa: terreno blando o heterogéneo, o sótanos con agua.',
+                    'adds' => ['bank.raft']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'pit', 'title' => 'Estructura de los sótanos',
+                    'quote' => '**Estructura:** hormigón armado in situ (lo habitual), con forjados reticulares, unidireccionales o losas.',
+                    'adds' => ['bank.basement'], 'removes' => ['bank.dewatering']],
+                // The podium's roof waits with its armaduras in place (0.68): it is poured once they are checked.
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'base', 'title' => 'Estructura sobre rasante',
+                    'quote' => '**Estructurista** (las ingenierías las coordina el arquitecto): calcula la cimentación y la estructura.',
+                    'people' => ['Estructurista'],
+                    'adds' => ['bank.crane', 'bank.podium@0.68']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'base', 'title' => 'Armaduras y hormigonado',
+                    'quote' => '**Control:** el director de ejecución controla armaduras y hormigonado.',
+                    'people' => ['director de ejecución'],
+                    'adds' => ['bank.podium'],
+                    'warning' => '**Errores típicos:** no tener geotecnia suficiente antes de excavar; hormigonar sin la revisión de armaduras; perder los albaranes y certificados del hormigón (los pide el OCT).'],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'tower', 'title' => 'Estructura mixta con acero',
+                    'quote' => 'Mixta con acero o prefabricados para ganar plazo.',
+                    'adds' => ['bank.frame.0', 'bank.frame.1', 'bank.frame.2', 'bank.frame.3', 'bank.frame.4']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'tower', 'title' => 'Ensayos del hormigón y del acero',
+                    'quote' => 'Un laboratorio acreditado ensaya el hormigón (probetas, resistencia a 28 días) y el acero según el Código Estructural.',
+                    'documents' => ['albaranes y certificados del hormigón'], 'people' => ['laboratorio acreditado'], 'figures' => ['28 días'], 'checklist' => [2], 'emit' => ['paper'],
+                    'adds' => ['bank.frame.5', 'bank.frame.6', 'bank.frame.7', 'bank.frame.8', 'bank.frame.9']],
+                ['lesson' => '6.1', 'place' => 'banco', 'view' => 'tower', 'title' => 'El OCT inspecciona',
+                    'quote' => 'El OCT inspecciona para la aseguradora.',
+                    'people' => ['OCT', 'aseguradora'],
+                    'adds' => ['bank.frame.10', 'bank.frame.11', 'bank.frame.12', 'bank.frame.13', 'bank.top']],
+
+                // ── Lección 6.2 — Fachadas, carpinterías y cubiertas ──
+                // The core's ventilated façade, the podium's SATE, the skin of glass storey by storey; the
+                // roofs waterproofed (0.27), flooded for the test (0.48), then insulated and protected.
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'core', 'title' => 'Fachada ventilada',
+                    'quote' => '**Fachada:** cumple DB HE1 (transmitancia), HS1 (humedad), HR (ruido) y SI (propagación exterior del fuego).',
+                    'adds' => ['bank.cladding']],
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'base', 'title' => 'SATE',
+                    'quote' => 'SATE (aislamiento térmico por el exterior).',
+                    'adds' => ['bank.sate']],
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'tower', 'title' => 'Carpinterías',
+                    'quote' => '**Carpinterías:** PVC o aluminio con rotura de puente térmico, doble o triple vidrio bajo emisivo. Revisa los valores exigidos para tu zona climática.',
+                    'adds' => ['bank.skin.0', 'bank.skin.1', 'bank.skin.2', 'bank.skin.3', 'bank.skin.4', 'bank.skin.5', 'bank.skin.6']],
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'tower', 'title' => 'Puentes térmicos y encuentros constructivos',
+                    'quote' => '**Puentes térmicos y encuentros constructivos:** revísalos en obra; son el origen de muchas condensaciones en postventa.',
+                    'adds' => ['bank.skin.7', 'bank.skin.8', 'bank.skin.9', 'bank.skin.10', 'bank.skin.11', 'bank.skin.12', 'bank.skin.13', 'bank.hall']],
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'top', 'title' => 'Impermeabilización de cubiertas',
+                    'quote' => '**Impermeabilización de sótanos y cubiertas:** la revisa el OCT. Es la incidencia más frecuente en postventa.',
+                    'people' => ['OCT'],
+                    'adds' => ['bank.roofs@0.27']],
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'top', 'title' => 'Prueba de estanqueidad',
+                    'quote' => '**Prueba de estanqueidad** antes de acabar: inundación o riego, con acta.',
+                    'documents' => ['acta de la prueba'], 'people' => ['Laboratorio acreditado'], 'checklist' => [3], 'emit' => ['paper'],
+                    'adds' => ['bank.roofs@0.48']],
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'top', 'title' => 'Cubierta',
+                    'quote' => '**Cubierta:** plana (impermeabilización + aislamiento + protección) o inclinada.',
+                    'adds' => ['bank.roofs']],
+                ['lesson' => '6.2', 'place' => 'banco', 'view' => 'tower', 'title' => 'Estanqueidad de fachadas y carpinterías',
+                    'quote' => '**Pruebas de estanqueidad** de fachadas y carpinterías además de cubiertas y terrazas, y comprobación del aislamiento.',
+                    'removes' => ['bank.crane'], 'show' => ['bank.spray']],
+
+                // ── Lección 6.3 — Instalaciones ──
+                // One network a step, seen through the tower; the meter room on the garage's plan, with
+                // the line that comes in (0.34), the boards of each storey (0.78) and, last, the earthing;
+                // fire protection up the core (0.58), then the garage's extraction and its CO detectors.
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'tower', 'title' => 'Coordinar las instalaciones',
+                    'quote' => 'Pesan el 20–30 % del PEM. Coordínalas desde el proyecto (BIM ayuda).',
+                    'figures' => ['20–30 %'],
+                    'cutaway' => true],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'base', 'title' => 'Agua y saneamiento',
+                    'quote' => '**Agua y saneamiento:** CTE HS4 y HS5, red separativa si el municipio la tiene.',
+                    'adds' => ['bank.water'], 'cutaway' => true],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'tower', 'title' => 'ACS y climatización',
+                    'quote' => 'Hoy lo habitual es **aerotermia** para ACS, calefacción y refrigeración, sin gas.',
+                    'documents' => ['proyecto o memoria técnica', 'certificado del instalador'], 'people' => ['instalador'], 'emit' => ['paper'],
+                    'adds' => ['bank.climate'], 'cutaway' => true],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'meters', 'title' => 'Línea general y centralización de contadores',
+                    'quote' => 'Centralización de contadores, línea general, derivaciones individuales.',
+                    'adds' => ['bank.power@0.34'], 'plan' => true, 'level' => 'garage'],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'base', 'title' => 'Electricidad (REBT)',
+                    'quote' => 'Certificado de instalación eléctrica (CIE) del instalador autorizado, registrado en Industria.',
+                    'documents' => ['Certificado de instalación eléctrica (CIE)'], 'people' => ['instalador autorizado'], 'emit' => ['paper'],
+                    'adds' => ['bank.power@0.78'], 'cutaway' => true],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'base', 'title' => 'Protección contra incendios',
+                    'quote' => '**Protección contra incendios:** DB SI + RIPCI.',
+                    'people' => ['Instalador habilitado'],
+                    'adds' => ['bank.fire@0.58'], 'cutaway' => true],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'garage', 'title' => 'Detección de CO y ventilación en garaje',
+                    'quote' => 'Detección de CO y ventilación en garaje, extintores, BIE según superficie.',
+                    'adds' => ['bank.fire'], 'plan' => true, 'level' => 'garage'],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'tower', 'title' => 'Ascensores y registro en Industria',
+                    'quote' => '**Ascensores:** marcado CE, empresa conservadora autorizada, registro en Industria.',
+                    'documents' => ['Registro de las instalaciones'], 'people' => ['empresa conservadora autorizada'], 'checklist' => [4], 'emit' => ['stamp'],
+                    'where' => [3], 'offices' => [1],
+                    'adds' => ['bank.lifts'], 'cutaway' => true],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'top', 'title' => 'Energías renovables',
+                    'quote' => '**Energías renovables:** fotovoltaica u otros sistemas cuando lo exija el CTE HE5 o lo prevea el proyecto.',
+                    'adds' => ['bank.solar']],
+                ['lesson' => '6.3', 'place' => 'banco', 'view' => 'meters', 'title' => 'Puesta a tierra',
+                    'quote' => '**Extracción de garajes, puesta a tierra y sistemas de control** completan las instalaciones.',
+                    'adds' => ['bank.power'], 'plan' => true, 'level' => 'garage'],
+
+                // ── Lección 6.4 — Acabados y urbanización ──
+                // An office floor from above; the garage's floor, its marks and its first cars (0.74),
+                // then its door on the back street; the forecourt: the connections in their trench
+                // (0.22), the paving (0.64), the trees and the benches.
+                ['lesson' => '6.4', 'place' => 'banco', 'view' => 'office', 'title' => 'Acabados interiores',
+                    'quote' => 'Tabiquería (cerámica o placa de yeso laminado), solados (gres porcelánico, parquet), alicatados, pintura, carpintería interior, armarios, cocina (muebles y, según segmento, electrodomésticos).',
+                    'adds' => ['bank.offices'], 'plan' => true, 'level' => 'office'],
+                ['lesson' => '6.4', 'place' => 'banco', 'view' => 'garage', 'title' => 'Garaje',
+                    'quote' => 'Garaje: pavimento, señalización, ventilación, detección de CO, puerta automática.',
+                    'adds' => ['bank.garage@0.74'], 'plan' => true, 'level' => 'garage'],
+                ['lesson' => '6.4', 'place' => 'banco', 'view' => 'west', 'title' => 'Urbanización exterior y entrega al ayuntamiento',
+                    'quote' => 'Urbanización exterior y entrega al ayuntamiento de lo que sea dominio público, si la licencia lo exige.',
+                    'people' => ['ayuntamiento'],
+                    'adds' => ['bank.garage'], 'removes' => ['bank.fence', 'bank.huts', 'bank.supplies']],
+                ['lesson' => '6.4', 'place' => 'banco', 'view' => 'court', 'title' => 'Conexiones definitivas',
+                    'quote' => 'Cerramientos de parcela, alumbrado exterior, conexiones definitivas y obras de urbanización asociadas.',
+                    'where' => [1, 2], 'offices' => [2],
+                    'adds' => ['bank.plaza@0.22']],
+                ['lesson' => '6.4', 'place' => 'banco', 'view' => 'court', 'title' => 'Pavimentación de accesos',
+                    'quote' => 'Pavimentación de accesos, aceras y viales interiores.',
+                    'adds' => ['bank.plaza@0.64']],
+                ['lesson' => '6.4', 'place' => 'banco', 'view' => 'court', 'title' => 'Jardinería y mobiliario exterior',
+                    'quote' => 'Jardinería, riego y mobiliario exterior.',
+                    'adds' => ['bank.plaza']],
+
+                // ── Lección 6.5 — Final de obra y recepción ──
+                ['lesson' => '6.5', 'place' => 'banco', 'view' => 'tower', 'title' => 'Certificado final de obra (CFO)',
+                    'quote' => '**Certificado final de obra (CFO):** lo firman el director de obra y el director de ejecución; acredita que la obra se ha ejecutado según el proyecto. **Visado obligatorio** (RD 1000/2010).',
+                    'documents' => ['Certificado final de obra (CFO)', 'certificado final de obra visado'], 'people' => ['director de obra', 'director de ejecución'], 'checklist' => [6], 'emit' => ['paper', 'stamp'],
+                    'where' => [6]],
+                ['lesson' => '6.5', 'place' => 'banco', 'view' => 'tower', 'title' => 'Acta de recepción',
+                    'quote' => 'Dentro de los 30 días siguientes a la fecha de terminación del CFO. Si no hay acta ni rechazo motivado en ese plazo, la recepción se entiende tácita.',
+                    'documents' => ['Acta de recepción', 'lista de repasos'], 'people' => ['promotor', 'constructor', 'dirección facultativa'], 'figures' => ['30 días'], 'checklist' => [7], 'emit' => ['paper']],
+                ['lesson' => '6.5', 'place' => 'banco', 'view' => 'tower', 'title' => 'Documentación final del constructor',
+                    'quote' => '**Pide al constructor:** planos de lo construido, garantías de equipos, certificados de instaladores, certificados de gestión de residuos, manuales.',
+                    'documents' => ['planos de lo construido', 'garantías de equipos', 'certificados de instaladores', 'certificados de gestión de residuos', 'manuales'], 'people' => ['constructor'], 'checklist' => [8], 'emit' => ['paper', 'paper']],
+            ],
+        ],
+    ],
+
     // What the works name while they are shown, in the course's own words:
     // by module, the engine's key (terms.ts) and what that module calls it.
     'terms' => [
@@ -386,6 +582,34 @@ return [
             'connections' => 'Conexiones definitivas',
             'enclosure' => 'Cerramientos de parcela',
             'lighting' => 'Alumbrado exterior',
+            // What the bank's works add (the track «banco»): below ground,
+            'diaphragm' => 'Pantallas',
+            'basement_dig' => 'Vaciado de sótanos',
+            'pumping' => 'Bombeo',
+            'piles' => 'Pilotes',
+            'raft' => 'Losa',
+            'basement_waterproofing' => 'Impermeabilización de sótanos',
+            'earthing' => 'Puesta a tierra',
+            // its structure and its envelope,
+            'cast_in_place' => 'Hormigón armado in situ',
+            'steel' => 'Mixta con acero',
+            'flat_slabs' => 'Losas',
+            'sate' => 'SATE',
+            'ventilated' => 'Fachada ventilada',
+            // its installations,
+            'climate' => 'Climatización',
+            'garage_extraction' => 'Extracción de garajes',
+            'co_detection' => 'Detección de CO',
+            'bie' => 'BIE',
+            'lifts' => 'Ascensores',
+            // its finishes, its garage and its forecourt.
+            'drywall' => 'Placa de yeso laminado',
+            'garage_floor' => 'Pavimento',
+            'signage' => 'Señalización',
+            'auto_door' => 'Puerta automática',
+            'paving' => 'Pavimentación de accesos',
+            'gardens' => 'Jardinería',
+            'furniture' => 'Mobiliario exterior',
         ],
     ],
 ];

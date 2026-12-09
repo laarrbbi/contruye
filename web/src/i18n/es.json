@@ -2194,6 +2194,23 @@
     "retry": "Reintentar",
     "how4Phone": "En «Módulos», arriba, están los 12 módulos del curso: elige uno para ver cómo queda la promoción.",
     "moduleEndTitle": "Final del Módulo {{number}}",
+    "worksChoice": "Obra en la que ves las lecciones",
+    "worksCourse": "Edificio del curso",
+    "seeOn": "Ver estas lecciones en otra obra: {{name}}",
+    "seeOnCourse": "Volver al edificio del curso",
+    "levelsTitle": "Planta que se abre",
+    "levelOpen": "Abrir: {{name}}",
+    "levels": {
+      "plant": "Sótano 2",
+      "garage": "Sótano 1",
+      "office": "Planta tipo"
+    },
+    "tracks": {
+      "banco": {
+        "name": "Torre del Banco",
+        "note": "Las mismas lecciones, en una obra con lo que el edificio del curso no tiene: sótanos, pantallas, pilotes, losa, estructura mixta con acero y fachada ventilada. Es una ilustración: el ejemplo del curso sigue siendo su edificio de 18 viviendas."
+      }
+    },
     "places": {
       "site": "Tu solar",
       "promotor": "Oficina del promotor",

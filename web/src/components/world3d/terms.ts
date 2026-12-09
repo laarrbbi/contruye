@@ -76,6 +76,34 @@ export const TERMS = [
   'connections',
   'enclosure',
   'lighting',
+  // What a tower has and the course's example does not (bank.ts): below ground.
+  'diaphragm',
+  'basement_dig',
+  'pumping',
+  'piles',
+  'raft',
+  'basement_waterproofing',
+  'earthing',
+  // Its structure and its envelope.
+  'cast_in_place',
+  'steel',
+  'flat_slabs',
+  'sate',
+  'ventilated',
+  // Its installations.
+  'climate',
+  'garage_extraction',
+  'co_detection',
+  'bie',
+  'lifts',
+  // Its finishes and its forecourt.
+  'drywall',
+  'garage_floor',
+  'signage',
+  'auto_door',
+  'paving',
+  'gardens',
+  'furniture',
 ] as const
 
 export type Term = (typeof TERMS)[number]

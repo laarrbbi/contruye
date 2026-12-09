@@ -42,6 +42,39 @@ Módulos 1 y 6).
     sus conexiones definitivas (se van vallado, casetas y cartel).
   - *6.5* certificado final de obra, visado en el colegio, acta de recepción, garantías y la
     documentación para el promotor.
+- **La obra del Banco: las mismas lecciones del Módulo 6 en una segunda obra, en 41 pasos.** Es la
+  obra piloto para enseñar los pasos de la construcción. En la tarjeta del módulo se elige la obra:
+  **«Edificio del curso»** (el de siempre, el que sale al entrar) o **«Torre del Banco»**
+  (`?modulo=<id>&obra=banco`). La torre de la ciudad deja de estar terminada: su solar vuelve a
+  estar vacío y se construye entera, en su sitio, con lo que el edificio del curso no tiene y la
+  lección sí nombra:
+  - *6.1* vallado, casetas y acometidas de obra · replanteo · las **pantallas**, antes de excavar ·
+    el **vaciado de los dos sótanos** entre ellas, con el camión de las tierras · el bombeo del
+    **agua freática** · el fondo de excavación · **pilotes** · **losa** · la estructura de los
+    sótanos · la grúa y el zócalo, que espera armado hasta que el paso siguiente lo hormigona · la
+    **estructura mixta con acero** alrededor del núcleo de hormigón, por tramos de plantas.
+  - *6.2* la **fachada ventilada** del núcleo · el **SATE** del zócalo · las carpinterías (la piel
+    de vidrio, planta a planta) · las cubiertas en tres tiempos: impermeabilización, **prueba de
+    estanqueidad** (inundada) y protección · el riego de la fachada para su prueba. Se desmonta la
+    grúa.
+  - *6.3* las instalaciones **a través de la torre**, una red por paso: agua y saneamiento · ACS y
+    climatización · la **centralización de contadores** en la planta del sótano, con la línea
+    general que entra · las derivaciones · protección contra incendios · la detección de CO y la
+    ventilación del garaje, sobre su planta · ascensores · fotovoltaica · la puesta a tierra.
+  - *6.4* una **planta tipo abierta desde arriba** · el garaje (pavimento, señalización, puerta) ·
+    la urbanización: conexiones definitivas en su zanja, pavimentación, jardinería y mobiliario.
+  - *6.5* certificado final de obra con su visado, acta de recepción y documentación del
+    constructor.
+
+  En esta obra **«Planta»** deja elegir qué planta se abre («Sótano 2», «Sótano 1», «Planta tipo») y
+  cada vista se ajusta sola al hueco que dejan los paneles, en ordenador y en teléfono. Las citas,
+  los papeles, las personas, el checklist y las filas de «Dónde ir» son los de la lección, como en
+  el edificio del curso; el checklist marcado es el mismo en las dos obras y el navegador recuerda
+  el paso de cada una por separado. Al acabar una, el panel ofrece ver las mismas lecciones en la
+  otra. **Es una ilustración**: el ejemplo del curso y sus números siguen siendo los del edificio
+  de 18 viviendas, y la página lo dice al empezar («Las mismas lecciones, en una obra con lo que el
+  edificio del curso no tiene…»). Mientras se ve la obra del Banco, el solar del curso se queda
+  como lo dejó el Módulo 5.
 - **La obra se explica sola.** Mientras algo se construye, un **subtítulo** dice la fase y lo que se
   está haciendo con las palabras del curso («Estructura · Hormigonado», «Fachada · Aislamiento»,
   «Instalaciones · Electricidad»). **Tocar una parte del edificio** dice cómo se llama («Fachada ·
@@ -104,6 +137,22 @@ Módulos 1 y 6).
     (instalaciones, acabados, calle), `siteGrid.ts` (la planta del edificio: pilares, viviendas,
     huecos), `siteMats.ts` (los materiales de la obra y cuáles se vuelven transparentes en rayos X) y
     `siteKit.ts`. `terms.ts`: las claves de lo que la obra sabe nombrar.
+  - La torre del Banco como obra: `bankGrid.ts` (sus medidas: solar, sótanos, plantas, núcleo y
+    pilares, y qué pieza necesita cada planta para abrirse; sin three, para que la página pueda
+    leerlo), `bankMats.ts` (materiales), `bankWorks.ts` (solar, pantallas, vaciado, pilotes, losa,
+    sótanos, zócalo y grúa), `bankTower.ts` (estructura de acero, fachada ventilada, piel de vidrio,
+    cubiertas), `bankFitout.ts` (instalaciones, oficinas, garaje y plaza) y `bank.ts` (las piezas,
+    cada una con su película, y **las vistas**). Mientras una pieza suya está en escena, la torre
+    terminada de la ciudad se esconde. Para que al volver no haya salto, lo que la obra deja a la
+    vista (la terraza del piso intermedio, las máquinas y las tuberías de la cubierta, los paneles
+    fotovoltaicos, la puerta del montacoches y su rampa, las arquetas de las acometidas) está
+    dibujado una sola vez, en `bankParts.ts`, y lo usan las dos: la torre de la ciudad
+    (`places.ts`) y el final de la obra.
+  - Una vista del Banco (`BANK_VIEWS`) es una **caja** en metros y un ángulo. La escena calcula la
+    distancia a la que la caja entera cabe en el hueco libre de la pantalla (bajo la tarjeta del
+    módulo, o entre la tarjeta y el panel del paso cuando así se ve más grande) y lleva el encuadre
+    al centro de ese hueco; las plantas abiertas se encuadran igual. Por eso la misma vista sirve a
+    1440 px, a 1280 × 720 y en un teléfono.
   - `worldScene.ts`: cámara, vuelos, luz, sombras, etiquetas, papeles y monedas que salen de las
     puertas, el avance de cada película (lo que llega se construye en el orden de la obra; lo que
     se va, se va de una vez), el subtítulo, el nombre al tocar, los rayos X y el corte de planta
@@ -122,14 +171,27 @@ Módulos 1 y 6).
     0,86; acabados 0,74 interiores. Ningún guion deja una película a medias.
   - `cutaway` enseña el paso en rayos X; `plan` abre la segunda planta desde arriba; `show` enseña
     algo solo en ese paso (la bomba del freático, el camión, la fotovoltaica).
-  - `terms`: por módulo, las palabras **de ese módulo** para lo que la obra nombra (60 claves:
-    «Armaduras», «Hormigonado», «Trasdosado», «Centralización de contadores»…). Van con el guion,
-    detrás de la puerta del módulo.
+  - `tracks`: una **segunda secuencia** de un módulo, en otra obra de la ciudad (`banco`: los 41
+    pasos del Módulo 6 en la torre). Dice su lugar, las vistas con las que empieza y acaba, lo que
+    hay al empezar y lo que queda al terminar; cada paso puede fijar su vista (`view`: `lot`, `pit`,
+    `base`, `tower`, `top`, `core`, `west`, `court`, `meters`) y la planta que abre (`level`:
+    `plant`, `garage`, `office`). Sus paradas: vaciado 0,66 apuntalado · 0,9 achicado; zócalo 0,68
+    armado; cubiertas 0,27 impermeabilizadas · 0,48 inundadas; electricidad 0,34 línea general ·
+    0,78 derivaciones; incendios 0,58; garaje 0,74; plaza 0,22 conexiones · 0,64 pavimento. Se
+    sirve en `/courses/<curso>/modules/<módulo>/world/<obra>`, **detrás de la puerta del módulo**
+    (la del guion: sin el módulo no sale ni un paso) y con el contador de contenido; el índice del
+    mundo solo dice, de cada módulo, qué obras tiene y cuántos pasos.
+  - `terms`: por módulo, las palabras **de ese módulo** para lo que la obra nombra (84 claves:
+    «Armaduras», «Hormigonado», «Trasdosado», «Centralización de contadores», «Pantallas»,
+    «Pilotes», «Losa», «Fachada ventilada», «SATE»…). Van con el guion, detrás de la puerta del
+    módulo, y valen para todas sus obras.
 - `tests/Feature/CourseWorldTest.php`: cada cita está **literalmente** en el módulo del curso, cada
   papel, persona, cifra, impuesto y plazo los nombra el curso, **cada nombre de la obra lo dice el
   texto de su módulo**, cada pieza, lugar y término existen en el motor 3D, una película solo avanza
   y ninguna queda a medias, el guion de cada módulo termina donde dice que termina, y un alumno solo
-  recibe los pasos de sus módulos.
+  recibe los pasos de sus módulos. Las obras de un módulo (`tracks`) pasan las mismas comprobaciones,
+  sus vistas y plantas existen en el motor, y quien no tiene el módulo no recibe ni un paso de
+  ellas (solo su nombre y cuántos pasos tienen).
 
 ## El plan, módulo a módulo
 
@@ -143,7 +205,7 @@ del curso, palabra por palabra; las instituciones son las de su tabla «Dónde i
 | 3 · Proyectos técnicos | proyecto básico y proyecto de ejecución, con estudio de seguridad y salud, geotecnia y gestión de residuos | Colegio Oficial de Arquitectos, Colegio de Aparejadores, Laboratorio de geotecnia, OCT, Aseguradora decenal | El edificio dibujado en líneas, que se traza solo; el sondeo geotécnico | Visado, estudio geotécnico, informe D0 |
 | 4 · Licencias | licencia concedida, ICIO liquidado, centro de trabajo comunicado y acta de replanteo firmada | Ayuntamiento (licencia, ICIO), Confederación Hidrográfica, Costas, Carreteras, ADIF, AESA, Cultura, autoridad laboral | El cartel de la licencia en el vallado, las casetas, el replanteo marcado en el suelo | Licencia de obras, ICIO y tasa, comunicación de apertura, acta de replanteo |
 | 5 · Financiación y contratación | préstamo promotor firmado, seguros contratados, cuenta especial de anticipos abierta y contrato de obra firmado | Banco, Sociedad de tasación, Corredor y Aseguradora decenal, AEAT y TGSS, Autoridad laboral, Constructora | Se monta la grúa torre, llega la constructora | Préstamo promotor, decenal, TRC, avales · AJD del préstamo |
-| 6 · Construcción | obra terminada, certificado final de obra visado y acta de recepción firmada | La obra en cada lección; Distribuidora eléctrica, Empresa de aguas, Servicio de Industria, Gestor de residuos, Colegios | 6.1 excavación, cimentación y estructura planta a planta · 6.2 fachadas, carpinterías, cubierta · 6.3 instalaciones (vista en corte) · 6.4 acabados y calle · 6.5 final de obra y recepción | Certificado final de obra, acta de recepción, registro de instalaciones · **hecho** |
+| 6 · Construcción | obra terminada, certificado final de obra visado y acta de recepción firmada | La obra en cada lección; Distribuidora eléctrica, Empresa de aguas, Servicio de Industria, Gestor de residuos, Colegios | 6.1 excavación, cimentación y estructura planta a planta · 6.2 fachadas, carpinterías, cubierta · 6.3 instalaciones (vista en corte) · 6.4 acabados y calle · 6.5 final de obra y recepción · segunda obra: la Torre del Banco (pantallas, sótanos, pilotes y losa, acero, fachada ventilada) | Certificado final de obra, acta de recepción, registro de instalaciones · **hecho** |
 | 7 · Control de obra | sistema de control con certificaciones, modificados firmados, informe mensual y documentación de calidad completa | Dirección facultativa, Laboratorio acreditado, OCT, Tasador del banco | La obra repasada: sellos de los ensayos sobre la estructura, certificaciones mes a mes | Certificaciones, ensayos, informes del OCT |
 | 8 · Comercialización | plan comercial, documentación legal de venta, contratos privados con garantías y CRM | Agencias (COAPI), Asociación de promotores, Banco, Notaría, SEPBLAC, Consumo | Abre la oficina de ventas CONSTRUYE; las viviendas se venden una a una | Contratos privados, garantías de las cantidades a cuenta, prevención del blanqueo |
 | 9 · Legalización | primera ocupación (y cédula donde se exige), escritura de obra nueva terminada y división horizontal inscritas, Libro del Edificio | Colegios, Industria, Registro de certificados energéticos, Ayuntamiento, Notaría, Registro de la Propiedad, Catastro | El edificio se parte en sus 18 viviendas (división horizontal), cada una de un color | Primera ocupación, cédula, escritura de obra nueva y DH, Libro del Edificio |
@@ -170,7 +232,7 @@ texto del módulo (el detalle de la comprobación, en el índice).
 | [Módulo 3](aprendizaje-3d/modulo-03.md) | 23 |
 | [Módulo 4](aprendizaje-3d/modulo-04.md) | 26 |
 | [Módulo 5](aprendizaje-3d/modulo-05.md) | 28 |
-| [Módulo 6](aprendizaje-3d/modulo-06.md) (ya hecho: 31 pasos en `course_world.php`) | 29 |
+| [Módulo 6](aprendizaje-3d/modulo-06.md) (ya hecho: 31 pasos en `course_world.php`, y los 41 de la obra del Banco) | 29 |
 | [Módulo 7](aprendizaje-3d/modulo-07.md) | 26 |
 | [Módulo 8](aprendizaje-3d/modulo-08.md) | 26 |
 | [Módulo 9](aprendizaje-3d/modulo-09.md) | 28 |
@@ -218,6 +280,11 @@ La interfaz está en los seis idiomas. Las citas salen hoy en español (el curso
 la página lo indica); sus traducciones van con las del curso (`traducciones/`), comprobadas con
 `CourseTranslation` (cada cifra y cada sigla se conserva).
 
+En árabe la página se lee de derecha a izquierda: los paneles cambian de lado y la escena centra lo
+que enseña en el hueco que dejan. Los rótulos de la ciudad los coloca el motor desde el borde
+izquierdo, se lea como se lea la página (`.w3d-labels` lleva `direction: ltr`; sin eso, en árabe
+quedaban fuera de su edificio), y cada nombre se escribe en el sentido de su propia escritura.
+
 ## Calidad, protección y rendimiento
 
 - Contenido de pago detrás de la puerta del módulo, con el contador y la huella; la geometría no es
@@ -226,6 +293,8 @@ la página lo indica); sus traducciones van con las del curso (`traducciones/`),
 - Movimiento reducido: sin vuelos ni rebotes. Sin WebGL: un aviso y la lección de siempre.
 - Teléfono: el panel del paso es una hoja inferior; controles de 40 px; el canvas no hace zoom en la
   página. Render solo cuando algo se mueve, sombras a 1024 px en pantallas táctiles.
+- La obra del Banco es la escena más cargada: con la torre entera a la vista, unas 1.000 llamadas
+  de dibujo (medido con el renderizador por software de las pruebas, no en un teléfono real).
 
 ## Fases
 
@@ -234,7 +303,8 @@ la página lo indica); sus traducciones van con las del curso (`traducciones/`),
    ([`aprendizaje-3d/`](aprendizaje-3d/README.md)).
 2. **La obra** — hecha: la ciudad y sus instituciones rehechas con más realismo (la torre del Banco),
    y el **Módulo 6** entero, paso a paso y material a material, con subtítulos, nombres al tocar,
-   rayos X, planta abierta y repetición.
+   rayos X, planta abierta y repetición; y **la obra del Banco**, la obra piloto de los pasos de la
+   construcción: las mismas lecciones en la torre, en 41 pasos, con sus sótanos y sus plantas.
 3. **Guiones de los Módulos 2 a 5**: viabilidad, proyecto, licencias, financiación.
 4. **Módulos 7 a 12** y el final de noche.
 5. **Voz grabada** por paso en seis idiomas y traducción de los guiones.
@@ -249,6 +319,25 @@ la página lo indica); sus traducciones van con las del curso (`traducciones/`),
 - La obra dibuja lo que el texto de la lección dice en general (garaje en planta baja, bombeo del
   agua freática, fotovoltaica en su paso, zapatas con vigas de atado): si el edificio de Nicolás es
   distinto en algo, se cambia la pieza.
+- **La obra del Banco**: hoy es la segunda obra del Módulo 6 y se elige en la tarjeta del módulo;
+  la que sale al entrar sigue siendo el edificio del curso, porque el ejemplo y los números del
+  curso son los suyos. Que salga primero la del Banco, o que se llame de otro modo, es un cambio
+  pequeño (`worksCourse` y `tracks.banco` en los textos, y la obra por defecto en la página).
+- **Lo que la obra del Banco ilustra y el profesor debería revisar.** La lección habla en general;
+  la torre lo concreta así: pantallas en todo el perímetro, dos sótanos, pilotes **y** losa a la
+  vez, el cuarto de instalaciones en el segundo sótano y el garaje en el primero, un montacoches en
+  vez de rampa, forjados de chapa colaborante sobre vigas de acero, fachada ventilada en el núcleo
+  y SATE en la banda del zócalo, lámina bajo la losa, fotovoltaica en la coronación, la
+  centralización de contadores en el primer sótano y el recorrido de la puesta a tierra, y la
+  distribución de la planta de oficinas y del garaje. Es una torre de oficinas en un curso de
+  viviendas: las frases que solo valen para viviendas (ITC-BT-25, la recarga de vehículo eléctrico,
+  la ICT «hasta cada vivienda», la memoria de calidades) se quedan en el edificio del curso. Los
+  nombres «Sótano 2», «Sótano 1» y «Planta tipo» son de la interfaz, no del curso.
+- Lo que se dibuja en la obra del Banco **sin nombre**, porque el curso no lo nombra: las máquinas
+  (la grúa de cadenas con su cuchara, la pilotadora, la excavadora, los camiones), los muretes
+  guía, las vigas ancladas al terreno que sujetan las pantallas, la grúa torre, la chapa de los
+  forjados, los perfiles de los que cuelga la fachada, el montacoches, los depósitos, las mesas,
+  la góndola que limpia el vidrio desde la cubierta.
 - La voz: la del profesor o una sintética, y en qué idiomas primero.
 - El nombre del edificio (hoy «EDIFICIO CONSTRUYE») y si el recorrido se enseña en la página de venta.
 - El calendario: pedir al profesor el «Planning tipo de una promoción» que anuncia Recursos, o enseñar

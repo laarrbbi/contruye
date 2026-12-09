@@ -12,6 +12,7 @@ import {
   ReplaceStencilOp,
   SRGBColorSpace,
 } from 'three'
+import { LOT_TOWN } from './bankGrid'
 import { EAST, hipGeometry, PAINTS, PARTS, residential, WEST } from './buildings'
 import { Builder, glass, glows, mat, seeded, surf, unitBox } from './kit'
 import { SUN_AT } from './sky'
@@ -56,8 +57,34 @@ const FIELDS = ['#B9C98A', '#D6C98B', '#B49A72', '#9CB877', '#CDBE86', '#A8B36E'
 
 export interface Town {
   root: Group
+  /** The bank's forecourt on the avenue: the last thing its works build, so they hide it until they do. */
+  forecourt: Group
   /** 0 day, 1 dusk: the lamps come on and their light falls on the pavement. */
   setDusk(t: number): void
+}
+
+interface Rect {
+  x0: number
+  x1: number
+  z0: number
+  z1: number
+}
+
+/** A rectangle less the holes in it, in strips from north to south: the ground is laid round what is hollow. */
+function around(x0: number, x1: number, z0: number, z1: number, holes: Rect[]): Rect[] {
+  const zs = [...new Set([z0, z1, ...holes.flatMap((h) => [h.z0, h.z1])])].filter((z) => z >= z0 && z <= z1).sort((a, b) => a - b)
+  const out: Rect[] = []
+  for (let i = 0; i < zs.length - 1; i++) {
+    const a = zs[i]
+    const b = zs[i + 1]
+    let x = x0
+    for (const h of holes.filter((h) => h.z0 < b - 1e-6 && h.z1 > a + 1e-6).sort((p, q) => p.x0 - q.x0)) {
+      if (h.x0 > x) out.push({ x0: x, x1: h.x0, z0: a, z1: b })
+      x = Math.max(x, h.x1)
+    }
+    if (x1 > x) out.push({ x0: x, x1, z0: a, z1: b })
+  }
+  return out
 }
 
 /** A lumpy crown: a tree is not a ball. */
@@ -121,22 +148,19 @@ export function buildTown(): Town {
   const dark = mat('#2B2F34', { rough: 0.6, metal: 0.3 })
   const wood = surf('wood')
 
-  // ── The ground: asphalt everywhere, hollow under the plot, cut by the river ──
-  const ground = (x0: number, x1: number, z0: number, z1: number) => near.box(asphalt, x1 - x0, DEPTH, z1 - z0, (x0 + x1) / 2, -DEPTH, (z0 + z1) / 2, flat)
-  ground(-FAR, FAR, -FAR, RIVER.z0)
-  ground(-FAR, FAR, RIVER.z1, PLOT.z0)
-  ground(-FAR, FAR, PLOT.z1, FAR)
-  ground(-FAR, PLOT.x0, PLOT.z0, PLOT.z1)
-  ground(PLOT.x1, FAR, PLOT.z0, PLOT.z1)
+  // ── The ground: asphalt everywhere, hollow under the plot and under the bank (their works dig there), cut by the river ──
+  const ground = (r: Rect) => near.box(asphalt, r.x1 - r.x0, DEPTH, r.z1 - r.z0, (r.x0 + r.x1) / 2, -DEPTH, (r.z0 + r.z1) / 2, flat)
+  ground({ x0: -FAR, x1: FAR, z0: -FAR, z1: RIVER.z0 })
+  for (const r of around(-FAR, FAR, RIVER.z1, FAR, [PLOT, LOT_TOWN])) ground(r)
 
   const riverZ = (RIVER.z0 + RIVER.z1) / 2
   near.box(surf('soil', { world: true, tint: '#6E6A60' }), FAR * 2, 0.4, RIVER.z1 - RIVER.z0, 0, -DEPTH - 0.3, riverZ, flat)
   near.box(water, FAR * 2, 0.1, RIVER.z1 - RIVER.z0, 0, -1.55, riverZ, flat)
 
   // ── What a block is made of ──────────────────────────────────────────
-  /** A pavement raised on the asphalt, its kerb round it. */
-  const pavement = (b: Builder, x0: number, x1: number, z0: number, z1: number, edges = true) => {
-    b.box(paving, x1 - x0, 0.18, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, flat)
+  /** A pavement raised on the asphalt, its kerb round it; left open over what is hollow under it. */
+  const pavement = (b: Builder, x0: number, x1: number, z0: number, z1: number, edges = true, holes: Rect[] = []) => {
+    for (const r of around(x0, x1, z0, z1, holes)) b.box(paving, r.x1 - r.x0, 0.18, r.z1 - r.z0, (r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2, flat)
     if (!edges) return
     const k = 0.28
     b.box(kerb, x1 - x0, 0.2, k, (x0 + x1) / 2, 0, z0 + k / 2, flat)
@@ -476,21 +500,30 @@ export function buildTown(): Town {
 
   // ── East: the bank, the insurer, the architects; their forecourt on the avenue ──
   const E = { x0: XS[7][1], x1: XS[8][0] }
-  pavement(near, E.x0, E.x1, ZS[5][1], ZS[6][0])
+  pavement(near, E.x0, E.x1, ZS[5][1], ZS[6][0], true, [LOT_TOWN])
   pavement(near, E.x0, E.x1, ZS[6][1], ZS[7][0])
   for (const z of [0.5, 7.5, 21.5, 31, 49, 64]) tree(near, 62.6, z, 0.95)
   for (const z of [2, 9, 30.5, 49, 64]) tree(near, 39.4, z, 0.9)
-  // The bank's plaza on the avenue: granite, a sheet of water, trees in their planters.
+  // The bank's forecourt on the avenue: granite, a sheet of water, trees in their planters.
+  // Each part a model of its own: the bank's works (bank.ts) build them last, and hide them until then.
   const granite = surf('granite', { world: true, tint: '#C9CCD0' })
-  near.box(granite, 8.2, 0.05, 24.2, 61.5, 0.18, -17.5, flat)
-  near.box(surf('granite', { tint: '#8E9196' }), 4.4, 0.42, 7, 62.4, 0.18, -25.4)
-  near.box(water, 3.8, 0.06, 6.4, 62.4, 0.56, -25.4, flat)
+  const courtPaving = new Builder()
+  for (let k = 0; k < 8; k++) courtPaving.box(granite, 8.2, 0.05, 3.025, 61.5, 0.18, -29.6 + 3.025 * (k + 0.5), flat)
+  const courtPool = new Builder()
+  courtPool.box(surf('granite', { tint: '#8E9196' }), 4.4, 0.42, 7, 62.4, 0.18, -25.4)
+  courtPool.box(water, 3.8, 0.06, 6.4, 62.4, 0.56, -25.4, flat)
+  const garden = new Builder()
   for (const [x, z] of [[62.4, -11.2], [62.4, -7.4], [58.9, -7.4]] as const) {
-    near.box(surf('granite', { tint: '#8E9196' }), 1.7, 0.45, 1.7, x, 0.18, z)
-    tree(near, x, z, 0.9)
+    garden.box(surf('granite', { tint: '#8E9196' }), 1.7, 0.45, 1.7, x, 0.18, z)
+    tree(garden, x, z, 0.9)
   }
-  bench(near, 59.4, -11.2, Math.PI / 2)
-  bench(near, 59.4, -24, Math.PI / 2)
+  const seats = new Builder()
+  bench(seats, 59.4, -11.2, Math.PI / 2)
+  bench(seats, 59.4, -24, Math.PI / 2)
+  const forecourt = new Group()
+  forecourt.name = 'forecourt'
+  forecourt.add(courtPaving.build('paving'), courtPool.build('basin'), garden.build('garden'), seats.build('furniture'))
+  root.add(forecourt)
 
   // ── North of the back street: the yards, the water authority, the river ──
   for (let x = -24; x < 26; x += 12) bench(near, x + 5, -50.6)
@@ -558,6 +591,7 @@ export function buildTown(): Town {
 
   return {
     root,
+    forecourt,
     setDusk(t) {
       lit.visible = t > 0.03
       pool.opacity = 0.5 * t

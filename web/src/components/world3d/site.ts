@@ -649,7 +649,7 @@ export function buildSite(): Site {
     if (!material) return
     const list = Array.isArray(material) ? material : [material]
     for (const one of list) {
-      if (import.meta.env.DEV && !isOwn(one)) console.error('site.ts: a material that is not the site\'s own', o)
+      if (import.meta.env.DEV && !isOwn(one, 'site')) console.error('site.ts: a material that is not the site\'s own', o)
       one.clippingPlanes = [LID]
       one.clipShadows = true
     }

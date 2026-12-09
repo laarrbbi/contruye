@@ -27,6 +27,8 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
+import { BANK_VIEWS, buildBank, type Bank, type BankView, type BankViewSpec } from './bank'
+import { BANK, CUT, LEVELS, LOT_TOWN, type Level } from './bankGrid'
 import { paperTexture } from './brand'
 import { clamp01, easeInOutCubic, easeOutBack, easeOutCubic, lerp, PALETTE, popPiece, setNight, type Piece } from './kit'
 import { buildPlace, placeDef, PLACES, type PlaceKey } from './places'
@@ -48,9 +50,15 @@ export interface WorldMode {
   cutaway: number
   /** 0 day, 1 dusk with the homes lit. */
   dusk: number
-  /** 0 the whole building, 1 a floor of homes opened from above. */
+  /** 0 the whole building, 1 a floor of it opened from above: the plot's homes, or a level of the bank (`level`). */
   plan: number
 }
+
+/**
+ * How the works are looked at: the plot's building in plan, or the bank's
+ * works from one of their views (bank.ts) or in one of their plans.
+ */
+export type WorldView = 'plan' | BankView | Level
 
 export interface WorldOptions {
   reduced: boolean
@@ -71,10 +79,14 @@ export interface WorldHandle {
    * the works, in `within` seconds at most (a far jump is a time-lapse).
    */
   setPieces(keys: string[], options?: { instant?: boolean; within?: number }): void
-  /** `view: 'plan'` looks at the plot's building from above, its street at the bottom. */
-  focus(key: PlaceKey | null, options?: { instant?: boolean; view?: 'plan' }): void
+  /**
+   * `view: 'plan'` looks at the plot's building from above, its street at the
+   * bottom; on the bank, a view of its works by name, or one of its plans.
+   */
+  focus(key: PlaceKey | null, options?: { instant?: boolean; view?: WorldView }): void
   setActive(keys: PlaceKey[]): void
-  setMode(mode: Partial<WorldMode>, options?: { instant?: boolean }): void
+  /** `level`: which of the bank's floors the plan opens. */
+  setMode(mode: Partial<WorldMode>, options?: { instant?: boolean; level?: Level }): void
   emit(from: PlaceKey, kind: 'paper' | 'tax' | 'stamp'): void
   zoom(factor: number): void
   overview(): void
@@ -84,8 +96,11 @@ export interface WorldHandle {
   /**
    * How much of the canvas the panels cover, in CSS pixels, and how far above
    * its foot the subtitle stands (`caption`; on the bottom inset when not said).
+   * `right` is the step's panel (negative when it stands on the left), `top`
+   * the header's height and `left` its width where it leaves room beside it
+   * (negative when it stands on the right).
    */
-  setInsets(insets: { right: number; bottom: number; top?: number; caption?: number }): void
+  setInsets(insets: { right: number; bottom: number; top?: number; left?: number; caption?: number }): void
   resize(): void
   dispose(): void
 }
@@ -191,7 +206,11 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   controls.minDistance = 16
   controls.maxDistance = 300
   controls.minPolarAngle = 0.32
-  controls.maxPolarAngle = 1.36
+  /** How low the eye may come: almost level with the street. */
+  const LOW_EYE = 1.36
+  controls.maxPolarAngle = LOW_EYE
+  /** How low what it looks at may be: the street, or the basement a plan of the bank's is open on. */
+  let floor = 0
   controls.screenSpacePanning = false
   controls.zoomToCursor = true
   controls.update()
@@ -213,6 +232,23 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   const site = buildSite()
   scene.add(site.root)
   for (const piece of site.pieces.values()) motions.set(piece.key, still(piece))
+
+  // The bank's works are another works, on the bank's own lot: raised the first
+  // time a step asks for one of their pieces, and shown in place of its model.
+  let bank: Bank | null = null
+  let bankOn = false
+  let level: Level = 'garage'
+  const pieceOf = new Map<Object3D, Piece>()
+  const raiseBank = () => {
+    if (bank) return
+    bank = buildBank(town.forecourt)
+    bank.root.visible = false
+    scene.add(bank.root)
+    for (const piece of bank.pieces.values()) {
+      motions.set(piece.key, still(piece))
+      pieceOf.set(piece.root, piece)
+    }
+  }
 
   for (const def of PLACES) {
     const object = buildPlace(def)
@@ -267,7 +303,7 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   const WORKS = /^site\.(excavation|foundation|structure|facade|roof|mep|finishes|street)/
   let underWay = false
   const showPin = () => {
-    const on = active !== null && !(active === 'site' && underWay)
+    const on = active !== null && !(active === 'site' && underWay) && !(active === 'banco' && bankOn)
     pin.visible = on
     ring.visible = on
   }
@@ -310,9 +346,33 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
 
   const mode: WorldMode = { cutaway: 0, dusk: 0, plan: 0 }
   const modeTarget: WorldMode = { ...mode }
+  // While a floor of the bank is open, only what is the bank's casts a shadow:
+  // the block next door would lay its own across the plan.
+  let unlit: Object3D[] | null = null
   const applyMode = () => {
-    site.setCutaway(mode.cutaway)
-    site.setPlan(mode.plan)
+    const alone = bankOn && mode.plan > 0.5
+    if (!alone && unlit) {
+      for (const o of unlit) o.castShadow = true
+      unlit = null
+    }
+    // Seen through and cut open: the works that are being shown, not the other.
+    site.setCutaway(bankOn ? 0 : mode.cutaway)
+    site.setPlan(bankOn ? 0 : mode.plan)
+    bank?.setCutaway(bankOn ? mode.cutaway : 0)
+    bank?.setPlan(bankOn ? mode.plan : 0, level)
+    if (alone && bank) {
+      if (!unlit) {
+        const found: Object3D[] = []
+        const walk = (o: Object3D) => {
+          if (o === bank!.root) return
+          if (o.castShadow && (o as Mesh).isMesh) found.push(o)
+          for (const child of o.children) walk(child)
+        }
+        walk(scene)
+        unlit = found
+      }
+      for (const o of unlit) o.castShadow = false
+    }
     sky.set(mode.dusk)
     ;(scene.fog as Fog).color.copy(HAZE.day).lerp(HAZE.dusk, mode.dusk)
     sun.intensity = lerp(SUN, 0.3, mode.dusk)
@@ -438,12 +498,16 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     // The eye stays over the town: it cannot be dragged out to the fields.
     controls.target.x = Math.max(-150, Math.min(150, controls.target.x))
     controls.target.z = Math.max(-150, Math.min(150, controls.target.z))
-    controls.target.y = Math.max(0, Math.min(70, controls.target.y))
+    controls.target.y = Math.max(floor, Math.min(70, controls.target.y))
+    // Looking into a basement, the eye itself stays over the street.
+    controls.maxPolarAngle =
+      controls.target.y < -0.5 ? Math.min(LOW_EYE, Math.acos(Math.min(1, (1.5 - controls.target.y) / Math.max(1, camera.position.distanceTo(controls.target))))) : LOW_EYE
     const moved = controls.update(dt)
     if (moved || controls.autoRotate) busy = true
 
     renderer.render(scene, camera)
     labels.render(scene, camera)
+    stepAside()
     if (!firstFrame) {
       firstFrame = true
       options.onFirstFrame()
@@ -479,7 +543,6 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   // ── Picking: a tap on a building opens what happens there; on the works, it names what is touched ──
   const raycaster = new Raycaster()
   const pointer = new Vector2()
-  const pieceOf = new Map<Object3D, Piece>()
   for (const m of motions.values()) pieceOf.set(m.piece.root, m.piece)
   /** There to be touched: neither hidden, nor faded by the X-ray. */
   const touchable = (hit: Intersection) => {
@@ -488,11 +551,11 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     const one = Array.isArray(material) ? material[0] : material
     return !one || (one.visible && !(mode.cutaway > 0.5 && isShell(one)))
   }
-  /** The course's name for what was touched on the plot: the part, within its stage. */
+  /** The course's name for what was touched on the works: the part, within its stage. */
   const nameOf = (object: Object3D): string | null => {
     let part: string | null = null
     let stage: string | null = null
-    for (let o: Object3D | null = object; o && o !== site.root; o = o.parent) {
+    for (let o: Object3D | null = object; o && o !== site.root && o !== bank?.root; o = o.parent) {
       if (!part && o.userData.part) part = options.term(o.userData.part as string)
       const piece = pieceOf.get(o)
       if (piece?.stage) stage = options.term(piece.stage)
@@ -516,59 +579,189 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     const rect = canvas.getBoundingClientRect()
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1)
     raycaster.setFromCamera(pointer, camera)
-    const hits = raycaster.intersectObjects([...placeObjects.values(), site.root], true)
-    const cut = site.cut()
+    const hits = raycaster.intersectObjects(bank && bankOn ? [...placeObjects.values(), site.root, bank.root] : [...placeObjects.values(), site.root], true)
     // A tap on the works goes there; once there, what is touched says what it
     // is. What the course does not name (a scaffold, a net, a machine) lets the
     // finger through to what stands behind it.
-    const naming = active === 'site' || active === null
     // The street is not asked what was touched, so the finger would go through
-    // it into the plot's ground: what lies under the street is not there.
+    // it into the works' ground: what lies under the street is not there.
     const ray = raycaster.ray
     const ground = ray.direction.y < 0 ? ray.origin.clone().addScaledVector(ray.direction, -ray.origin.y / ray.direction.y) : null
-    const intoPlot = ground !== null && ground.x > PLOT.x0 && ground.x < PLOT.x1 && ground.z > PLOT.z0 && ground.z < PLOT.z1
-    let onSite = false
+    const into = (lot: { x0: number; x1: number; z0: number; z1: number }) => ground !== null && ground.x > lot.x0 && ground.x < lot.x1 && ground.z > lot.z0 && ground.z < lot.z1
+    const below = into(PLOT) || (bankOn && into(LOT_TOWN))
+    let on: PlaceKey | null = null
     for (const hit of hits) {
-      if (hit.point.y < -0.02 && !intoPlot) break
+      if (hit.point.y < -0.02 && !below) break
       if (!touchable(hit)) continue
       let o: Object3D | null = hit.object
-      while (o && !o.userData.place && o.name !== 'site') o = o.parent
+      while (o && !o.userData.place && o.name !== 'site' && o.name !== 'bank') o = o.parent
       if (!o) continue
-      if (o.name !== 'site') {
-        if (onSite) break
+      if (o.userData.place) {
+        if (on) break
         return options.onPick(o.userData.place as PlaceKey)
       }
+      const where: PlaceKey = o.name === 'bank' ? 'banco' : 'site'
       // What the plan has cut away is not there to be touched.
-      if (hit.point.y > cut) continue
-      onSite = true
-      if (!naming) break
+      if (hit.point.y > (where === 'banco' ? bank!.cut() : site.cut()) && !hit.object.userData.whole) continue
+      if (on && on !== where) break
+      on = where
+      // On the works that are being looked at; with no step, on the plot's.
+      if (active !== where && !(active === null && where === 'site')) break
       const name = nameOf(hit.object)
       if (name) return say(name, hit.point)
     }
-    if (onSite) options.onPick('site')
+    if (on) options.onPick(on)
   }
   canvas.addEventListener('pointerdown', onDown)
   canvas.addEventListener('pointerup', onUp)
 
+  // ── The panels over the canvas, and the room they leave ───────────────
+  // The scene's centre moves into the free part, so what the step points at is
+  // not hidden behind them. Free are two rooms: the one under the header, wide
+  // (every place is shown there), and the one beside it, tall, which a view of
+  // the bank's works takes when it shows them bigger.
+  type Room = 'under' | 'beside'
+  const size = { w: 1, h: 1 }
+  const insets = { right: 0, left: 0, bottom: 0, top: 0, caption: 0 }
+  let room: Room = 'under'
+  /** How far the picture is moved off the canvas's middle, in CSS pixels. */
+  const shift = { x: 0, y: 0 }
+  /** What the panels cover of each side in a room. The panel's side is the sign of `right`, the header's the sign of `left`. */
+  const covered = (which: Room) => {
+    const beside = which === 'beside' && insets.left !== 0
+    const panel = Math.abs(insets.right)
+    const header = beside ? Math.abs(insets.left) : 0
+    const mirrored = insets.right < 0 || (insets.right === 0 && insets.left < 0)
+    return { l: mirrored ? panel : header, r: mirrored ? header : panel, t: beside ? 0 : insets.top, b: insets.bottom }
+  }
+  const shiftOf = (which: Room) => {
+    const c = covered(which)
+    return { x: (c.r - c.l) / 2, y: (c.b - c.t) / 2 }
+  }
+  const applyShift = () => {
+    if (shift.x === 0 && shift.y === 0) camera.clearViewOffset()
+    else camera.setViewOffset(size.w, size.h, shift.x, shift.y, size.w, size.h)
+    camera.updateProjectionMatrix()
+  }
+  /** The panels moved, or the canvas changed: the picture stays in its room. */
+  const applyInsets = () => {
+    Object.assign(shift, shiftOf(room))
+    applyShift()
+    caption.style.left = `${(size.w - insets.right) / 2}px`
+    caption.style.bottom = `${Math.max(14, insets.caption)}px`
+  }
+
+  /** How far the camera stands for something that reaches `across` to a side of what it looks at and `up` over it to fit in a room. */
+  const reach = (which: Room, across: number, up: number) => {
+    const c = covered(which)
+    const half = Math.tan((camera.fov * Math.PI) / 360)
+    const freeW = Math.max(0.3, 1 - (c.l + c.r) / size.w)
+    const freeH = Math.max(0.3, 1 - (c.t + c.b) / size.h)
+    return Math.max(across / (half * camera.aspect * freeW), up / (half * freeH))
+  }
+  /** The same for something `width` across and `depth` up the screen, under the header. */
+  const fitting = (width: number, depth: number) => reach('under', width / 2, depth / 2)
+
   // ── The camera's flights ───────────────────────────────────────────────
-  const fly = (position: Vector3, target: Vector3, instant: boolean) => {
+  /** The flight under way: one that starts takes the camera from the one before it. */
+  let flight = 0
+  const fly = (position: Vector3, target: Vector3, instant: boolean, into: Room = 'under') => {
     const p0 = camera.position.clone()
     const t0 = controls.target.clone()
+    const s0 = { ...shift }
+    const mine = ++flight
+    room = into
     if (instant || options.reduced) {
       camera.position.copy(position)
       controls.target.copy(target)
+      floor = Math.min(0, target.y)
+      applyInsets()
       controls.update()
       wake()
       return
     }
     const distance = p0.distanceTo(position)
     tween(0, 1, Math.min(2.4, 1.1 + distance / 220), (v) => {
+      if (mine !== flight) return
       const k = easeInOutCubic(v)
       // A little arc: rise over the town between two places.
       const lift = Math.sin(k * Math.PI) * Math.min(40, distance * 0.18)
       camera.position.lerpVectors(p0, position, k).y += lift
       controls.target.lerpVectors(t0, target, k)
+      // Under the street only as far as this flight goes: a basement's plan, and back.
+      floor = Math.min(0, controls.target.y)
+      // From one room to the other with the flight; where the panels are is asked each time, they may have moved.
+      const s1 = shiftOf(room)
+      shift.x = lerp(s0.x, s1.x, k)
+      shift.y = lerp(s0.y, s1.y, k)
+      applyShift()
     })
+  }
+
+  /**
+   * A view of the bank's works: its box in the picture, seen from so high and
+   * so far round, as near as it fits. The room is the one that shows it
+   * bigger; the one the picture is already in is kept unless the other gains
+   * an eighth, so that two steps alike do not move it sideways.
+   */
+  const boxView = ({ box, elevation, turn }: BankViewSpec) => {
+    const [x0, y0, z0, x1, y1, z1] = box
+    // The bank's own space, in the town: its front looks east.
+    const town = (x: number, y: number, z: number) => new Vector3(BANK.x + z, y, BANK.z - x)
+    const target = town((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+    const back = new Vector3(Math.cos(turn) * Math.cos(elevation), Math.sin(elevation), Math.sin(turn) * Math.cos(elevation))
+    const side = new Vector3(0, 1, 0).cross(back).normalize()
+    const over = back.clone().cross(side)
+    const corners = [x0, x1].flatMap((x) => [y0, y1].flatMap((y) => [z0, z1].map((z) => town(x, y, z).sub(target))))
+    // A corner nearer the eye than the middle is bigger in the picture: each asks for its own distance.
+    const needs = (which: Room) => Math.max(...corners.map((c) => c.dot(back) + reach(which, Math.abs(c.dot(side)), Math.abs(c.dot(over)))))
+    const other: Room = room === 'under' ? 'beside' : 'under'
+    const into = needs(other) < needs(room) * 0.875 ? other : room
+    const distance = Math.min(controls.maxDistance, Math.max(controls.minDistance, needs(into)))
+    return { position: target.clone().addScaledVector(back, distance), target, room: into, corners: corners.map((c) => c.add(target)) }
+  }
+
+  // ── Names that step aside ──────────────────────────────────────────────
+  /** What is being looked at, when it is the bank's works: the corners of its box. */
+  let watch: Vector3[] | null = null
+  const shy = new Set<PlaceKey>()
+  const halves = new Map<PlaceKey, number>()
+  const seen = new Vector3()
+  const onScreen = (at: Vector3) => {
+    seen.copy(at).project(camera)
+    return { x: ((seen.x + 1) / 2) * size.w, y: ((1 - seen.y) / 2) * size.h }
+  }
+  /** The names of the places that would stand over the works being shown are put away, and come back when they would not. */
+  const stepAside = () => {
+    if (!watch) {
+      for (const key of shy) labelObjects.get(key)!.element.classList.remove('is-shy')
+      shy.clear()
+      return
+    }
+    let x0 = Infinity
+    let x1 = -Infinity
+    let y0 = Infinity
+    let y1 = -Infinity
+    for (const corner of watch) {
+      const p = onScreen(corner)
+      x0 = Math.min(x0, p.x)
+      x1 = Math.max(x1, p.x)
+      y0 = Math.min(y0, p.y)
+      y1 = Math.max(y1, p.y)
+    }
+    for (const [key, label] of labelObjects) {
+      const p = onScreen(label.object.position)
+      let half = halves.get(key)
+      if (half === undefined) {
+        half = label.element.offsetWidth / 2
+        if (half > 0) halves.set(key, half)
+      }
+      const over = p.x > x0 - half - 8 && p.x < x1 + half + 8 && p.y > y0 - 20 && p.y < y1 + 20
+      if (over === shy.has(key)) continue
+      label.element.classList.toggle('is-shy', over)
+      if (over) shy.add(key)
+      else shy.delete(key)
+    }
   }
 
   const viewOf = (key: PlaceKey) => {
@@ -582,29 +775,18 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     return { position, target }
   }
 
-  // The panels over the canvas: the scene's centre moves into the free part,
-  // so what the step points at is not hidden behind them.
-  const size = { w: 1, h: 1 }
-  const insets = { right: 0, bottom: 0, top: 0, caption: 0 }
-  const applyInsets = () => {
-    const ox = insets.right / 2
-    const oy = (insets.bottom - insets.top) / 2
-    if (ox === 0 && oy === 0) camera.clearViewOffset()
-    else camera.setViewOffset(size.w, size.h, ox, oy, size.w, size.h)
-    camera.updateProjectionMatrix()
-    caption.style.left = `${(size.w - insets.right) / 2}px`
-    caption.style.bottom = `${Math.max(14, insets.caption)}px`
-  }
-
   /** The plot's building from above, its street at the bottom: far enough for a whole floor to fit in the free part. */
   const planView = () => {
     const target = new Vector3(PLAN_VIEW.x, PLAN_VIEW.y, PLAN_VIEW.z)
-    const half = Math.tan((camera.fov * Math.PI) / 360)
-    const freeW = Math.max(0.3, 1 - Math.abs(insets.right) / size.w)
-    const freeH = Math.max(0.3, 1 - (insets.top + insets.bottom) / size.h)
-    const distance = Math.max(PLAN_VIEW.width / (2 * half * camera.aspect * freeW), PLAN_VIEW.depth / (2 * half * freeH))
+    const distance = fitting(PLAN_VIEW.width, PLAN_VIEW.depth)
     const e = PLAN_VIEW.elevation
     return { position: target.clone().add(new Vector3(0, Math.sin(e) * distance, Math.cos(e) * distance)), target }
+  }
+
+  /** A floor of the bank from above, the avenue at the bottom. */
+  const levelView = (which: Level) => {
+    const plan = LEVELS[which]
+    return boxView({ box: [-plan.width / 2, plan.y - CUT, -plan.depth / 2, plan.width / 2, plan.y, plan.depth / 2], elevation: 1.2, turn: 0 })
   }
 
   const handle: WorldHandle = {
@@ -620,6 +802,26 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
       named.visible = false
       tipUntil = 0
       underWay = [...wanted.keys()].some((key) => WORKS.test(key))
+
+      // The bank's works stand in place of its model while a step asks for them.
+      const works = [...wanted.keys()].some((key) => key.startsWith('bank.'))
+      if (works) raiseBank()
+      if (bank && works !== bankOn) {
+        bankOn = works
+        bank.root.visible = works
+        placeObjects.get('banco')!.visible = !works
+        labelObjects.get('banco')!.object.visible = !works
+        if (!works) {
+          // Put away at once: the model is back, and the town's forecourt with it.
+          for (const piece of bank.pieces.values()) {
+            const m = motions.get(piece.key)!
+            m.t = m.target = m.rush = m.delay = 0
+            piece.set(0)
+          }
+          bank.rest()
+        }
+        applyMode()
+      }
       showPin()
 
       if (opts.instant || options.reduced) {
@@ -689,7 +891,14 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     },
     focus(key, opts = {}) {
       if (key === null) return handle.overview()
-      const view = opts.view === 'plan' && key === 'site' ? planView() : viewOf(key)
+      const v = opts.view
+      if (key === 'banco' && v && (v in LEVELS || v in BANK_VIEWS)) {
+        const view = v in LEVELS ? levelView(v as Level) : boxView(BANK_VIEWS[v as BankView])
+        watch = view.corners
+        return fly(view.position, view.target, !!opts.instant, view.room)
+      }
+      watch = null
+      const view = key === 'site' && v === 'plan' ? planView() : viewOf(key)
       fly(view.position, view.target, !!opts.instant)
     },
     setActive(keys) {
@@ -706,6 +915,10 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     },
     setMode(next, opts = {}) {
       const instant = opts.instant || options.reduced
+      if (opts.level && opts.level !== level) {
+        level = opts.level
+        applyMode()
+      }
       for (const k of MODES) {
         const target = next[k]
         if (target === undefined) continue
@@ -730,9 +943,10 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     zoom(factor) {
       const offset = camera.position.clone().sub(controls.target)
       const length = Math.min(controls.maxDistance, Math.max(controls.minDistance, offset.length() * factor))
-      fly(controls.target.clone().add(offset.setLength(length)), controls.target.clone(), false)
+      fly(controls.target.clone().add(offset.setLength(length)), controls.target.clone(), false, room)
     },
     overview() {
+      watch = null
       fly(HOME_POS.clone(), HOME_TARGET.clone(), false)
     },
     setAutoRotate(on) {
@@ -759,6 +973,7 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     },
     setInsets(next) {
       insets.right = next.right
+      insets.left = next.left ?? 0
       insets.bottom = next.bottom
       insets.top = next.top ?? 0
       insets.caption = next.caption ?? next.bottom
@@ -782,7 +997,7 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   }
   handle.resize()
   wake()
-  if (import.meta.env.DEV) (window as unknown as { __w3d: unknown }).__w3d = { pieces: motions, scene, camera, controls, renderer, sun, hemi }
+  if (import.meta.env.DEV) (window as unknown as { __w3d: unknown }).__w3d = { pieces: motions, scene, camera, controls, renderer, sun, hemi, bank: () => bank }
   return handle
 }
 

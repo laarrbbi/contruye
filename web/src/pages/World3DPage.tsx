@@ -31,7 +31,7 @@ import {
 import { useUser } from '@/api/auth'
 import { useToggleChecklistItem } from '@/api/checklists'
 import { apiErrorMessage } from '@/api/orders'
-import { lessonsOf, piecesAt, useWorldModule, useWorldOverview } from '@/api/world'
+import { lessonsOf, piecesAt, stands, useWorldModule, useWorldOverview } from '@/api/world'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
@@ -45,8 +45,9 @@ import { HowItWorks, ModuleEndPanel, ModuleSoonPanel, ModuleStartPanel } from '@
 import { StepPanel } from '@/components/world3d/hud/StepPanel'
 import { ModuleList, ModuleStrip, StepDots, StepList } from '@/components/world3d/hud/Timelines'
 import { plainText, useNarration } from '@/components/world3d/hud/useNarration'
+import { LEVEL_NEEDS, LEVELS, WHOLE_VIEWS, XRAY_NEEDS, type Level } from '@/components/world3d/bankGrid'
 import type { PlaceKey } from '@/components/world3d/places'
-import type { WorldHandle } from '@/components/world3d/worldScene'
+import type { WorldHandle, WorldView } from '@/components/world3d/worldScene'
 import { cn } from '@/lib/utils'
 import { useLearn } from '@/api/learn'
 import { CourseReferencesProvider } from '@/components/course/CourseReferences'
@@ -58,6 +59,8 @@ const TOUR_WAIT = { works: 19000, other: 6500 }
 const CARD = 'rounded-2xl border border-white/60 bg-white/[0.93] shadow-[0_10px_40px_-16px_rgb(20_26_34/0.45)] backdrop-blur-md'
 // The height of the works' buttons (a control is 40px to a finger), which the subtitle stands on.
 const WORKS_BAR = 40
+// The floors a plan of the bank's works opens, from the lowest.
+const LEVEL_KEYS = Object.keys(LEVELS) as Level[]
 // A bottom sheet on a phone, built on the dialog.
 const SHEET =
   'bottom-0 left-0 top-auto max-h-[85svh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:rounded-b-none sm:rounded-t-2xl'
@@ -73,6 +76,10 @@ const SHEET =
  * The step lives in the address (?modulo=1&paso=9): the lesson and its video
  * are left and come back to the same step, and this browser remembers where
  * each module was left (hud/memory.ts).
+ *
+ * A module can tell its lessons on other works too (a track: the bank's tower
+ * for the construction module, ?obra=banco): the same panels and steps, the
+ * camera on those works from their own views, and each with its own place kept.
  */
 export function World3DPage() {
   const { slug } = useParams<{ slug: string }>()
@@ -93,7 +100,12 @@ export function World3DPage() {
   const moduleRow = useMemo(() => modules.find((m) => m.id === requested) ?? modules.find((m) => m.steps > 0 && !m.is_locked) ?? modules[0] ?? null, [modules, requested])
   const firstScripted = useMemo(() => modules.find((m) => m.steps > 0 && !m.is_locked) ?? null, [modules])
   const scripted = moduleRow !== null && moduleRow.steps > 0 && !moduleRow.is_locked
-  const world = useWorldModule(slug, scripted ? moduleRow.id : null)
+  // The works the module's lessons are told on: the course's building, or one of the module's tracks.
+  const tracks = useMemo(() => (scripted ? (moduleRow.tracks ?? []) : []), [scripted, moduleRow])
+  const obra = params.get('obra')
+  const trackKey = tracks.find((track) => track.key === obra)?.key ?? null
+  const scriptKey = moduleRow ? `${moduleRow.id}:${trackKey ?? ''}` : null
+  const world = useWorldModule(slug, scripted ? moduleRow.id : null, trackKey)
   const steps = useMemo(() => world.data?.steps ?? [], [world.data])
   const total = steps.length
   const lessons = useMemo(() => lessonsOf(steps), [steps])
@@ -120,6 +132,7 @@ export function World3DPage() {
           const next = new URLSearchParams(prev)
           next.set('modulo', String(moduleRow.id))
           next.delete('leccion')
+          if (trackKey === null) next.delete('obra')
           if (i < 0) next.delete('paso')
           else next.set('paso', i >= total ? 'fin' : String(i + 1))
           return next
@@ -127,7 +140,7 @@ export function World3DPage() {
         { replace: true },
       )
     },
-    [moduleRow, total, setParams],
+    [moduleRow, trackKey, total, setParams],
   )
   const focusTitle = () => window.setTimeout(() => document.getElementById('w3d-step-title')?.focus({ preventScroll: true }), 60)
 
@@ -162,12 +175,15 @@ export function World3DPage() {
   }, [provinceId])
 
   // ── Coming back: the address first, then the lesson asked for, then where this browser left it ──
-  const restoredFor = useRef<number | null>(null)
+  const restoredFor = useRef<string | null>(null)
+  const tickedFor = useRef<number | null>(null)
   useEffect(() => {
-    if (!world.data || !moduleRow || restoredFor.current === moduleRow.id) return
-    restoredFor.current = moduleRow.id
-    setChecked({})
-    const memory = readMemory(user?.id, slug, moduleRow.id)
+    if (!world.data || !moduleRow || restoredFor.current === scriptKey) return
+    restoredFor.current = scriptKey
+    // The ticks are the module's: they stay from its building to its track and back.
+    if (tickedFor.current !== moduleRow.id) setChecked({})
+    tickedFor.current = moduleRow.id
+    const memory = readMemory(user?.id, slug, moduleRow.id, trackKey)
     setVisited(new Set((memory?.visited ?? []).filter((i) => i >= 0 && i < total)))
     if (params.get('paso') !== null) {
       setResumed(false)
@@ -188,19 +204,19 @@ export function World3DPage() {
       setStep(remembered, { keepResumed: true })
       setResumed(remembered > 0)
     }
-    // Once per module: the address is read when the script arrives.
+    // Once per script: the address is read when it arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [world.data, moduleRow?.id])
+  }, [world.data, scriptKey])
 
   // Seen steps, and where the module was left, kept for next time.
   useEffect(() => {
-    if (!world.data || !moduleRow || restoredFor.current !== moduleRow.id || index < 0 || index >= total) return
+    if (!world.data || !moduleRow || restoredFor.current !== scriptKey || index < 0 || index >= total) return
     setVisited((v) => (v.has(index) ? v : new Set(v).add(index)))
-  }, [index, world.data, moduleRow, total])
+  }, [index, world.data, moduleRow, scriptKey, total])
   useEffect(() => {
-    if (!world.data || !moduleRow || restoredFor.current !== moduleRow.id || index < 0) return
+    if (!world.data || !moduleRow || restoredFor.current !== scriptKey || index < 0) return
     const at = steps[Math.min(index, total - 1)]
-    writeMemory(user?.id, slug, moduleRow.id, {
+    writeMemory(user?.id, slug, moduleRow.id, trackKey, {
       paso: index >= total ? 0 : index + 1,
       visited: [...visited],
       lessonId: at?.lesson?.id ?? null,
@@ -208,7 +224,7 @@ export function World3DPage() {
       total,
       title: at?.title ?? '',
     })
-  }, [index, visited, world.data, moduleRow, steps, total, slug, user?.id])
+  }, [index, visited, world.data, moduleRow, scriptKey, trackKey, steps, total, slug, user?.id])
 
   // ── The scene ──────────────────────────────────────────────────────────
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -253,14 +269,40 @@ export function World3DPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // The building can be looked into once the student's own module has put it up,
-  // and a step's works watched once more: both stand in one group under the scene.
-  const built = useMemo(
-    () => tour === null && world.data !== undefined && piecesAt(world.data, index).some((key) => key.startsWith('site.structure.')),
-    [tour, world.data, index],
-  )
+  // The building can be looked into once the student's own module has put it up
+  // (the bank's works, once their walls are in the ground; in plan, the floors
+  // that are there to cut), and a step's works watched once more: all stand in
+  // one group under the scene.
+  const standing = useMemo(() => (tour === null && world.data ? piecesAt(world.data, index) : []), [tour, world.data, index])
+  const onBank = world.data?.track?.place === 'banco'
+  const levels = useMemo(() => (onBank ? LEVEL_KEYS.filter((level) => stands(standing, LEVEL_NEEDS[level])) : []), [onBank, standing])
+  const canXray = onBank ? stands(standing, XRAY_NEEDS) : standing.some((key) => key.startsWith('site.structure.'))
+  const canPlan = onBank ? levels.length > 0 : canXray
   const canReplay = !reduced && tour === null && step !== null && (step.adds.length > 0 || step.show.length > 0)
-  const worksShown = canReplay || built
+  const worksShown = canReplay || canXray || canPlan
+
+  // ── How the building is looked at: as the step says, or as the student asks on that step ──
+  const lookKey = `${scriptKey ?? ''}:${index}:${tour ?? ''}`
+  const [look, setLook] = useState<{ at: string; xray: boolean; plan: boolean; level: Level | null } | null>(null)
+  const asked = look?.at === lookKey ? look : null
+  const xray = asked?.xray ?? (tour === null && step?.cutaway === true)
+  const plan = asked?.plan ?? (tour === null && step?.plan === true)
+  // The floor a plan of the bank's works opens: the one asked for, the step's, or the highest that stands.
+  const stepLevel = step?.level && step.level in LEVELS ? (step.level as Level) : null
+  const level = onBank ? (asked?.level ?? stepLevel ?? levels[levels.length - 1] ?? null) : null
+  const levelsShown = onBank && plan && levels.length > 1
+  // What the works' buttons take over the bar: a row, and the floors' row over it.
+  const worksBand = worksShown ? (WORKS_BAR + 8) * (levelsShown ? 2 : 1) : 0
+  /**
+   * From where the bank's works are looked at on this step: the step's own
+   * view while its look holds; else the floor that is opened, or the works
+   * whole as they stand.
+   */
+  const bankLook = (open: boolean, floor: Level | null): WorldView | undefined => {
+    const own = step?.view ? (step.view as WorldView) : null
+    if (open) return step?.plan && own && floor === stepLevel ? own : (floor ?? undefined)
+    return own && !step?.plan ? own : WHOLE_VIEWS.find(([piece]) => piece === '' || stands(standing, piece))?.[1]
+  }
 
   // ── The panels' room: the scene centres what it shows in the free part ──
   const header = useRef<HTMLDivElement>(null)
@@ -280,12 +322,13 @@ export function World3DPage() {
       setHead(s && h ? Math.max(0, Math.round(h.bottom - s.top)) : 0)
       const rtl = document.documentElement.dir === 'rtl'
       // The works' buttons stand on the bar and the subtitle on them: the scene keeps clear of both.
-      const band = worksShown ? WORKS_BAR + 8 : 0
       scene.current?.setInsets({
         right: isWide && p ? (rtl ? -1 : 1) * (p.width + 32) : 0,
-        bottom: foot + (isWide ? 0 : 8) + band,
+        // On a wide screen there is room beside the header too: a tall view of the works takes it.
+        left: isWide && h ? (rtl ? -1 : 1) * (h.width + 32) : 0,
+        bottom: foot + (isWide ? 0 : 8) + worksBand,
         top: h ? h.height + 16 : 0,
-        caption: foot + (isWide ? 12 : 8) + band,
+        caption: foot + (isWide ? 12 : 8) + worksBand,
       })
     }
     measure()
@@ -296,20 +339,13 @@ export function World3DPage() {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [ready, wide, sheetOpen, world.data, moduleRow?.id, tour, index, i18n.language, worksShown])
-
-  // ── How the building is looked at: as the step says, or as the student asks on that step ──
-  const lookKey = `${moduleRow?.id ?? 0}:${index}:${tour ?? ''}`
-  const [look, setLook] = useState<{ at: string; xray: boolean; plan: boolean } | null>(null)
-  const asked = look?.at === lookKey ? look : null
-  const xray = asked?.xray ?? (tour === null && step?.cutaway === true)
-  const plan = asked?.plan ?? (tour === null && step?.plan === true)
+  }, [ready, wide, sheetOpen, world.data, moduleRow?.id, tour, index, i18n.language, worksBand])
 
   // ── What the scene shows: the step, or the module's start and end ──────
   // A step next to the one shown is played from it (forwards, its works are
   // built; backwards, undone). A jump, or the first sight of a module, sets
   // what stood before the step and plays only the step's own works.
-  const shown = useRef<{ module: number; index: number } | null>(null)
+  const shown = useRef<{ script: string | null; index: number } | null>(null)
   useEffect(() => {
     const h = scene.current
     if (!h || !ready || !overview.data || !moduleRow) return
@@ -332,19 +368,23 @@ export function World3DPage() {
       return
     }
     const last = shown.current
-    const next = last !== null && last.module === moduleRow.id && Math.abs(last.index - index) <= 1
+    const next = last !== null && last.script === scriptKey && Math.abs(last.index - index) <= 1
     if (!next && index >= 0) h.setPieces(piecesAt(world.data, index - 1), { instant: true })
     h.setPieces(piecesAt(world.data, index))
-    shown.current = { module: moduleRow.id, index }
+    shown.current = { script: scriptKey, index }
     if (step) {
-      h.focus(step.place, { view: step.plan ? 'plan' : undefined })
+      // A track's step says from where its works are looked at; the plot's building has its plan.
+      h.focus(step.place, { view: (step.view as WorldView | null) ?? (step.plan ? 'plan' : undefined) })
       h.setActive([step.place])
       const timers = step.emit.map((kind, i) => window.setTimeout(() => h.emit(step.place, kind), 1300 + i * 450))
       return () => timers.forEach((id) => window.clearTimeout(id))
     }
-    h.focus('site')
-    h.setActive(['site'])
-  }, [ready, overview.data, moduleRow, world.data, index, step, total, tour])
+    // Before the first step and after the last: the works whole.
+    const track = world.data.track
+    const home = track?.place ?? 'site'
+    h.focus(home, { view: track ? ((index >= total ? track.views.end : track.views.start) as WorldView) : undefined })
+    h.setActive([home])
+  }, [ready, overview.data, moduleRow, scriptKey, world.data, index, step, total, tour])
 
   // The light of the hour and the way the building is opened.
   useEffect(() => {
@@ -352,13 +392,18 @@ export function World3DPage() {
     if (!h || !ready || !overview.data || !moduleRow) return
     const row = tour !== null ? (tour === 0 ? null : overview.data.modules[tour - 1]) : overview.data.modules.find((m) => m.id === moduleRow.id)
     const ended = tour !== null || !world.data || index >= total
-    h.setMode({ cutaway: xray ? 1 : 0, plan: plan ? 1 : 0, dusk: ended ? (row?.dusk ?? 0) : (world.data?.start_dusk ?? 0) })
-  }, [ready, overview.data, moduleRow, world.data, index, total, tour, xray, plan])
+    h.setMode({ cutaway: xray ? 1 : 0, plan: plan ? 1 : 0, dusk: ended ? (row?.dusk ?? 0) : (world.data?.start_dusk ?? 0) }, level ? { level } : undefined)
+  }, [ready, overview.data, moduleRow, world.data, index, total, tour, xray, plan, level])
 
-  const toggleXray = () => setLook({ at: lookKey, xray: !xray, plan })
+  const toggleXray = () => setLook({ at: lookKey, xray: !xray, plan, level })
   const togglePlan = () => {
-    setLook({ at: lookKey, xray, plan: !plan })
-    scene.current?.focus(plan ? (step?.place ?? 'site') : 'site', { view: plan ? undefined : 'plan' })
+    setLook({ at: lookKey, xray, plan: !plan, level })
+    if (onBank) scene.current?.focus('banco', { view: bankLook(!plan, level) })
+    else scene.current?.focus(plan ? (step?.place ?? 'site') : 'site', { view: plan ? undefined : 'plan' })
+  }
+  const chooseLevel = (floor: Level) => {
+    setLook({ at: lookKey, xray, plan: true, level: floor })
+    scene.current?.focus('banco', { view: bankLook(true, floor) })
   }
   // The works of the step, once more: what stood before it, then the step.
   const replay = () => {
@@ -366,7 +411,7 @@ export function World3DPage() {
     if (!h || !world.data || !step) return
     h.setPieces(piecesAt(world.data, index - 1), { instant: true })
     h.setPieces(piecesAt(world.data, index))
-    h.focus(step.place, { view: plan ? 'plan' : undefined })
+    h.focus(step.place, { view: onBank ? bankLook(plan, level) : plan ? 'plan' : undefined })
   }
 
   // The tour moves on by itself; the construction module takes longer to watch.
@@ -501,6 +546,14 @@ export function World3DPage() {
     if (id === moduleRow?.id) return
     setParams({ modulo: String(id) }, { replace: true })
   }
+  // The module's lessons on its other works, or back on the course's building: each from where it was left.
+  const selectTrack = (key: string | null) => {
+    if (!moduleRow || key === trackKey) return
+    narration.stop()
+    setPlaying(false)
+    setTour(null)
+    setParams(key ? { modulo: String(moduleRow.id), obra: key } : { modulo: String(moduleRow.id) }, { replace: true })
+  }
   const startTour = () => {
     narration.stop()
     setPlaying(false)
@@ -534,7 +587,10 @@ export function World3DPage() {
   const backLabel = backLesson ? t('world3d.backToLesson', { number: backLesson.number }) : t('world3d.backToCourse')
   const tourModule = tour !== null && tour > 0 ? (modules[tour - 1] ?? null) : null
   const nextModule = moduleRow ? (modules.find((m) => m.order === moduleRow.order + 1) ?? null) : null
-  const memoryNow = useMemo(() => (index < 0 && moduleRow ? readMemory(user?.id, slug, moduleRow.id) : null), [index, moduleRow, slug, user?.id])
+  const memoryNow = useMemo(() => (index < 0 && moduleRow ? readMemory(user?.id, slug, moduleRow.id, trackKey) : null), [index, moduleRow, trackKey, slug, user?.id])
+  const trackName = trackKey ? t(`world3d.tracks.${trackKey}.name`) : null
+  // At a script's end, the way to the module's other works.
+  const otherWorks = tracks.length === 0 ? null : trackKey === null ? { label: t('world3d.seeOn', { name: t(`world3d.tracks.${tracks[0].key}.name`) }), onSelect: () => selectTrack(tracks[0].key) } : { label: t('world3d.seeOnCourse'), onSelect: () => selectTrack(null) }
   const resumeAt = memoryNow && memoryNow.paso >= 1 && memoryNow.paso <= total ? memoryNow.paso - 1 : null
 
   // ── What the step panel holds ──────────────────────────────────────────
@@ -603,6 +659,8 @@ export function World3DPage() {
           taxes={taxes.map(([name]) => name)}
           checklistDone={ticked}
           seen={seen.length}
+          works={trackName}
+          other={otherWorks}
           next={nextModule}
           onSelectModule={selectModule}
           onRestart={() => {
@@ -618,6 +676,8 @@ export function World3DPage() {
           world={world.data}
           total={modules.length}
           lessons={lessons}
+          works={trackName}
+          note={trackKey ? t(`world3d.tracks.${trackKey}.note`) : null}
           resumeAt={resumeAt}
           onStart={(i) => {
             setStep(i)
@@ -654,24 +714,58 @@ export function World3DPage() {
     </>
   )
 
-  // What is done with the works of the step, each said in a word, under the scene.
+  // What is done with the works of the step, each said in a word, under the scene;
+  // over them, while a plan of the bank's works is open, the floor it opens.
   const works = worksShown && (
-    <div role="group" aria-label={t('world3d.worksTitle')} className={cn(CARD, 'pointer-events-auto flex max-w-full overflow-x-auto rounded-xl [scrollbar-width:none]')}>
-      {canReplay && (
-        <WorksButton label={t('world3d.replayShort')} hint={t('world3d.replay')} onClick={replay}>
-          <RotateCcw className="h-4 w-4" aria-hidden />
-        </WorksButton>
+    <div className="flex max-w-full flex-col items-center gap-2">
+      {levelsShown && (
+        <div role="group" aria-label={t('world3d.levelsTitle')} className={cn(CARD, 'pointer-events-auto flex max-w-full overflow-x-auto rounded-xl [scrollbar-width:none]')}>
+          {levels.map((floor) => (
+            <WorksButton key={floor} label={t(`world3d.levels.${floor}`)} hint={t('world3d.levelOpen', { name: t(`world3d.levels.${floor}`) })} pressed={floor === level} onClick={() => chooseLevel(floor)} />
+          ))}
+        </div>
       )}
-      {built && (
-        <>
+      <div role="group" aria-label={t('world3d.worksTitle')} className={cn(CARD, 'pointer-events-auto flex max-w-full overflow-x-auto rounded-xl [scrollbar-width:none]')}>
+        {canReplay && (
+          <WorksButton label={t('world3d.replayShort')} hint={t('world3d.replay')} onClick={replay}>
+            <RotateCcw className="h-4 w-4" aria-hidden />
+          </WorksButton>
+        )}
+        {canXray && (
           <WorksButton label={t('world3d.xrayShort')} hint={xray ? t('world3d.xrayOff') : t('world3d.xrayOn')} pressed={xray} onClick={toggleXray}>
             <ScanEye className="h-4 w-4" aria-hidden />
           </WorksButton>
+        )}
+        {canPlan && (
           <WorksButton label={t('world3d.planShort')} hint={plan ? t('world3d.planOff') : t('world3d.planOn')} pressed={plan} onClick={togglePlan}>
             <LayoutGrid className="h-4 w-4" aria-hidden />
           </WorksButton>
-        </>
-      )}
+        )}
+      </div>
+    </div>
+  )
+
+  // Which works the module's lessons are told on: the course's building, or the module's other works.
+  const worksChoice = tracks.length > 0 && tour === null && moduleRow && (
+    <div role="group" aria-label={t('world3d.worksChoice')} className="flex gap-1 rounded-xl bg-foreground/[0.06] p-1">
+      {[{ key: null, name: t('world3d.worksCourse'), count: moduleRow.steps }, ...tracks.map((track) => ({ key: track.key as string | null, name: t(`world3d.tracks.${track.key}.name`), count: track.steps }))].map((option) => {
+        const on = option.key === trackKey
+        return (
+          <button
+            key={option.key ?? ''}
+            type="button"
+            aria-pressed={on}
+            onClick={() => selectTrack(option.key)}
+            className={cn(
+              'flex min-h-10 min-w-0 flex-1 flex-col items-center justify-center rounded-lg px-2 py-1 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              on ? 'bg-white text-[#006FFE] shadow-sm' : 'text-foreground/70 hover:text-foreground',
+            )}
+          >
+            <span className="block w-full truncate text-[0.8rem] font-bold leading-tight">{option.name}</span>
+            <span className={cn('block text-[0.68rem] font-semibold leading-tight tabular-nums', on ? 'text-[#006FFE]/75' : 'text-foreground/50')}>{t('world3d.stepsCount', { count: option.count })}</span>
+          </button>
+        )
+      })}
     </div>
   )
 
@@ -758,6 +852,7 @@ export function World3DPage() {
                 </span>
               </div>
               <div className="mt-2.5">{moduleHeading}</div>
+              {worksChoice && <div className="mt-3">{worksChoice}</div>}
               {world.data && tour === null && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <span className="me-0.5 text-[0.7rem] font-bold uppercase tracking-wider text-foreground/50">{t('world3d.folderTitle')}</span>
@@ -883,39 +978,42 @@ export function World3DPage() {
         <>
           {/* ── Phone: the module, and the twelve behind «Módulos» ── */}
           <div ref={header} className="pointer-events-none absolute inset-x-2 top-2 z-10">
-            <div className={cn(CARD, 'pointer-events-auto flex items-center gap-1.5 p-1.5')}>
-              <Link to={backTo} state={{ from3d }} aria-label={backLabel} title={backLabel} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl hover:bg-muted">
-                <ArrowLeft className="h-5 w-5 rtl:-scale-x-100" aria-hidden />
-              </Link>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[0.62rem] font-bold uppercase tracking-wider text-[#006FFE]">
-                  {moduleRow &&
-                    (tour !== null
-                      ? t('world3d.tourAt', {
-                          index: tour,
-                          total: modules.length,
-                        })
-                      : t('world3d.moduleOf', {
-                          number: moduleRow.order,
-                          total: modules.length,
-                        }))}
-                </p>
-                <p className="truncate text-[0.95rem] font-bold leading-tight">
-                  {tour !== null ? (tourModule ? `${tourModule.order} · ${tourModule.phase?.name ?? tourModule.title}` : t('world3d.tourStart')) : (moduleRow?.phase?.name ?? moduleRow?.title)}
-                </p>
+            <div className={cn(CARD, 'pointer-events-auto p-1.5')}>
+              <div className="flex items-center gap-1.5">
+                <Link to={backTo} state={{ from3d }} aria-label={backLabel} title={backLabel} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl hover:bg-muted">
+                  <ArrowLeft className="h-5 w-5 rtl:-scale-x-100" aria-hidden />
+                </Link>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[0.62rem] font-bold uppercase tracking-wider text-[#006FFE]">
+                    {moduleRow &&
+                      (tour !== null
+                        ? t('world3d.tourAt', {
+                            index: tour,
+                            total: modules.length,
+                          })
+                        : t('world3d.moduleOf', {
+                            number: moduleRow.order,
+                            total: modules.length,
+                          }))}
+                  </p>
+                  <p className="truncate text-[0.95rem] font-bold leading-tight">
+                    {tour !== null ? (tourModule ? `${tourModule.order} · ${tourModule.phase?.name ?? tourModule.title}` : t('world3d.tourStart')) : (moduleRow?.phase?.name ?? moduleRow?.title)}
+                  </p>
+                </div>
+                {overview.data && (
+                  <button type="button" onClick={() => setModulesOpen(true)} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-foreground/[0.06] px-3 text-sm font-semibold">
+                    {t('world3d.modulesButton')}
+                    <ChevronDown className="h-4 w-4" aria-hidden />
+                  </button>
+                )}
               </div>
-              {overview.data && (
-                <button type="button" onClick={() => setModulesOpen(true)} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-foreground/[0.06] px-3 text-sm font-semibold">
-                  {t('world3d.modulesButton')}
-                  <ChevronDown className="h-4 w-4" aria-hidden />
-                </button>
-              )}
+              {worksChoice && <div className="mt-1.5">{worksChoice}</div>}
             </div>
           </div>
 
           <div
-            className="pointer-events-auto absolute end-2 top-[4.25rem] z-10 flex flex-col flex-wrap-reverse content-start gap-1.5"
-            style={{ maxHeight: `calc(100% - ${under + (works ? WORKS_BAR + 8 : 0)}px - 4.75rem)` }}
+            className="pointer-events-auto absolute end-2 z-10 flex flex-col flex-wrap-reverse content-start gap-1.5"
+            style={{ top: `${Math.max(head, 60) + 8}px`, maxHeight: `calc(100% - ${under + worksBand + Math.max(head, 60)}px - 1rem)` }}
           >
             {tools}
           </div>
@@ -1181,7 +1279,7 @@ function ToolButton({ label, onClick, children, pressed, className }: { label: s
 }
 
 /** One thing to do with the works, said in a word; the whole sentence is its tooltip. */
-function WorksButton({ label, hint, onClick, children, pressed }: { label: string; hint: string; onClick(): void; children: ReactNode; pressed?: boolean }) {
+function WorksButton({ label, hint, onClick, children, pressed }: { label: string; hint: string; onClick(): void; children?: ReactNode; pressed?: boolean }) {
   return (
     <button
       type="button"

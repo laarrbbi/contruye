@@ -66,9 +66,14 @@ export function PlayerPage() {
   // Where the way back goes: the step this browser last saw in that module (the 3D page moves
   // by replacing its address, so the one carried here can be older), else the address carried.
   const from3dQuery = new URLSearchParams(from3d?.split('?')[1] ?? '')
-  const from3dMemory = from3d ? readMemory(user?.id, slug, Number(from3dQuery.get('modulo')) || null) : null
+  // The module's lessons may have been followed on its other works (?obra=banco): the way back keeps them.
+  const from3dTrack = from3dQuery.get('obra')
+  const from3dMemory = from3d ? readMemory(user?.id, slug, Number(from3dQuery.get('modulo')) || null, from3dTrack) : null
   const from3dStep = from3dMemory && from3dMemory.paso >= 1 ? from3dMemory.paso : from3d ? Number(from3dQuery.get('paso')) || null : null
-  const back3d = from3d && from3dMemory && from3dMemory.paso >= 1 ? `/learn/${slug}/mundo-3d?modulo=${from3dQuery.get('modulo')}&paso=${from3dMemory.paso}` : from3d
+  const back3d =
+    from3d && from3dMemory && from3dMemory.paso >= 1
+      ? `/learn/${slug}/mundo-3d?modulo=${from3dQuery.get('modulo')}${from3dTrack ? `&obra=${encodeURIComponent(from3dTrack)}` : ''}&paso=${from3dMemory.paso}`
+      : from3d
 
   const flatLessons = useMemo<LearnLesson[]>(
     () => (data ? data.modules.flatMap((module) => module.lessons) : []),
