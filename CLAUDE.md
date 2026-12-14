@@ -68,7 +68,7 @@ public coupon codes. It refuses to run in production; a live database is filled 
 | Benchmark | `docker compose exec -T php php artisan bench:endpoints` |
 | Nicolás IA: search check (free) / evaluation rehearsed on a scratch database (real model, costs) | `docker compose exec -T php php artisan assistant:retrieval` · `deploy/assistant-rehearsal.sh` (needs `ANTHROPIC_API_KEY` in the environment; never take a key through chat) |
 | Company directory: import | `docker compose exec -T php php artisan directory:import <file.xlsx>…` (Orbis export; see README «Directorio de empresas» on data rights) |
-| Front-end build / lint | `npm --prefix web run build` · `npm --prefix web run lint` |
+| Front-end build / lint / tests | `npm --prefix web run build` · `npm --prefix web run lint` · `npm --prefix web test` (Node's runner: how a typed figure is read) |
 | Financial templates (engine = Excel; service) | `npm --prefix curso/2_plantilla_financiera/motor test` (the package's 44 checks) · `npm --prefix financials test` |
 
 Tests run against `mysql-test`. `--parallel` gives each worker its own database; the grant that
@@ -223,6 +223,21 @@ makes that work lives in `docker/mysql-test/`.
   «números gordos», Module 1, by its id `numeros_gordos_solar`) check access first.
   `TemplateCatalog` holds inputs to each template's dictionary; `XlsxFiller` writes a user's inputs
   and the parameters into a copy of the package's `.xlsx` for download.
+- A figure typed in a calculator is read as it is written in Spain (`web/src/lib/sheet.ts`
+  `parseLocaleNumber`, `hooks/useNumberField`; cases in `web/tests/sheet.test.mjs`): a comma for
+  decimals, points for thousands («1.250.000,50»); one lone point is thousands in a cell of amounts
+  and the decimal sign in a percentage or a ratio (the cell's own number format says which). The
+  field holds what is typed while it has the cursor and shows what was understood once left; what
+  is not a number is said under the field and nothing is calculated with it. In the small templates
+  an emptied figure is 0 and an emptied name is empty, in the sheet and in its Excel
+  (`TemplateCatalog::inputs`, `XlsxFiller`), as in Excel; in the professional template an empty
+  field keeps the template's value or formula, which the field shows. Results that are not those of
+  the figures on screen (a cell that is not a number, a calculation that failed, data changed since
+  «Calcular») are dimmed and the page says so. A calculation refused for coming too fast (429) is
+  asked again when `Retry-After` says (exposed to the browser in `config/cors.php`). The digits of
+  an Arabic keyboard («١٢٥٠») are read too. A template's sheet is Spanish and is laid out left to
+  right in every language (`lang="es" dir="ltr"`, as the player does with a Spanish lesson); the
+  page's own messages inside it keep the page's direction.
 - The 7 templates included (package v5, `plantillas_pequenas/indice.json`): the 5 of CONSTRUYE and
   the professional's 2 in Module 1, on its «Plantilla» page under Plantilla 1: the «números gordos»
   (calculator and Excel) and the land management database (`base_datos_suelo.xlsx`, a download,

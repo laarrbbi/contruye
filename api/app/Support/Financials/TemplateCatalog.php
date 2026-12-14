@@ -252,9 +252,12 @@ final class TemplateCatalog
 
     /**
      * A user's values held to a template's dictionary: only its input cells,
-     * each of its type. Empty values are dropped (the cell keeps the
-     * template's default). Dates stay as written; toWorkbook() turns them into
-     * Excel serials.
+     * each of its type. An empty figure, date or choice is dropped (the cell
+     * keeps the template's default, or the admin's reference value); a text
+     * sent empty empties its cell, as clearing it in Excel does: a chapter's
+     * name the student removed once came back in their Excel as the example's.
+     * A cell that is not sent keeps the template's, whatever its type. Dates
+     * stay as written; toWorkbook() turns them into Excel serials.
      *
      * @param  array<string, mixed>  $dictionary
      * @return array<string, array<string, int|float|string>>
@@ -285,6 +288,11 @@ final class TemplateCatalog
                     $fail();
                 }
                 if ($value === null || $value === '') {
+                    // The request arrives with '' already turned into null.
+                    if ($input['tipo'] === 'texto') {
+                        $clean[$sheet][$cell] = '';
+                    }
+
                     continue;
                 }
                 if (! $this->fits($input, $value)) {

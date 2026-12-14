@@ -54,8 +54,10 @@ profesional (están liberalizados desde 1997: son referencias, no tarifas oficia
 ## 3. Valores con que se presentan las entradas — nuevos en el admin
 
 `/admin/templates › Valores de referencia › Valores con que se presentan las entradas`. El alumno
-los encuentra escritos al abrir la plantilla y los puede cambiar; si deja uno vacío, se calcula
-con este. 30 entradas:
+los encuentra escritos al abrir la plantilla y los puede cambiar. En la plantilla profesional, lo
+que deja vacío se calcula con este valor (el campo lo enseña en gris). En las plantillas de los
+módulos, que se presentan rellenas como la hoja de Excel, una casilla que vacía cuenta como 0, igual
+que en Excel, y «Volver al ejemplo» los recupera. 30 entradas:
 
 - **Plantilla 1 · Compra del solar:** notaría y registro (0,5 % del precio), due diligence (3.000 €).
   También los usa la calculadora gratuita de la página principal.

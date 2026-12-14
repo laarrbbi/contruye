@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { isAxiosError } from 'axios'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Lock } from 'lucide-react'
-import { apiErrorMessage } from '@/api/orders'
 import { useSolarCalculation, useSolarOptions, type SolarInput, type SolarResult } from '@/api/solar'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { latinDigits } from '@/lib/sheet'
 import { cn, intlLocale } from '@/lib/utils'
 
 export interface SolarUnlock {
@@ -14,60 +15,112 @@ export interface SolarUnlock {
   label: string
 }
 
-/** "500.000" while typing in Spanish, "500,000" in English: digits only, grouped as the reader writes them. */
+const FIELD =
+  'h-12 w-full rounded-xl border bg-white pe-14 ps-4 text-start text-[1.0625rem] font-medium tabular-nums text-plume outline-none transition-colors focus-visible:ring-2'
+const FIELD_OK = 'border-plume/15 focus-visible:border-plume/40 focus-visible:ring-or/40'
+const FIELD_WRONG = 'border-[#B42318] focus-visible:ring-[#B42318]/30'
+
+/** What the template's sample accepts (SolarCalculatorController): beyond it the server answers nothing. */
+const LIMITS = { price: 9, buildable: 7, dueDiligence: 7, notaryMax: 5 } as const
+
+/** The decimal sign of a language: «,» in Spanish, «.» in English. */
+function decimalSign(locale: string): string {
+  return new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === 'decimal')?.value ?? ','
+}
+
+/**
+ * "500.000" while typing in Spanish, "500,000" in English: grouped as the
+ * reader writes it. What comes after the decimal sign is the decimals, kept
+ * where the figure has them (the m² of a plot) and left out where it has not
+ * (euros): «350.000,00» is three hundred and fifty thousand, not thirty-five million.
+ */
 function NumberField({
   id,
   value,
   onChange,
   suffix,
   locale,
+  maxDigits,
+  decimals = 0,
 }: {
   id: string
   value: number
   onChange(value: number): void
   suffix: string
   locale: string
+  /** The most digits before the decimal sign. */
+  maxDigits: number
+  decimals?: 0 | 2
 }) {
-  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 })
+  const decimal = decimalSign(locale)
+  // Four digits are grouped too («3.000»): beside «500.000», «3000» reads as another kind of figure.
+  const group = (n: number, digits = 0) => new Intl.NumberFormat(locale, { maximumFractionDigits: digits, useGrouping: 'always' }).format(n)
+  /** What is being typed, while the field has the cursor: it can end in a decimal sign, which the number cannot hold. */
+  const [text, setText] = useState<string | null>(null)
   // Left to right in every language, the unit after the number: as amounts read everywhere.
   return (
     <div dir="ltr" className="relative">
       <input
         id={id}
         dir="ltr"
-        inputMode="numeric"
+        inputMode={decimals > 0 ? 'decimal' : 'numeric'}
         autoComplete="off"
-        value={value > 0 ? format.format(value) : ''}
-        onChange={(event) => onChange(Number(event.target.value.replace(/\D/g, '').slice(0, 10)) || 0)}
-        className="h-12 w-full rounded-xl border border-plume/15 bg-white pe-14 ps-4 text-start text-[1.0625rem] font-medium tabular-nums text-plume outline-none transition-colors focus-visible:border-plume/40 focus-visible:ring-2 focus-visible:ring-or/40"
+        value={text ?? (value > 0 ? group(value, decimals) : '')}
+        onFocus={() => setText(value > 0 ? group(value, decimals) : '')}
+        onBlur={() => setText(null)}
+        onChange={(event) => {
+          // An Arabic keyboard's digits and decimal sign («١٢٥٠٫٥») are read as the page writes them.
+          const [whole, ...rest] = latinDigits(event.target.value).replace(/\u066b/g, decimal).split(decimal)
+          const digits = whole.replace(/\D/g, '').slice(0, maxDigits)
+          const fraction = rest.join('').replace(/\D/g, '').slice(0, decimals)
+          const shown = digits === '' && rest.length === 0 ? '' : group(Number(digits))
+          setText(rest.length > 0 ? `${shown}${decimal}${fraction}` : shown)
+          onChange(Number(`${digits || '0'}.${fraction || '0'}`))
+        }}
+        className={cn(FIELD, FIELD_OK)}
       />
       <span className="pointer-events-none absolute inset-y-0 end-4 flex items-center text-sm text-plume/55">{suffix}</span>
     </div>
   )
 }
 
-/** A share typed as people write it, «0,5» for 0.5 %, kept as a fraction. */
-function PercentField({ id, value, onChange, locale }: { id: string; value: number; onChange(value: number): void; locale: string }) {
-  const comma = new Intl.NumberFormat(locale).format(1.5).includes(',')
+/**
+ * A share typed as people write it, «0,5» for 0.5 %, kept as a fraction.
+ * Empty is 0 %; what is not a share the sample takes (0 to 5 %) is NaN, and
+ * the field says so: the result once stayed at the last rate it understood.
+ */
+function PercentField({ id, value, onChange, locale, hint }: { id: string; value: number; onChange(value: number): void; locale: string; hint: string }) {
+  const comma = decimalSign(locale) === ','
   const [text, setText] = useState(() => String(Math.round(value * 10000) / 100).replace('.', comma ? ',' : '.'))
+  const wrong = Number.isNaN(value)
   return (
-    <div dir="ltr" className="relative">
-      <input
-        id={id}
-        dir="ltr"
-        inputMode="decimal"
-        autoComplete="off"
-        value={text}
-        onChange={(event) => {
-          const typed = event.target.value.replace(/[^\d.,]/g, '').slice(0, 6)
-          setText(typed)
-          const number = Number(typed.replace(',', '.'))
-          if (typed !== '' && Number.isFinite(number) && number <= 5) onChange(number / 100)
-        }}
-        className="h-12 w-full rounded-xl border border-plume/15 bg-white pe-14 ps-4 text-start text-[1.0625rem] font-medium tabular-nums text-plume outline-none transition-colors focus-visible:border-plume/40 focus-visible:ring-2 focus-visible:ring-or/40"
-      />
-      <span className="pointer-events-none absolute inset-y-0 end-4 flex items-center text-sm text-plume/55">%</span>
-    </div>
+    <>
+      <div dir="ltr" className="relative">
+        <input
+          id={id}
+          dir="ltr"
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          aria-invalid={wrong}
+          aria-describedby={wrong ? `${id}-hint` : undefined}
+          onChange={(event) => {
+            const typed = latinDigits(event.target.value).replace(/\u066b/g, comma ? ',' : '.').replace(/[^\d.,]/g, '').slice(0, 6)
+            setText(typed)
+            // A lone sign is a share being typed («,5»), not a wrong one.
+            const number = typed === '' || typed === ',' || typed === '.' ? 0 : Number(typed.replace(',', '.'))
+            onChange(Number.isFinite(number) && number <= LIMITS.notaryMax ? number / 100 : Number.NaN)
+          }}
+          className={cn(FIELD, wrong ? FIELD_WRONG : FIELD_OK)}
+        />
+        <span className="pointer-events-none absolute inset-y-0 end-4 flex items-center text-sm text-plume/55">%</span>
+      </div>
+      {wrong && (
+        <p id={`${id}-hint`} role="alert" className="text-xs text-[#B42318]">
+          {hint}
+        </p>
+      )}
+    </>
   )
 }
 
@@ -118,6 +171,8 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
   const calculation = useSolarCalculation()
   const [input, setInput] = useState<SolarInput | null>(null)
   const [result, setResult] = useState<SolarResult | null>(null)
+  /** Counts the times a calculation refused for coming too fast is asked again. */
+  const [attempt, setAttempt] = useState(0)
   const latest = useRef(0)
 
   // The template's own defaults, once they arrive.
@@ -125,23 +180,56 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
     if (options.data && input === null) setInput({ ...options.data.defaults })
   }, [options.data, input])
 
+  // What the sample can calculate: a price, a buildable area and a share for the notary it takes.
+  const sized = input !== null && input.price >= 1 && input.buildable_m2 >= 1
+  const shared = input !== null && Number.isFinite(input.notary_rate) && input.notary_rate >= 0 && input.notary_rate <= LIMITS.notaryMax / 100
+  const complete = sized && shared
+
   // Calculated a moment after the last keystroke; an older answer never replaces a newer one.
+  // The figures on the page are always those of the inputs beside them: where
+  // there is nothing to calculate, or the calculation fails, they go («—»)
+  // instead of staying as the answer to what was typed before.
   const { mutate } = calculation
   useEffect(() => {
-    if (!input || input.price <= 0 || input.buildable_m2 <= 0 || input.notary_rate > 0.05) return
+    if (!input) return
     const ticket = ++latest.current
+    if (!complete) {
+      setResult(null)
+      return
+    }
+    let again: number | undefined
     const timer = window.setTimeout(() => {
-      mutate(input, { onSuccess: (data) => ticket === latest.current && setResult(data) })
+      mutate(input, {
+        onSuccess: (data) => ticket === latest.current && setResult(data),
+        onError: (error) => {
+          if (ticket !== latest.current) return
+          setResult(null)
+          // Too many in a row (429): asked again by itself when the server says it may.
+          if (isAxiosError(error) && error.response?.status === 429) {
+            const seconds = Number(error.response.headers?.['retry-after'])
+            again = window.setTimeout(() => setAttempt((n) => n + 1), (Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 60) : 30) * 1000 + 500)
+          }
+        },
+      })
     }, 350)
-    return () => window.clearTimeout(timer)
-  }, [input, mutate])
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(again)
+    }
+  }, [input, complete, mutate, attempt])
 
+  // Grouped from four digits on («7.000 €»): Spanish leaves them ungrouped by default, beside «500.000 €».
   const money = (value: number, digits = 0) =>
-    new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value)
+    new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: 'always' }).format(value)
   const percent = (value: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(value)
 
   const edit = (patch: Partial<SolarInput>) => setInput((current) => (current ? { ...current, ...patch } : current))
   const defaulted = options.data?.defaulted ?? []
+  // The package's word on the community's rate («ITP progresivo 8–10 %: se usa el 8 %»), when it is about the tax applied.
+  const regionNote = options.data?.regions.find((region) => region.name === input?.community)?.note ?? null
+  const appliedTax = result?.tax ?? (input?.seller_company ? 'AJD' : 'ITP')
+  const rateNote = regionNote !== null && !(appliedTax === 'AJD' ? /^ITP\b/ : /^AJD\b/).test(regionNote) ? regionNote : null
+  const waiting = complete && result === null && !calculation.isError
   const label = 'block text-[0.8125rem] font-medium text-plume/70'
 
   return (
@@ -206,34 +294,60 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
           <label htmlFor={`${ids}-price`} className={label}>
             {t('solar.form.price')}
           </label>
-          <NumberField id={`${ids}-price`} value={input?.price ?? 0} onChange={(price) => edit({ price })} suffix="€" locale={locale} />
+          <NumberField id={`${ids}-price`} value={input?.price ?? 0} onChange={(price) => edit({ price })} suffix="€" locale={locale} maxDigits={LIMITS.price} />
         </div>
         <div className="space-y-2">
           <label htmlFor={`${ids}-buildable`} className={label}>
             {t('solar.form.buildable')}
           </label>
-          <NumberField id={`${ids}-buildable`} value={input?.buildable_m2 ?? 0} onChange={(buildable_m2) => edit({ buildable_m2 })} suffix="m²" locale={locale} />
+          <NumberField
+            id={`${ids}-buildable`}
+            value={input?.buildable_m2 ?? 0}
+            onChange={(buildable_m2) => edit({ buildable_m2 })}
+            suffix="m²"
+            locale={locale}
+            maxDigits={LIMITS.buildable}
+            decimals={2}
+          />
         </div>
         <div className="space-y-2">
           <label htmlFor={`${ids}-notary`} className={label}>
             {t('solar.form.notary')}
           </label>
-          {input && <PercentField id={`${ids}-notary`} value={input.notary_rate} onChange={(notary_rate) => edit({ notary_rate })} locale={locale} />}
+          {input && (
+            <PercentField
+              id={`${ids}-notary`}
+              value={input.notary_rate}
+              onChange={(notary_rate) => edit({ notary_rate })}
+              locale={locale}
+              hint={t('solar.form.notaryRange', { max: LIMITS.notaryMax })}
+            />
+          )}
         </div>
         <div className="space-y-2">
           <label htmlFor={`${ids}-dd`} className={label}>
             {t('solar.form.dueDiligence')}
           </label>
-          <NumberField id={`${ids}-dd`} value={input?.due_diligence ?? 0} onChange={(due_diligence) => edit({ due_diligence })} suffix="€" locale={locale} />
+          <NumberField
+            id={`${ids}-dd`}
+            value={input?.due_diligence ?? 0}
+            onChange={(due_diligence) => edit({ due_diligence })}
+            suffix="€"
+            locale={locale}
+            maxDigits={LIMITS.dueDiligence}
+          />
         </div>
       </div>
 
       {/* The three results: the night panel of the page, so they read first. */}
       <div aria-live="polite" className="theme-night mx-3 rounded-[1.125rem] bg-[linear-gradient(160deg,#16294A,#0B1A2E_60%,#070F1C)] p-5 text-creme-100 sm:mx-4 sm:p-6">
         <p className="text-[0.8125rem] font-medium text-creme-100/70">{t('solar.result.landCost')}</p>
-        <p className={cn('mt-1 text-[clamp(2rem,1.5rem+2vw,2.75rem)] font-semibold tabular-nums tracking-tight transition-opacity duration-200', calculation.isPending && 'opacity-60')}>
+        <p className={cn('mt-1 text-[clamp(2rem,1.5rem+2vw,2.75rem)] font-semibold tabular-nums tracking-tight transition-opacity duration-200', (calculation.isPending || waiting) && 'opacity-60')}>
           {result ? money(result.land_cost) : '—'}
         </p>
+        {input !== null && !complete && (
+          <p className="mt-1 text-sm text-creme-100/75">{sized ? t('solar.result.notaryWrong', { max: LIMITS.notaryMax }) : t('solar.result.missing')}</p>
+        )}
         <div className="mt-4 grid gap-4 border-t border-creme-100/10 pt-4 sm:grid-cols-2">
           <div>
             <p className="text-[0.8125rem] text-creme-100/70">{t('solar.result.perM2')}</p>
@@ -248,14 +362,20 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
             </p>
           </div>
           <div>
-            <p className="text-[0.8125rem] text-creme-100/70">{t('solar.result.taxRate', { tax: result?.tax ?? (input?.seller_company ? 'AJD' : 'ITP') })}</p>
+            <p className="text-[0.8125rem] text-creme-100/70">{t('solar.result.taxRate', { tax: appliedTax })}</p>
             <p className="mt-0.5 text-lg font-semibold tabular-nums">{result ? percent(result.tax_rate) : '—'}</p>
+            {/* The package's notes are Spanish, whatever the page's language. */}
+            {result && rateNote && (
+              <p lang="es" dir="ltr" className="mt-1 text-xs leading-snug text-creme-100/65 rtl:text-end">
+                {rateNote}
+              </p>
+            )}
           </div>
         </div>
         {result && <Breakdown result={result} money={(value) => money(value)} />}
-        {calculation.isError && (
+        {complete && calculation.isError && !calculation.isPending && (
           <p role="alert" className="mt-4 text-sm text-creme-100/80">
-            {apiErrorMessage(calculation.error) ?? t('solar.result.error')}
+            {t('solar.result.error')}
           </p>
         )}
       </div>

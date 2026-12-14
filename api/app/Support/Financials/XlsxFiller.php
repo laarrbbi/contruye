@@ -18,8 +18,9 @@ use ZipArchive;
  * The package's files carry no cached results and ask for a full calculation
  * on opening (calcPr fullCalcOnLoad), so Excel or LibreOffice calculates them
  * with the values written here. A number goes in as a number, a text as an
- * inline string; the cell keeps its style. An input whose default is a
- * formula loses that formula only when the user wrote over it.
+ * inline string, an empty text as an empty cell; the cell keeps its style. An
+ * input whose default is a formula loses that formula only when the user
+ * wrote over it.
  */
 final class XlsxFiller
 {
@@ -108,6 +109,13 @@ final class XlsxFiller
         // Whatever the cell held (a value, a formula, a string) goes; its style stays.
         while ($cell->firstChild !== null) {
             $cell->removeChild($cell->firstChild);
+        }
+
+        // A text emptied by the user: an empty cell, as clearing it in Excel leaves it.
+        if ($value === '') {
+            $cell->removeAttribute('t');
+
+            return;
         }
 
         if (is_string($value)) {

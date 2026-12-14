@@ -104,6 +104,10 @@ jobs:
       - name: Lint
         run: npx eslint src
 
+      # How the calculators read a figure («800.000», «1.250.000,50»): Node's own runner, no dependency.
+      - name: Tests
+        run: npm test
+
       # Runtime dependencies only: what reaches the browser. Build tooling
       # advisories (braces via tailwindcss 3, esbuild via vite 5) have no
       # non-breaking fix and never ship.

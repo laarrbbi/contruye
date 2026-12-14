@@ -15,7 +15,10 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    // When a request refused for coming too fast (429) may be sent again: the
+    // calculators read it to ask again by themselves, and a browser hides a
+    // header from a page on another origin unless it is named here.
+    'exposed_headers' => ['Retry-After'],
 
     'max_age' => 0,
 

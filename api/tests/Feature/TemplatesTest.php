@@ -424,6 +424,36 @@ it('presents a small template\'s inputs with the admin\'s values and calculates 
     Http::assertSent(fn (Request $request) => json_decode($request->body(), true)['datos'] === ['Calculadora' => ['B4' => 3000000, 'B6' => 0.05]]);
 });
 
+it('empties a name the student emptied, in the sheet and in its Excel, and keeps the template\'s figure where a figure is empty', function () {
+    config(['services.plantilla.transport' => 'process']);
+    [$course, $phases] = templatesCourse();
+    $student = studentOf($course, $phases[7]);
+    $url = "/api/courses/{$course->slug}/templates/4";
+
+    // As the calculator sends them: the first chapter's name removed (the
+    // request turns '' into null), its budget at zero; the second chapter's
+    // budget without a value.
+    $datos = ['Calculadora' => ['A5' => '', 'B5' => 0, 'B6' => null]];
+
+    $cells = $this->actingAs($student)->postJson("{$url}/calculate", ['datos' => $datos])->assertOk()->json('data.hoja.celdas');
+    // Not «Movimiento de tierras»: the sheet once kept the example's name under an empty field.
+    expect($cells['A5']['v'])->toBe('')
+        // A name that was not sent is the template's.
+        ->and($cells['A6']['v'])->toBe('Cimentación')
+        ->and($cells['B5']['v'])->toEqual(0)
+        ->and($cells['B6']['v'])->toEqual(180000)
+        ->and($cells['B17']['v'])->toEqual(2100000 - 60000);
+
+    $path = $this->actingAs($student)->post("{$url}/excel", ['datos' => $datos])->assertOk()->getFile()->getPathname();
+    expect(workbookCell($path, 'Calculadora', 'A5'))->toBe(['empty', null])
+        ->and(workbookCell($path, 'Calculadora', 'B5'))->toBe(['number', 0.0])
+        ->and(workbookCell($path, 'Calculadora', 'B6'))->toBe(['number', 180000.0])
+        ->and(workbookCell($path, 'Calculadora', 'B17'))->toBe(['formula', 'SUM(B5:B16)']);
+
+    // A figure cannot be emptied that way: only a number fits its cell.
+    $this->actingAs($student)->postJson("{$url}/calculate", ['datos' => ['Calculadora' => ['B5' => 'sesenta mil']]])->assertUnprocessable();
+});
+
 it('gives Module 1\'s owners the professional\'s «números gordos»: a calculator with no taxes in it, and its Excel with their inputs', function () {
     config(['services.plantilla.transport' => 'process']);
     [$course, $phases] = templatesCourse();

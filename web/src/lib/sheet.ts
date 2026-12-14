@@ -110,11 +110,90 @@ export function formatCellValue(value: unknown, format: string | undefined, loca
   return shown
 }
 
-/** "1.300.000,50" or "1300000.5" → 1300000.5; null when it is not a number. */
-export function parseLocaleNumber(input: string): number | null {
-  const text = input.trim().replace(/\s/g, '')
-  if (text === '') return null
-  const normalized = text.includes(',') ? text.replace(/\./g, '').replace(',', '.') : text
-  const number = Number(normalized)
-  return Number.isFinite(number) ? number : null
+/** «1.250.000»: one to three digits, then groups of three after a point. */
+const THOUSANDS = /^\d{1,3}(\.\d{3})+$/
+
+/**
+ * The digits of an Arabic or a Persian keyboard («١٢٥٠», «۱۲۵۰») as the
+ * templates write them: the page is offered in Arabic, and a phone set to it
+ * can type these in a field of figures.
+ */
+export function latinDigits(text: string): string {
+  return text
+    .replace(/[\u0660-\u0669]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+}
+
+/**
+ * A number as it is written in Spain, where the templates are from:
+ * «1.250.000,50», «1250000,5», «800.000». The comma is the decimal sign and
+ * the points before it group thousands.
+ *
+ * Without a comma, points in groups of three are thousands as well
+ * («1.250.000»). One point alone is the doubtful case: «800.000» is eight
+ * hundred thousand in a cell of amounts (`grouped`, the default), and a point
+ * that groups nothing is a decimal sign there too («1586.49», «0.500»); in a
+ * cell of small figures (a percentage, a ratio) a lone point is always the
+ * decimal sign («4.125»). The English way is read where it cannot be
+ * mistaken («1,250,000», «1,250,000.50»). A «€» or a «%» at the end is left
+ * out, and Arabic digits are read with their own signs («١٬٢٥٠٫٥» is 1.250,5).
+ *
+ * Null when it is not a number («1.25.0», «1,250.5», «abc»): the field says
+ * so instead of guessing. «800.000» was once read as 800, and a plot priced
+ * at 800 € came out without a word.
+ */
+export function parseLocaleNumber(input: string, options: { grouped?: boolean } = {}): number | null {
+  const grouped = options.grouped ?? true
+  let text = latinDigits(input)
+    .replace(/\u066b/g, ',')
+    .replace(/\u066c/g, '.')
+    .replace(/\s/g, '')
+    .replace(/\u2212/g, '-')
+    .replace(/[€%\u066a]$/, '')
+  const negative = text.startsWith('-')
+  if (/^[+-]/.test(text)) text = text.slice(1)
+  if (!/^[\d.,]+$/.test(text) || !/\d/.test(text)) return null
+
+  const commas = text.split(',').length - 1
+  const points = text.split('.').length - 1
+  let plain: string | null = null
+  if (commas === 0) {
+    if (points === 0) plain = text
+    else if (THOUSANDS.test(text) && (points > 1 || (grouped && !/^0+\./.test(text)))) plain = text.replace(/\./g, '')
+    else if (points === 1) plain = text
+  } else if (commas === 1) {
+    const [whole, decimals] = text.split(',')
+    if (!whole.includes('.') || THOUSANDS.test(whole)) plain = `${whole.replace(/\./g, '')}.${decimals}`
+  } else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) {
+    plain = text.replace(/,/g, '')
+  }
+  if (plain === null) return null
+
+  const number = Number(plain)
+  if (!Number.isFinite(number)) return null
+  return negative && number !== 0 ? -number : number
+}
+
+/**
+ * A number as its field holds it while it is edited, the way Excel shows a
+ * cell being typed in: no grouping, a decimal comma, never an exponent
+ * («1250000,5»). parseLocaleNumber() reads it back the same in any cell.
+ */
+export function numberToInput(value: number): string {
+  return value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 10 }).replace('.', ',')
+}
+
+/**
+ * The same number as the field shows it once it is left, so that what was
+ * understood is what is read: thousands grouped where the cell holds amounts
+ * («1.250.000,5»), plain where it holds small figures («1,5»).
+ */
+export function formatInputNumber(value: number, grouped = true): string {
+  return value.toLocaleString('es-ES', { useGrouping: grouped ? 'always' : false, maximumFractionDigits: 10 })
+}
+
+/** Whether a cell's own format groups thousands («#,##0.00 €» does, «0.00» and «0.0000" m²t/m²s"» do not). */
+export function formatGroupsThousands(format: string | undefined): boolean {
+  if (!format) return true
+  return cleanSection(format.split(';')[0]).includes(',')
 }

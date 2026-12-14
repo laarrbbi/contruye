@@ -15,6 +15,7 @@ import {
   type InputValues,
   type TemplateInput,
 } from '@/api/financials'
+import { useNumberField } from '@/hooks/useNumberField'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { PlayerShell } from '@/components/player/PlayerShell'
 import { PlayerSkeleton } from '@/components/player/PlayerSkeleton'
@@ -24,7 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { formatCellValue, parseLocaleNumber, serialToIso } from '@/lib/sheet'
+import { formatCellValue, numberToInput, parseLocaleNumber, serialToIso } from '@/lib/sheet'
 import { cn } from '@/lib/utils'
 import { downloadWorkbook } from '@/api/templates'
 import { ExtraOffer } from '@/components/extra/ExtraOffer'
@@ -35,13 +36,22 @@ const SUMMARY_SHEET = '3ª Coste Total Promoción'
 
 const keyOf = (input: Pick<TemplateInput, 'hoja' | 'celda'>) => `${input.hoja}!${input.celda}`
 
+const isNumeric = (input: TemplateInput) => input.tipo === 'numero' || input.tipo === 'porcentaje'
+
+/**
+ * A figure as it is written in Spain. The template's amounts, areas and
+ * counts group thousands («1.250.000»); its percentages are fractions
+ * («0,05»), where a point can only be the decimal sign.
+ */
+const readNumber = (input: TemplateInput, raw: string) => parseLocaleNumber(raw, { grouped: input.tipo === 'numero' })
+
 /** What the form shows for a value of the template (or of a saved scenario). */
 function toRaw(input: TemplateInput, value: number | string | null | undefined): string {
   if (value === null || value === undefined) return ''
   // No date (0) where the template's own default is no date: the field stays empty, and means the same.
   if (input.tipo === 'fecha' && value === 0 && input.defecto === 0) return ''
   if (input.tipo === 'fecha' && typeof value === 'number') return serialToIso(value)
-  if (typeof value === 'number') return String(value).replace('.', ',')
+  if (typeof value === 'number') return numberToInput(value)
   return value
 }
 
@@ -58,7 +68,7 @@ function defaultLabel(input: TemplateInput, formulaLabel: string): string {
 function CalendarNotice({ text }: { text: string }) {
   const warning = text.startsWith('AVISO')
   return (
-    <p className={cn('flex items-start gap-1.5 text-[11px] leading-snug', warning ? 'font-medium text-or-fonce' : 'text-muted-foreground')} lang="es">
+    <p className={cn('flex items-start gap-1.5 text-[11px] leading-snug rtl:justify-end', warning ? 'font-medium text-or-fonce' : 'text-muted-foreground')} lang="es" dir="ltr">
       <CalendarClock className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
       <span>
         {text} <span className="font-mono text-[10px] opacity-70">E79</span>
@@ -72,25 +82,32 @@ function Field({
   value,
   invalid,
   onChange,
+  onEditing,
   notice,
 }: {
   input: TemplateInput
   value: string
   invalid: boolean
   onChange: (value: string) => void
+  /** The cursor enters the field (true) or leaves it (false). */
+  onEditing: (editing: boolean) => void
   /** The template's own word on this value, after a calculation (the calendar beside month zero). */
   notice?: string | null
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = `in-${input.hoja}-${input.celda}`.replace(/[^a-zA-Z0-9-]/g, '_')
   const placeholder = defaultLabel(input, t('financials.formulaDefault'))
-  const percent = input.tipo === 'porcentaje' ? parseLocaleNumber(value) : null
+  // While it is typed in, what is typed; once left, what was understood («1.250.000»).
+  const field = useNumberField({ value, grouped: input.tipo === 'numero', enabled: isNumeric(input), onChange })
+  const percent = input.tipo === 'porcentaje' ? field.parsed : null
+  // Not called wrong while it is being typed («1.250.» on its way to «1.250.000»).
+  const flagged = invalid && !field.focused
 
   let control
   if (input.tipo === 'SI/NO' || input.tipo.startsWith('lista:')) {
     const options = input.tipo === 'SI/NO' ? ['SI', 'NO'] : (input.opciones ?? input.tipo.slice(6).trim().split('/'))
     control = (
-      <Select value={value === '' ? undefined : value} onValueChange={onChange}>
+      <Select dir="ltr" value={value === '' ? undefined : value} onValueChange={onChange}>
         <SelectTrigger id={id} className="h-9">
           <SelectValue placeholder={placeholder || '—'} />
         </SelectTrigger>
@@ -109,11 +126,21 @@ function Field({
     control = (
       <Input
         id={id}
-        className="h-9"
+        className={cn('h-9', flagged && 'border-destructive')}
         inputMode={input.tipo === 'texto' ? 'text' : 'decimal'}
-        value={value}
+        ref={field.ref}
+        autoComplete="off"
+        value={field.shown}
         placeholder={placeholder}
-        aria-invalid={invalid}
+        aria-invalid={flagged}
+        onFocus={() => {
+          field.onFocus()
+          onEditing(true)
+        }}
+        onBlur={() => {
+          field.onBlur()
+          onEditing(false)
+        }}
         onChange={(e) => onChange(e.target.value)}
       />
     )
@@ -129,7 +156,11 @@ function Field({
       <p className="text-[11px] leading-snug text-muted-foreground">
         {[input.unidad, percent !== null ? `= ${formatCellValue(percent, '0.00%')}` : null, input.nota].filter(Boolean).join(' · ')}
       </p>
-      {invalid && <p className="text-[11px] text-destructive">{t('financials.notANumber')}</p>}
+      {flagged && (
+        <p role="alert" lang={i18n.language} dir={i18n.dir()} className="text-[11px] text-destructive">
+          {t('financials.notANumber')}
+        </p>
+      )}
       {notice && <CalendarNotice text={notice} />}
     </div>
   )
@@ -158,6 +189,10 @@ export function FinancialsPage() {
   const [scenarioId, setScenarioId] = useState<number | null>(null)
   const [scenarioName, setScenarioName] = useState('')
   const [result, setResult] = useState<CalculationResult | null>(null)
+  /** The field with the cursor: what is typed in it is not called wrong until it is left. */
+  const [editing, setEditing] = useState<string | null>(null)
+  /** The inputs the results on the page were calculated with. */
+  const [calculated, setCalculated] = useState<string | null>(null)
   const [sheetName, setSheetName] = useState<string>('6ª Cash-flow')
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState(false)
@@ -174,7 +209,7 @@ export function FinancialsPage() {
     const bad = new Set<string>()
     for (const input of inputs.data?.entradas ?? []) {
       const raw = values[keyOf(input)] ?? ''
-      if ((input.tipo === 'numero' || input.tipo === 'porcentaje') && raw.trim() !== '' && parseLocaleNumber(raw) === null) {
+      if (isNumeric(input) && raw.trim() !== '' && readNumber(input, raw) === null) {
         bad.add(keyOf(input))
       }
     }
@@ -187,7 +222,7 @@ export function FinancialsPage() {
     for (const input of inputs.data?.entradas ?? []) {
       const raw = (values[keyOf(input)] ?? '').trim()
       if (raw === '') continue
-      const value = input.tipo === 'numero' || input.tipo === 'porcentaje' ? parseLocaleNumber(raw) : raw
+      const value = isNumeric(input) ? readNumber(input, raw) : raw
       if (value === null) continue
       out[input.hoja] = { ...(out[input.hoja] ?? {}), [input.celda]: value }
     }
@@ -204,10 +239,19 @@ export function FinancialsPage() {
     setResult(null)
   }
 
+  // The results are those of the last «Calcular»: once an input changes they are of other figures, and the page says so.
+  const datosKey = useMemo(() => JSON.stringify(datos), [datos])
+  const outdated = result !== null && calculated !== null && calculated !== datosKey
+
   const run = (sheet = sheetName) =>
     calculate.mutate(
       { datos, hojas: [SUMMARY_SHEET, sheet].filter((name, i, all) => all.indexOf(name) === i) },
-      { onSuccess: setResult },
+      {
+        onSuccess: (data) => {
+          setResult(data)
+          setCalculated(datosKey)
+        },
+      },
     )
 
   if (learn.isLoading || inputs.isLoading) return <PlayerSkeleton />
@@ -252,6 +296,8 @@ export function FinancialsPage() {
   const community = values['Datos de Partida!D93'] || String(inputs.data.entradas.find((input) => input.celda === 'D93')?.defecto ?? '')
   const example = inputs.data.ejemplos.find((e) => e.key === '24-viviendas') ?? inputs.data.ejemplos[0]
   const guideExample = inputs.data.ejemplos.find((e) => e.key === 'guia-profesional')
+  // The first cell that is not a number (the one being typed in aside): nothing is calculated while there is one.
+  const wrong = inputs.data.entradas.find((input) => invalid.has(keyOf(input)) && keyOf(input) !== editing)
   // Beside month zero (Datos de Partida D79): whether every payment falls inside the 48 months of the cash flow.
   const calendar = typeof result?.calendario === 'string' && result.calendario !== '' ? result.calendario : null
 
@@ -382,30 +428,36 @@ export function FinancialsPage() {
       {/* The template's input cells, section by section */}
       <section className="space-y-2">
         <h2 className="text-base font-semibold">{t('financials.inputsTitle')}</h2>
-        <p className="text-xs text-muted-foreground">{inputs.data.porcentajes} · {t('financials.emptyKeepsDefault')}</p>
-        <Accordion type="multiple" defaultValue={sections.slice(0, 2).map(([name]) => name)} className="rounded-lg border">
-          {sections.map(([name, fields]) => (
-            <AccordionItem key={name} value={name} className="px-4">
-              <AccordionTrigger className="text-sm">
-                {name} <span className="ms-2 text-xs font-normal text-muted-foreground">({fields.length})</span>
-              </AccordionTrigger>
-              <AccordionContent>
-                <div className="grid gap-x-4 gap-y-3 pb-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {fields.map((field) => (
-                    <Field
-                      key={keyOf(field)}
-                      input={field}
-                      value={values[keyOf(field)] ?? ''}
-                      invalid={invalid.has(keyOf(field))}
-                      onChange={(value) => setValues((prev) => ({ ...prev, [keyOf(field)]: value }))}
-                      notice={keyOf(field) === 'Datos de Partida!D79' ? calendar : null}
-                    />
-                  ))}
-                </div>
-              </AccordionContent>
-            </AccordionItem>
-          ))}
-        </Accordion>
+        <p className="text-xs text-muted-foreground">
+          <bdi lang="es">{inputs.data.porcentajes}</bdi> · {t('financials.emptyKeepsDefault')}
+        </p>
+        {/* The template's cells are Spanish: named, laid out and read left to right, on an Arabic page too. */}
+        <div lang="es" dir="ltr">
+          <Accordion type="multiple" dir="ltr" defaultValue={sections.slice(0, 2).map(([name]) => name)} className="rounded-lg border">
+            {sections.map(([name, fields]) => (
+              <AccordionItem key={name} value={name} className="px-4">
+                <AccordionTrigger className="text-sm">
+                  {name} <span className="ms-2 text-xs font-normal text-muted-foreground">({fields.length})</span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="grid gap-x-4 gap-y-3 pb-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {fields.map((field) => (
+                      <Field
+                        key={keyOf(field)}
+                        input={field}
+                        value={values[keyOf(field)] ?? ''}
+                        invalid={invalid.has(keyOf(field))}
+                        onChange={(value) => setValues((prev) => ({ ...prev, [keyOf(field)]: value }))}
+                        onEditing={(on) => setEditing((current) => (on ? keyOf(field) : current === keyOf(field) ? null : current))}
+                        notice={keyOf(field) === 'Datos de Partida!D79' ? calendar : null}
+                      />
+                    ))}
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
       </section>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-6 sm:px-6">
@@ -413,12 +465,24 @@ export function FinancialsPage() {
           <Calculator className="h-4 w-4" />
           {calculate.isPending ? t('financials.calculating') : t('financials.calculate')}
         </Button>
-        {result && (
-          <span className="text-xs text-muted-foreground">
-            {result.calculo.convergido
-              ? t('financials.converged', { count: result.calculo.iteraciones })
-              : t('financials.notConverged', { count: result.calculo.iteraciones })}
+        {/* Why the button is off, with the cell's name: it may be in a section that is folded away. */}
+        {wrong ? (
+          <span role="status" className="text-xs font-medium text-destructive">
+            {/* The cell's Spanish name, set apart from the sentence: inside an Arabic one its brackets changed sides. */}
+            {t('financials.fixToCalculate', { field: `\u2068${wrong.etiqueta}\u2069`, section: `\u2068${wrong.seccion}\u2069` })}
           </span>
+        ) : outdated ? (
+          <span role="status" className="text-xs font-medium text-or-fonce">
+            {t('financials.outdated')}
+          </span>
+        ) : (
+          result && (
+            <span className="text-xs text-muted-foreground">
+              {result.calculo.convergido
+                ? t('financials.converged', { count: result.calculo.iteraciones })
+                : t('financials.notConverged', { count: result.calculo.iteraciones })}
+            </span>
+          )
         )}
         {calcError && <p className="w-full text-sm text-destructive">{calcError}</p>}
         {/* Where the form is folded away: the same warning, so a payment left out of the cash flow is never missed. */}
@@ -430,7 +494,7 @@ export function FinancialsPage() {
       </div>
 
       {result && (
-        <Tabs defaultValue="summary" className="space-y-3">
+        <Tabs defaultValue="summary" className={cn('space-y-3 transition-opacity', outdated && 'opacity-50')}>
           <TabsList>
             <TabsTrigger value="summary">{t('financials.tabSummary')}</TabsTrigger>
             <TabsTrigger value="simplified">{t('financials.tabSimplified')}</TabsTrigger>
@@ -443,10 +507,11 @@ export function FinancialsPage() {
                 <thead>
                   <tr>
                     <th>{t('financials.chapter')}</th>
-                    <th className="text-end">{t('financials.net')}</th>
-                    <th className="text-end">{t('financials.withVat')}</th>
-                    <th className="text-end">{t('financials.vat')}</th>
-                    <th className="text-end">%</th>
+                    {/* Amounts keep to the right edge in every language, their heading with them. */}
+                    <th className="text-right">{t('financials.net')}</th>
+                    <th className="text-right">{t('financials.withVat')}</th>
+                    <th className="text-right">{t('financials.vat')}</th>
+                    <th className="text-right">%</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -454,11 +519,12 @@ export function FinancialsPage() {
                     const isCoefficient = row.concepto === 'Coeficiente de paso'
                     return (
                       <tr key={row.concepto} className={row.concepto === 'TOTAL' ? 'font-semibold' : undefined}>
-                        <td>{row.concepto}</td>
-                        <td className="text-end tabular-nums">{formatCellValue(row.neto, isCoefficient ? '0.0000' : '#,##0.00 €')}</td>
-                        <td className="text-end tabular-nums">{formatCellValue(row.con_iva, '#,##0.00 €')}</td>
-                        <td className="text-end tabular-nums">{formatCellValue(row.iva, '#,##0.00 €')}</td>
-                        <td className="text-end tabular-nums">{formatCellValue(row.pct, '0.0%')}</td>
+                        {/* The template's chapters are Spanish and its amounts read left to right: «1.250,00 €» in every language. */}
+                        <td lang="es" dir="ltr" className="rtl:text-end">{row.concepto}</td>
+                        <td dir="ltr" className="text-right tabular-nums">{formatCellValue(row.neto, isCoefficient ? '0.0000' : '#,##0.00 €')}</td>
+                        <td dir="ltr" className="text-right tabular-nums">{formatCellValue(row.con_iva, '#,##0.00 €')}</td>
+                        <td dir="ltr" className="text-right tabular-nums">{formatCellValue(row.iva, '#,##0.00 €')}</td>
+                        <td dir="ltr" className="text-right tabular-nums">{formatCellValue(row.pct, '0.0%')}</td>
                       </tr>
                     )
                   })}

@@ -124,23 +124,31 @@ export function SolarCalculatorPage() {
         <h2 className={cn(H2, 'max-w-[22ch]')}>{t('solar.rates.title')}</h2>
         {reviewed && <p className="mt-4 max-w-2xl text-plume/70">{t('solar.rates.lead', { date: reviewed })}</p>}
         <div className="mt-8 overflow-x-auto rounded-2xl ring-1 ring-plume/10">
-          <table className="w-full min-w-[36rem] border-collapse bg-white/70 text-start text-[0.9375rem]">
+          {/* On a phone the note goes under the community's name: as a fourth column it was off the screen. */}
+          <table className="w-full border-collapse bg-white/70 text-start text-[0.9375rem] sm:min-w-[36rem]">
             <thead>
               <tr className="border-b border-plume/10 text-[0.8125rem] text-plume/60">
                 <th scope="col" className="px-4 py-3 text-start font-medium">{t('solar.rates.community')}</th>
-                <th scope="col" className="px-4 py-3 text-end font-medium">{t('solar.rates.itp')}</th>
-                <th scope="col" className="px-4 py-3 text-end font-medium">{t('solar.rates.ajd')}</th>
-                <th scope="col" className="px-4 py-3 text-start font-medium">{t('solar.rates.note')}</th>
+                <th scope="col" className="px-3 py-3 text-end font-medium sm:px-4">{t('solar.rates.itp')}</th>
+                <th scope="col" className="px-3 py-3 text-end font-medium sm:px-4">{t('solar.rates.ajd')}</th>
+                <th scope="col" className="px-4 py-3 text-start font-medium max-sm:hidden">{t('solar.rates.note')}</th>
               </tr>
             </thead>
             <tbody>
               {(options.data?.regions ?? []).map((region) => (
-                <tr key={region.name} className="border-b border-plume/[0.06] last:border-0">
-                  <th scope="row" className="px-4 py-3 text-start font-medium">{region.name}</th>
-                  <td className="px-4 py-3 text-end tabular-nums">{percent(region.itp)}</td>
-                  <td className="px-4 py-3 text-end tabular-nums">{percent(region.ajd)}</td>
-                  {/* The package's notes are Spanish, whatever the page's language. */}
-                  <td lang="es" className="px-4 py-3 text-sm text-plume/65">{region.note}</td>
+                <tr key={region.name} className="border-b border-plume/[0.06] last:border-0 max-sm:align-top">
+                  <th scope="row" className="px-4 py-3 text-start font-medium">
+                    {region.name}
+                    {/* The package's notes are Spanish, whatever the page's language. */}
+                    {region.note && (
+                      <span lang="es" dir="ltr" className="mt-1 block text-[0.8125rem] font-normal leading-snug text-plume/65 sm:hidden rtl:text-end">
+                        {region.note}
+                      </span>
+                    )}
+                  </th>
+                  <td className="px-3 py-3 text-end tabular-nums sm:px-4">{percent(region.itp)}</td>
+                  <td className="px-3 py-3 text-end tabular-nums sm:px-4">{percent(region.ajd)}</td>
+                  <td lang="es" dir="ltr" className="px-4 py-3 text-sm text-plume/65 max-sm:hidden rtl:text-end">{region.note}</td>
                 </tr>
               ))}
             </tbody>

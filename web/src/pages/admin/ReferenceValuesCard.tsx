@@ -27,9 +27,9 @@ const toText = (item: Pick<ReferenceValue, 'type'>, value: number) =>
 
 /** The typed text back to the stored value, if it is one within the item's bounds. */
 function fromText(item: ReferenceValue, text: string): number | null {
-  // «1.500» in an amount or a surface is fifteen hundred, as written in Spain.
-  const clean = item.type !== 'porcentaje' && /^\d{1,3}(\.\d{3})+$/.test(text.trim()) ? text.trim().replace(/\./g, '') : text.trim()
-  const typed = parseLocaleNumber(clean)
+  // «1.500» is fifteen hundred in an amount or a surface, as written in Spain,
+  // and one and a half in a percentage or a coefficient.
+  const typed = parseLocaleNumber(text.trim(), { grouped: item.type === 'importe' || item.type === 'superficie' })
   if (typed === null) return null
   const value = item.type === 'porcentaje' ? typed / 100 : typed
   return value >= 0 && value <= item.max ? Math.round(value * 1e10) / 1e10 : null

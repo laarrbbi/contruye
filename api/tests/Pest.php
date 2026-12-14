@@ -205,6 +205,7 @@ function workbookCell(string $path, string $sheet, string $address): array
         $cell === null => ['none', null],
         isset($cell->f) => ['formula', (string) $cell->f],
         (string) $cell['t'] === 'inlineStr' => ['text', (string) $cell->is->t],
+        ! isset($cell->v) => ['empty', null],
         default => ['number', (float) $cell->v],
     };
 }

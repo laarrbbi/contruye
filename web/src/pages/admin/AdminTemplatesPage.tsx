@@ -121,9 +121,9 @@ function draftOf(legal: AdminTemplates['legal']): Draft {
   }
 }
 
-/** A percentage typed by the admin, if it is one from 0 to under 100. */
+/** A percentage typed by the admin, if it is one from 0 to under 100: «4.125» is 4,125 %, a point is its decimal sign. */
 function percentOf(text: string): number | null {
-  const value = parseLocaleNumber(text.trim())
+  const value = parseLocaleNumber(text.trim(), { grouped: false })
   return value !== null && value >= 0 && value < 100 ? value : null
 }
 

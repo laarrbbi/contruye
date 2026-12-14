@@ -73,6 +73,24 @@ it('refuses what the template would not take', function (array $input, string $f
     'a notary share above 5 %' => [['notary_rate' => 0.5], 'notary_rate'],
 ]);
 
+it('says when a calculation refused for coming too fast may be asked again, to a page on another origin too', function () {
+    Http::fake(['*/pequenas/1/calcular' => Http::response(solarSheet())]);
+    $input = ['community' => 'Comunidad de Madrid', 'price' => 500000, 'seller_company' => true, 'buildable_m2' => 2000];
+    $origin = ['Origin' => collect(config('cors.allowed_origins'))->first()];
+
+    // The route carries throttle:30,1.
+    foreach (range(1, 30) as $ignored) {
+        $this->postJson(SOLAR, $input, $origin)->assertOk();
+    }
+
+    $refused = $this->postJson(SOLAR, $input, $origin)->assertStatus(429);
+
+    expect((int) $refused->headers->get('Retry-After'))->toBeGreaterThan(0)->toBeLessThanOrEqual(60)
+        // The page asks again by itself when the server says it may: a browser
+        // hides the header from a page on another origin unless it is exposed.
+        ->and((string) $refused->headers->get('Access-Control-Expose-Headers'))->toContain('Retry-After');
+});
+
 it('runs the package\'s own engine with the rates the admin sets', function () {
     config(['services.plantilla.transport' => 'process']);
     $input = ['community' => 'Comunidad de Madrid', 'price' => 500000, 'seller_company' => false, 'buildable_m2' => 2000];
