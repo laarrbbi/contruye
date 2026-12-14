@@ -49,7 +49,7 @@
 | Construction | D96:D101 | Start month, payment days, interest on deferral, retention, guarantee, construction months (1-24) | The construction months pick the valuation curve |
 | External works | D108:D116 | Amount, start, payment, retention, guarantee, months, quality control and safety | |
 | Building type | D121 | `bloque` or `chalets` (apartment block or houses) | It changes the OCT and ten-year insurance rates |
-| Licences | D126:D131 | *Cédula* fee, trial pits/hoardings, licence fee, ICIO, first occupation, IAE | All are a **% of the construction amount** |
+| Licences | D126:D131 | *Cédula* fee, street trenches/hoardings, licence fee, ICIO, first occupation, IAE | All are a **% of the construction amount** |
 | Legal costs | D133 | AJD on the deed of new building and horizontal division | |
 | Connections and sundries | D135:D142 | Water, electricity, gas, telephone, refuse, the cooperative's governing board (*consejo rector*) | They come with a default formula; you can type over it |
 | Mortgage loan | D146:D154 | Loan %, rate, retention, first drawdown, dates, fee, AJD | The loan is a **% of the total cost** |

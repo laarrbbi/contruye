@@ -49,7 +49,7 @@
 | Construction | D96:D101 | Mois de début, délai de paiement en jours, intérêt du paiement différé, retenue, caution, mois de chantier (1-24) | Le nombre de mois de chantier détermine la courbe des situations de travaux |
 | Viabilisation | D108:D116 | Montant, début, paiement, retenue, caution, mois, contrôle qualité et sécurité | |
 | Typologie | D121 | `bloque` ou `chalets` (immeuble collectif ou maisons) | Change les tarifs de l'OCT et de l'assurance décennale |
-| Licences | D126:D131 | Taxe de *cédula*, sondages/palissades, taxe de licence, ICIO, première occupation, IAE | Tous s'expriment en **% du montant de construction** |
+| Licences | D126:D131 | Taxe de *cédula*, tranchées/palissades, taxe de licence, ICIO, première occupation, IAE | Tous s'expriment en **% du montant de construction** |
 | Frais juridiques | D133 | AJD de l'ouvrage neuf et de la division horizontale | |
 | Raccordements et divers | D135:D142 | Eau, électricité, gaz, téléphone, ordures, conseil d'administration de la coopérative (*consejo rector*) | Une formule est proposée par défaut ; vous pouvez la remplacer |
 | Prêt hypothécaire | D146:D154 | % du prêt, taux, retenue, premier tirage, dates, commission, AJD | Le prêt est un **% du coût total** |
