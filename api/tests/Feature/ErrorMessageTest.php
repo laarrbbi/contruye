@@ -46,3 +46,31 @@ it('keeps an explicit message when the code gave one', function () {
         ->assertNotFound()
         ->assertJsonPath('message', __('No invoice has been issued for this order.', [], 'es'));
 });
+
+// What refuses a request before its route runs (a record that is not there,
+// requests that come too fast) was worded before the reader's language was
+// read: in Spanish on an English page, as the calculators showed.
+it('words a missing record in the reader\'s language', function () {
+    $this->actingAs(User::factory()->create())
+        ->withHeader('Accept-Language', 'en')
+        ->getJson('/api/orders/999999')
+        ->assertNotFound()
+        ->assertExactJson(['message' => 'Not found.']);
+});
+
+it('says in the reader\'s language that requests came too fast', function () {
+    // The public calculator takes 30 a minute; what they ask does not matter here.
+    for ($i = 0; $i < 30; $i++) {
+        $this->postJson('/api/public/solar-calculator', [])->assertStatus(422);
+    }
+
+    $this->withHeader('Accept-Language', 'fr')
+        ->postJson('/api/public/solar-calculator', [])
+        ->assertStatus(429)
+        ->assertExactJson(['message' => 'Trop de tentatives. Veuillez réessayer dans un instant.']);
+
+    $this->withHeader('Accept-Language', 'es')
+        ->postJson('/api/public/solar-calculator', [])
+        ->assertStatus(429)
+        ->assertExactJson(['message' => 'Demasiados intentos. Inténtalo de nuevo en un momento.']);
+});

@@ -3,6 +3,8 @@
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\MeterCourseContent;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\ThrottlePerRoute;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -46,6 +48,12 @@ return Application::configure(basePath: dirname(__DIR__))
             ? null
             : rtrim((string) config('app.frontend_url'), '/').'/login');
 
+        // The language is read first. Laravel runs signing in, the request
+        // limits and the route's records ahead of anything it does not know,
+        // so «too many attempts» and «not found» were worded before the
+        // reader's language was known: Spanish on an English page.
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, SetLocale::class);
+
         $middleware->api(append: [
             SetLocale::class,
             // The 'api' limiter (120/min, per user or IP) was defined in
@@ -57,6 +65,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin' => EnsureAdmin::class,
             'content' => MeterCourseContent::class,
+            // A route's «throttle:20,1» counts that route's requests only.
+            'throttle' => ThrottlePerRoute::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

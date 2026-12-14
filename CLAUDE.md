@@ -238,6 +238,13 @@ makes that work lives in `docker/mysql-test/`.
   an Arabic keyboard («١٢٥٠») are read too. A template's sheet is Spanish and is laid out left to
   right in every language (`lang="es" dir="ltr"`, as the player does with a Spanish lesson); the
   page's own messages inside it keep the page's direction.
+- Request limits: `throttle:20,1` on a route counts that route's requests only, per person
+  (`App\Http\Middleware\ThrottlePerRoute`, the `throttle` alias). Laravel's own counts every such
+  limit of a person on one counter: typing twenty figures in a template refused its Excel, reading
+  the provinces six times refused the newsletter (`RequestLimitsTest`). Named limiters
+  (`throttle:api`, the whole API at 120 a minute; `auth`, `checkout`, `assistant`) keep their own
+  keys. The language is read before anything can refuse a request (`SetLocale`, first in the
+  middleware priority), so a 429 or a 404 is worded in the reader's language (`ErrorMessageTest`).
 - The 7 templates included (package v5, `plantillas_pequenas/indice.json`): the 5 of CONSTRUYE and
   the professional's 2 in Module 1, on its «Plantilla» page under Plantilla 1: the «números gordos»
   (calculator and Excel) and the land management database (`base_datos_suelo.xlsx`, a download,

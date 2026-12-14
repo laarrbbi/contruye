@@ -316,4 +316,7 @@ Las pruebas del motor y del servicio de la plantilla son de Node (arriba).
 - Matrículas: solo vía `Order::markPaidAndEnroll()` (transacción + bloqueo de fila, idempotente).
 - Justificantes: disco privado, servidos por una ruta de admin autenticada.
 - Vídeos: URL de embed firmadas con TTL corto, nunca URL directas; marca de agua con el e-mail.
-- Límites de peticiones: `throttle:auth` (10/min/IP) y `throttle:checkout` (10/min/usuario).
+- Límites de peticiones: `throttle:auth` (10/min/IP) y `throttle:checkout` (10/min/usuario); toda
+  la API, 120/min por persona (`throttle:api`). El límite escrito en una ruta (`throttle:20,1`)
+  cuenta solo las peticiones a esa ruta (`ThrottlePerRoute`): el de Laravel los sumaba todos en un
+  mismo contador por persona, y usar una calculadora bloqueaba la siguiente.
