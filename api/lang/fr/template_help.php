@@ -548,4 +548,206 @@ return [
             ],
         ],
     ],
+
+    // The professional template (PLANTILLA_LIBRE_corregida): Financials, the extra.
+    'professional' => [
+        // What the package's 24-home example does with a cell.
+        'example' => [
+            'set' => 'L\'exemple met ici {valor}.',
+            'default' => 'L\'exemple ne touche pas à cette case : elle garde la valeur du modèle, {valor}.',
+            'formula' => 'L\'exemple laisse cette case vide : le modèle la calcule avec sa formule.',
+            'empty' => 'L\'exemple n\'utilise pas cette case : il la laisse vide.',
+        ],
+
+        'inputs' => [
+            // General.
+            'name' => 'Le nom de votre promotion. Il apparaît dans les en-têtes des feuilles et ne change aucun calcul.',
+            'kind' => 'Une description du type de promotion. Elle apparaît dans les en-têtes des feuilles et ne change aucun calcul.',
+
+            // Superficies por elemento: the element of the row, then what its column asks.
+            'el_home' => 'Les logements de la promotion.',
+            'el_linked_garage' => 'Les places de garage qui sont liées à un logement et livrées avec lui.',
+            'el_free_garage' => 'Les places de garage qui ne sont liées à aucun logement.',
+            'el_storage' => 'Les caves (trasteros) qui sont liées à un logement.',
+            'el_terrace' => 'Les terrasses des logements.',
+            'el_unlinked' => 'D\'autres éléments qui ne sont liés à aucun logement, comme un local de stockage.',
+            'el_premises' => 'Les locaux commerciaux de la promotion, si elle en a.',
+            'el_other' => 'Ce qui est construit pour d\'autres usages, s\'il y en a.',
+            'el_units' => 'Dans cette case, vous indiquez combien il y a d\'unités dans toute la promotion.',
+            'el_area' => 'Dans cette case, vous indiquez les mètres carrés construits d\'une unité, en moyenne. Les mètres construits comptent les murs : il y en a plus que de mètres utiles, ceux sur lesquels on marche.',
+            'el_cost' => 'Dans cette case, vous indiquez ce que coûte la construction de chaque mètre carré, hors IVA. C\'est un coût de construction, pas un prix de vente : les mètres construits multipliés par ce coût donnent le montant de construction.',
+            'homes_models' => 'Ce nombre doit être égal à la somme des logements de « Modelos de vivienda » (types de logement).',
+            'homes_area' => 'Avec cette moyenne et le nombre de logements, le modèle obtient la surface construite de tous les logements, et il la répartit entre les types de logement selon leurs mètres utiles.',
+            'linked_check' => 'Attention : le modèle ne calcule pas avec cette case. Les mètres de garage, de cave et de terrasse, il les prend dans « Elementos vinculados por modelo » (éléments liés par type de logement). Ce que vous écrivez ici sert de vérification : les unités multipliées par leur surface doivent donner le même résultat que la somme des types de logement.',
+
+            // Modelos de vivienda.
+            'model_count' => 'Le nombre de logements de ce type (modelo). Un type regroupe les logements qui ont la même surface. La somme de tous les types doit être égale au nombre de logements de « Superficies por elemento » (surfaces par élément).',
+            'model_area' => 'Les mètres carrés utiles d\'un logement de ce type : ceux sur lesquels on marche, sans compter les murs. Les mètres construits, vous ne les écrivez pas : le modèle les calcule en répartissant entre les types la surface construite de tous les logements.',
+
+            // Elementos vinculados por modelo.
+            'linked_garage' => 'Les mètres carrés construits de garage que comporte chaque logement de ce type.',
+            'linked_storage' => 'Les mètres carrés construits de cave (trastero) que comporte chaque logement de ce type.',
+            'linked_terrace' => 'Les mètres carrés construits de terrasse que comporte chaque logement de ce type.',
+            'linked_use' => 'Avec ces mètres, et avec le coût au mètre carré de « Superficies por elemento » (surfaces par élément), le modèle calcule ce que coûte leur construction. Ils comptent aussi pour la tranche d\'honoraires des projets, qui dépend de la surface.',
+
+            // Suelo.
+            'month_zero' => 'Le mois où démarre la promotion. Le cash-flow, la feuille des encaissements et des décaissements mois par mois, commence le mois suivant et dure 48 mois : si un paiement tombe en dehors, le modèle le signale à côté de cette case après le calcul.',
+            'land_vat' => 'Cela dépend de qui vous vend le terrain. Si c\'est une entreprise ou un professionnel, l\'achat est soumis à l\'IVA et, en plus, à l\'AJD de votre communauté : choisissez SI (oui). Si c\'est un particulier, il n\'y a pas d\'IVA et vous payez l\'ITP : choisissez NO (non). Les taux figurent dans la feuille « Parámetros legales » (paramètres légaux).',
+            'community' => 'La communauté autonome où se trouve le terrain. Chaque communauté fixe son ITP et son AJD, les impôts de l\'achat : ce que vous payez dépend donc d\'elle. Les taux figurent dans la feuille « Parámetros legales » (paramètres légaux).',
+            'land_interest' => 'Si vous payez une partie du terrain plus tard, le vendeur peut vous facturer un intérêt pour cette attente. Vous indiquez ici cet intérêt, par an. Le modèle le compte jour par jour, du premier paiement jusqu\'à la date de chaque paiement différé ; si vous payez tout en une fois, il n\'a aucun effet.',
+            'land_price' => 'Ce que vous convenez de payer au vendeur pour le terrain, hors impôts et frais. C\'est sur ce prix que le modèle calcule le notaire, le registre, l\'impôt de l\'achat et l\'API (agent immobilier).',
+            'land_agent' => 'La commission de l\'API, l\'agent immobilier, et d\'autres frais de l\'achat. Vous écrivez ici un pourcentage du prix du terrain, pas un montant.',
+
+            // Forma de pago del suelo.
+            'land_first_date' => 'La date du premier paiement du terrain, que le modèle appelle « Opción de compra » (option d\'achat). Il la prend aussi comme date de l\'acte notarié : ce jour-là, il compte le notaire, le registre et l\'impôt de l\'achat. Dans ce calculateur, le premier paiement est toujours le prix total du terrain.',
+            'land_guaranteed' => 'Indiquez si ce paiement est documenté par des effets garantis (efectos avalados) : des lettres de change dont une banque se porte caution, c\'est-à-dire dont elle répond si vous ne payez pas. Avec SI (oui), le modèle ajoute au coût du terrain ce que coûtent cette caution et les droits de timbre des lettres de change ; avec NO (non), rien.',
+            'land_next_date' => 'La date de ce paiement différé du terrain. S\'il n\'y a pas d\'autre paiement que le premier, laissez la case vide.',
+            'land_next_amount' => 'Le montant de ce paiement différé. Attention : dans ce calculateur, le premier paiement est toujours le prix total du terrain, si bien que ce que vous écrivez ici s\'ajoute à ce prix. S\'il n\'y a pas d\'autre paiement que le premier, laissez la case vide.',
+            'guarantee_date' => 'La date à laquelle est signée la caution des paiements garantis. À partir de ce jour, le modèle compte ce que coûte la caution jusqu\'à l\'échéance de chaque paiement, et c\'est ce jour-là qu\'il inscrit le paiement des cautions et des droits de timbre. Si aucun paiement n\'est garanti, cette date n\'a aucun effet.',
+
+            // Construcción.
+            'works_start' => 'La date de début des travaux. À partir de là, le modèle répartit les situations de travaux (certificaciones) mois par mois : chaque mois, l\'entreprise de construction certifie les travaux faits et vous les facture.',
+            'works_pay_days' => 'Le nombre de jours après lesquels vous payez chaque situation de travaux (certificación) à l\'entreprise de construction. Le modèle retarde le paiement d\'autant de jours dans le cash-flow.',
+            'works_interest' => 'L\'intérêt annuel que l\'entreprise de construction vous facture pour attendre ces jours avant d\'être payée. Le modèle le calcule sur chaque situation de travaux et l\'ajoute au coût des travaux. Si elle ne vous facture rien, mettez zéro.',
+            'works_retention' => 'La part de chaque situation de travaux que vous ne payez pas sur le moment : vous la retenez comme garantie que les travaux sont bien faits. Le modèle la paie à la fin des travaux. Elle ne change pas le montant des travaux, seulement le moment où il est payé.',
+            'works_guarantee' => 'Une caution sur les travaux, en pourcentage de leur montant. Le modèle calcule seulement à combien elle s\'élève et l\'affiche dans la feuille « Estudio Económico » (étude économique) : il n\'ajoute aucun coût.',
+            'works_months' => 'Le nombre de mois que durent les travaux, de 1 à 24. Avec ce nombre, le modèle choisit la courbe de chantier : la part du total qui est certifiée chaque mois.',
+            'works_quality' => 'Ce que coûte le contrôle qualité des travaux, le laboratoire qui teste les matériaux, en pourcentage du montant de construction. Le modèle l\'ajoute au chapitre « Proyectos » (études et projets).',
+
+            // Urbanización.
+            'urb_amount' => 'Ce que coûtent les travaux de viabilisation (urbanización), si le terrain en a besoin : le doter d\'équipements comme l\'accès carrossable, l\'eau, l\'assainissement et l\'électricité. Si le terrain en dispose déjà, mettez zéro.',
+            'urb_start' => 'La date de début des travaux de viabilisation. À partir de là, le modèle répartit leurs situations de travaux mois par mois.',
+            'urb_pay_days' => 'Le nombre de jours après lesquels vous payez chaque situation de travaux de la viabilisation. Le modèle retarde le paiement d\'autant de jours dans le cash-flow.',
+            'urb_interest' => 'L\'intérêt annuel que l\'on vous facture pour attendre ces jours avant d\'être payé pour la viabilisation. Le modèle l\'ajoute au coût de la viabilisation. Si l\'on ne vous facture rien, mettez zéro.',
+            'urb_retention' => 'La part de chaque situation de travaux de la viabilisation que vous retenez en garantie et que vous payez quand la viabilisation est terminée. Elle ne change pas son montant, seulement le moment où il est payé.',
+            'urb_guarantee' => 'Une caution sur la viabilisation, en pourcentage de son montant. Le modèle calcule seulement à combien elle s\'élève : il n\'ajoute aucun coût.',
+            'urb_months' => 'Le nombre de mois que durent les travaux de viabilisation, de 1 à 24. Avec ce nombre, le modèle choisit leur courbe de situations de travaux.',
+            'urb_quality' => 'La situation de travaux (certificación) du contrôle qualité de la viabilisation, en pourcentage de son montant. Le modèle l\'ajoute au coût de la viabilisation.',
+            'urb_safety' => 'La situation de travaux (certificación) de la sécurité de la viabilisation, en pourcentage de son montant. Le modèle l\'ajoute au coût de la viabilisation.',
+
+            // Proyectos.
+            'typology' => 'Indiquez si vous construisez un immeuble collectif (bloque) ou des maisons (chalets). Avec la typologie changent les tarifs de l\'OCT et de l\'assurance décennale. L\'OCT est l\'organisme de contrôle technique qui vérifie le projet et les travaux : c\'est l\'assureur de la décennale qui l\'exige. L\'assurance décennale est l\'assurance obligatoire qui couvre pendant dix ans les dommages structurels du bâtiment.',
+
+            // Licencias y tributos.
+            'lic_cedula' => 'La taxe de la mairie pour le certificat d\'urbanisme (cédula urbanística), le document qui dit ce que l\'on peut construire sur le terrain, ou pour l\'alignement officiel, la ligne qui sépare le terrain de la rue.',
+            'lic_calas' => 'Ce que facture la mairie pour les tranchées (calas) que l\'on ouvre dans la rue pour raccorder les réseaux, et pour la palissade du chantier (vallas).',
+            'lic_request' => 'La taxe que vous payez à la mairie en demandant le permis de construire (licencia de obras).',
+            'lic_icio' => 'L\'impôt sur les constructions, installations et ouvrages : la mairie le perçoit pour la réalisation des travaux.',
+            'lic_occupation' => 'La taxe du permis de première occupation, celui qui atteste que la construction achevée respecte la réglementation et peut être habitée.',
+            'lic_iae' => 'L\'IAE, l\'impôt sur les activités économiques, et les autres impôts et taxes que vous voulez prévoir.',
+            'lic_base' => 'Dans cette case, vous écrivez un pourcentage du montant de construction.',
+            'lic_town' => 'Chaque mairie fixe ce pourcentage dans son ordonnance fiscale : consultez celle de la vôtre.',
+
+            // Acometidas.
+            'conn_water' => 'Le raccordement à l\'eau : relier le bâtiment au réseau de la compagnie des eaux.',
+            'conn_power' => 'Le raccordement à l\'électricité : relier le bâtiment au réseau du distributeur d\'électricité.',
+            'conn_gas' => 'Le raccordement au gaz : relier le bâtiment au réseau de gaz.',
+            'conn_phone' => 'Le raccordement au téléphone : relier le bâtiment au réseau de télécommunications.',
+            'conn_waste' => 'Les frais d\'ordures ménagères, que le modèle compte avec les raccordements.',
+            'conn_net' => 'Le montant s\'écrit en euros et hors IVA, pour toute la promotion.',
+            'default_2002' => 'Si vous laissez la case vide, le modèle met un montant par logement aux prix de 2002 : demandez un devis actuel et écrivez-le à la place.',
+
+            // Varios.
+            'board' => 'Ce que perçoit par mois chaque membre du conseil d\'administration de la coopérative (consejo rector), l\'organe qui la dirige. Le modèle le multiplie par 5 membres du conseil et 24 mois. Si vous laissez la case vide, il met un montant aux prix de 2002 ; si vous êtes vous-même le promoteur et qu\'il n\'y a pas de coopérative, mettez zéro.',
+
+            // Préstamo hipotecario.
+            'loan_share' => 'La part du coût total de la promotion que vous empruntez à la banque. C\'est de ce pourcentage que vient le montant du prêt hypothécaire.',
+            'loan_rate' => 'L\'intérêt annuel du prêt. Le modèle calcule les intérêts jour par jour sur ce que vous avez déjà tiré et les paie chaque trimestre.',
+            'loan_retention' => 'La part du prêt que la banque retient jusqu\'à la fin des travaux, en pourcentage du prêt.',
+            'loan_first' => 'La première somme que vous tirez sur le prêt, en euros. Si vous laissez la case vide, le modèle la calcule comme une part du prix du terrain. Le reste du prêt se tire au rythme des situations de travaux.',
+            'loan_first_date' => 'La date à laquelle vous demandez à la banque ce premier tirage du prêt.',
+            'loan_works_date' => 'La date à partir de laquelle la banque vous verse le reste du prêt, mois par mois, au rythme des situations de travaux.',
+            'loan_retention_date' => 'La date à laquelle la banque verse la part du prêt qu\'elle avait retenue. Jusqu\'à ce jour, le modèle compte les intérêts du prêt comme un coût de la promotion.',
+            'loan_fee' => 'Ce que facture la banque pour ouvrir le prêt, en pourcentage de son montant. Cela se paie une seule fois.',
+
+            // Gestión.
+            'mgmt_share' => 'Ce que facture la société de gestion (gestora), l\'entreprise qui conduit la promotion pour le compte de la coopérative. C\'est un pourcentage que le modèle applique au coût de tout le reste : terrain, viabilisation, projets, travaux, divers et frais financiers.',
+            'mgmt_months' => 'Le nombre de mois sur lesquels se répartit le paiement de la gestion.',
+            'mgmt_start' => 'La date à laquelle commence le paiement de la gestion.',
+
+            // Ritmo de captación de socios.
+            'members' => 'Le nombre d\'associés (socios) qui entrent dans la coopérative ce mois-là : ce sont eux qui auront les logements. De ce rythme dépendent le moment où rentre leur argent, les apports et les mensualités, et le moment où se paie leur recrutement.',
+
+            // Entradas y mensualidades.
+            'entry_percent' => 'L\'apport (entrada) que verse chaque associé à son inscription, en pourcentage de sa contribution : ce que lui coûte son logement sans compter le prêt hypothécaire.',
+            'entry_fixed' => 'L\'apport (entrada) que verse chaque associé à son inscription, en montant fixe en euros.',
+            'entry_one' => 'Remplissez l\'apport en pourcentage ou en montant fixe, jamais les deux : si les deux sont remplis, le modèle ne compte aucun apport.',
+            'instalments' => 'Le nombre de mensualités sur lesquelles chaque associé paie le reste de sa contribution, ce qui reste après l\'apport. Le prêt hypothécaire arrive à la fin, avec l\'acte notarié.',
+
+            // Reparto del coste por elemento.
+            'share' => 'Dans cette case, vous indiquez quelle part du coût total de la promotion vous voulez affecter à cet élément. Avec cette répartition, le modèle calcule ce que coûte chaque logement avec ses éléments liés. « Locales » (locaux commerciaux) ne se remplit pas : cette ligne reçoit ce qui manque pour atteindre le total.',
+            'share_auto' => 'Si vous laissez la case vide, le modèle met le pourcentage initial qu\'il calcule lui-même pour cet élément.',
+
+            // Proyectos (importes manuales).
+            'mp_parcelling' => 'Les honoraires du projet de lotissement (parcelación) ou de délimitation et de l\'étude de détail : des documents d\'urbanisme dont certains terrains ont besoin avant de pouvoir être construits.',
+            'mp_compensation' => 'Les honoraires du projet de compensation (compensación), celui qui répartit entre les propriétaires d\'un périmètre les charges et les droits de sa viabilisation.',
+            'mp_board' => 'D\'autres frais de l\'association de compensation (junta de compensación), le groupement de propriétaires qui viabilise un périmètre.',
+            'mp_urbanisation' => 'Les honoraires du projet de viabilisation : le projet technique des travaux de viabilisation.',
+            'mp_safety' => 'Les honoraires du projet de sécurité et hygiène des travaux de viabilisation.',
+            'mp_direction' => 'Les honoraires de la direction des travaux de viabilisation (dirección facultativa superior) : le technicien qui dirige ces travaux.',
+            'mp_surveyor' => 'Les honoraires de l\'architecte technique (aparejador) qui dirige l\'exécution de la viabilisation.',
+            'manual' => 'C\'est un montant que vous écrivez à la main, en euros et hors IVA, seulement si votre promotion en a besoin : le modèle ne le calcule pas. Il s\'ajoute au chapitre « Proyectos » (études et projets).',
+
+            // Pólizas de crédito.
+            'credit' => 'Une ligne de crédit (póliza de crédito) est de l\'argent que la banque met à votre disposition jusqu\'à un plafond, pour couvrir les creux de trésorerie. Le modèle en accepte jusqu\'à trois ; si vous n\'avez pas besoin de l\'une d\'elles, laissez-la vide.',
+            'credit_rate' => 'Dans cette case, vous indiquez l\'intérêt annuel de la ligne de crédit. Le modèle le compte jour par jour sur les sommes tirées.',
+            'credit_start' => 'Dans cette case, vous indiquez la date à laquelle vous tirez l\'argent de la ligne de crédit.',
+            'credit_end' => 'Dans cette case, vous indiquez la date à laquelle vous remboursez les sommes tirées. Elle doit tomber le même jour du mois que la date de demande (fecha de petición) : sinon, le modèle n\'inscrit pas le remboursement.',
+            'credit_amount' => 'Dans cette case, vous indiquez l\'argent que vous tirez de la ligne de crédit à la date de demande (fecha de petición). Dans ce calculateur, seul ce premier tirage s\'écrit, et le plafond de la ligne de crédit est la somme tirée.',
+            'credit_fee' => 'Dans cette case, vous indiquez ce que facture la banque pour ouvrir la ligne de crédit, en pourcentage de son plafond.',
+        ],
+
+        // The rows of the cost summary. The examples are the professional's real one, as Lesson F.3 reads it.
+        'results' => [
+            'note' => 'C\'est l\'exemple réel du professionnel, 1 logement de 200 m², avec les impôts de 2002 : vos chiffres sont calculés avec ceux en vigueur.',
+            'land' => [
+                'what' => 'Tout ce que coûte l\'acquisition du terrain : le prix, le notaire et le registre, l\'impôt de l\'achat, les intérêts, les cautions et les droits de timbre des paiements différés, et l\'API (agent immobilier).',
+                'example' => '53.100 € = 50.000 € de terrain + 50 € de notaire + 50 € de registre + 500 € d\'AJD (1 %) + 2.500 € d\'API et divers (5 %).',
+            ],
+            'works' => [
+                'what' => 'Ce que coûtent les travaux : ce que vous payez à l\'entreprise de construction, chaque mois une situation de travaux et à la fin la retenue, plus l\'OCT et l\'assurance décennale. Si vous la payez avec un intérêt de paiement différé, cet intérêt aussi.',
+                'example' => '180.935,33 € = 163.400 € de montant + 8.600 € de retenue + 3.606,07 € d\'OCT + 5.329,26 € d\'assurance décennale.',
+            ],
+            'urbanisation' => [
+                'what' => 'Ce que coûtent les travaux de viabilisation (urbanización), s\'il y en a : leur montant, certifié mois par mois comme pour la construction, plus leurs situations de contrôle qualité et de sécurité.',
+                'example' => '0,00 € : dans cet exemple, il n\'y a pas de viabilisation.',
+            ],
+            'projects' => [
+                'what' => 'Les honoraires des techniciens : les études du terrain, les projets de base et d\'exécution, les directions des travaux, les projets d\'installations, la sécurité, les rapports et le contrôle qualité.',
+                'example' => '38.754,09 € = 9.015,18 € d\'études topographique et géotechnique + 6.536 € de projet de base + 4.902 € d\'exécution + 4.902 € + 4.902 € de directions + 4.597,74 € de rapports techniques + 2.580 € de contrôle qualité + 193,60 € de projets d\'installations + 193,60 € de direction de l\'ingénieur des installations + 865,85 € de sécurité et hygiène + 66,11 € de manuel d\'entretien.',
+            ],
+            'licences' => [
+                'what' => 'Les taxes et les impôts municipaux des travaux : le certificat d\'urbanisme (cédula), les tranchées et les palissades (calas y vallas), la taxe du permis de construire, l\'ICIO, la première occupation et d\'autres taxes. Le modèle les calcule en pourcentage du montant de construction.',
+                'example' => '7.740,00 €, soit 2,4 % du coût total.',
+            ],
+            'sundries' => [
+                'what' => 'Les autres frais : les frais juridiques (notaire, registre et AJD de l\'ouvrage neuf et de la division horizontale), les raccordements, les fournitures, les loyers, les audits et les assurances, dont celle des sommes versées d\'avance (cantidades a cuenta) par les associés. Dans une coopérative, aussi les frais du conseil d\'administration (consejo rector).',
+                'example' => '18.484,05 € = 6.696,75 € de frais juridiques + 240,40 € de raccordements + 48,08 € de fournitures + 2.524,25 € de salle des assemblées + 7.212,15 € d\'audits + 1.762,42 € d\'assurances.',
+            ],
+            'management' => [
+                'what' => 'Les honoraires de la société de gestion (gestora) : la gestion de la promotion et le recrutement des associés.',
+                'example' => '15.358,89 € = 13.853,89 € de gestion de la promotion + 1.505 € de recrutement des associés.',
+            ],
+            'loan_costs' => [
+                'what' => 'Ce que coûte le prêt hypothécaire pendant la construction : les frais de sa constitution (notaire, registre, frais de dossier, AJD et expertises) et les intérêts de différé (intereses de carencia), ceux que vous payez pendant les travaux.',
+                'example' => '8.164,29 € = 6.969,71 € de constitution + 1.194,58 € d\'intérêts de différé.',
+            ],
+            'credit_costs' => [
+                'what' => 'Ce que coûtent les lignes de crédit (pólizas de crédito), si vous en utilisez : leurs intérêts et leurs frais de constitution. Sans ligne de crédit, zéro.',
+                'example' => '',
+            ],
+            'total' => [
+                'what' => 'Le coût de toute la promotion : la somme des chapitres ci-dessus.',
+                'example' => '322.536,66 € hors IVA et 354.781,50 € IVA comprise.',
+            ],
+            'loan' => [
+                'what' => 'Le montant du prêt hypothécaire : le pourcentage que vous avez saisi dans « Porcentaje del préstamo » (pourcentage du prêt), appliqué au coût total.',
+                'example' => '258.029,33 €, soit 80 % du coût total.',
+            ],
+            'ratio' => [
+                'what' => 'Le coût total divisé par ce que coûtent le terrain, les travaux et la viabilisation sans leurs frais. Il indique combien coûte la promotion entière pour chaque euro de terrain et de travaux : ce qui dépasse un, ce sont les coûts indirects, de gestion et financiers.',
+                'example' => '322.536,66 ÷ 222.000 = 1,4529 : pour chaque euro de terrain et de travaux, il y a 0,45 € de coûts indirects, de gestion et financiers.',
+            ],
+        ],
+    ],
 ];

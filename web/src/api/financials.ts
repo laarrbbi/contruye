@@ -18,6 +18,22 @@ export interface TemplateInput {
   opciones?: string[]
 }
 
+/**
+ * The «?» of the professional template (App\\Support\\Financials\\TemplateHelp):
+ * what each input and each row of the cost summary is, for someone who has
+ * never built anything. Written by us, shown beside the template's own names.
+ */
+export interface ProfessionalHelp {
+  /** The language the explanations are in: the reader's, or «es» while theirs is not complete. */
+  idioma: string
+  /** The explanations, by key: an input is explained by one or more of them, read in order. */
+  textos: Record<string, string>
+  /** By «sheet!cell»: the input's explanations, what the 24-home example gives it, the lesson of its block and, where he left one, the professional's own note (Spanish). */
+  celdas: Record<string, { que: string[]; ejemplo: string; leccion: string; nota?: string }>
+  /** By the row's name: what it adds up and, from its lesson, the professional's real example. */
+  resumen: Record<string, { que: string; ejemplo: string | null; leccion: string }>
+}
+
 export interface TemplateInputs {
   plantilla: string
   regla: string
@@ -27,6 +43,8 @@ export interface TemplateInputs {
   ejemplos: { key: string; datos: InputValues }[]
   /** The legal parameters the template applies: read only. */
   legal: LegalParametersView
+  /** The «?» beside each input and each row of the cost summary. */
+  ayuda?: ProfessionalHelp | null
 }
 
 /** { 'Datos de Partida': { C9: 24, D79: '2027-01-01', … } } */

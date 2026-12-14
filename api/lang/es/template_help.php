@@ -14,6 +14,14 @@
  * {B5} is that cell of Nicolás's run (config/assistant_examples.php), written
  * as the course writes it; any other figure there is one the lesson gives
  * (TemplateHelpTest checks every one against the lesson's text).
+ *
+ * `professional` is the professional template (Financials, the extra). Its
+ * inputs repeat by blocks, so an input is explained by one or more of the
+ * texts of `inputs`, joined in the order config/template_help.php gives; each
+ * says what the template does with the value, checked against its formulas.
+ * `example` words the value the package's 24-home example gives a cell
+ * ({valor}, written by TemplateHelp). `results` explains the rows of the cost
+ * summary with the professional's real example, every figure from Lesson F.3.
  */
 
 return [
@@ -543,6 +551,208 @@ return [
             'B26' => [
                 'what' => 'Qué parte del precio total cobras antes de entregar: las cantidades a cuenta entre las ventas con IVA.',
                 'example' => 'A Nicolás le queda el 80 % para la escritura: lo demás lo cobra antes.',
+            ],
+        ],
+    ],
+
+    // The professional template (PLANTILLA_LIBRE_corregida): Financials, the extra.
+    'professional' => [
+        // What the package's 24-home example does with a cell.
+        'example' => [
+            'set' => 'El ejemplo pone aquí {valor}.',
+            'default' => 'El ejemplo no la toca: se queda con el valor de la plantilla, {valor}.',
+            'formula' => 'El ejemplo la deja vacía: la calcula la plantilla con su fórmula.',
+            'empty' => 'El ejemplo no la usa: la deja vacía.',
+        ],
+
+        'inputs' => [
+            // General.
+            'name' => 'El nombre de tu promoción. Sale en los encabezados de las hojas y no cambia ningún cálculo.',
+            'kind' => 'Una descripción del tipo de promoción. Sale en los encabezados de las hojas y no cambia ningún cálculo.',
+
+            // Superficies por elemento: the element of the row, then what its column asks.
+            'el_home' => 'Las viviendas de la promoción.',
+            'el_linked_garage' => 'Las plazas de garaje que van unidas a una vivienda y se entregan con ella.',
+            'el_free_garage' => 'Las plazas de garaje que no van unidas a ninguna vivienda.',
+            'el_storage' => 'Los trasteros que van unidos a una vivienda.',
+            'el_terrace' => 'Las terrazas de las viviendas.',
+            'el_unlinked' => 'Otros elementos que no van unidos a ninguna vivienda, como un almacén.',
+            'el_premises' => 'Los locales de la promoción, si los tiene.',
+            'el_other' => 'Lo que se construya para otros usos, si lo hay.',
+            'el_units' => 'En esta casilla va cuántas unidades hay en toda la promoción.',
+            'el_area' => 'En esta casilla van los metros cuadrados construidos de una unidad, de media. Construidos quiere decir contando los muros: son más que los útiles, los que se pisan.',
+            'el_cost' => 'En esta casilla va lo que cuesta construir cada metro cuadrado, sin IVA. Es coste de obra, no precio de venta: los metros construidos por este coste dan el importe de construcción.',
+            'homes_models' => 'Tiene que ser igual a la suma de las viviendas de «Modelos de vivienda».',
+            'homes_area' => 'Con esta media y el número de viviendas la plantilla obtiene la superficie construida de todas las viviendas, y la reparte entre los modelos según sus metros útiles.',
+            'linked_check' => 'Cuidado: la plantilla no calcula con esta casilla. Los metros de garaje, trastero y terraza los toma de «Elementos vinculados por modelo». Aquí sirven de comprobación: las unidades por su superficie tienen que dar lo mismo que la suma de los modelos.',
+
+            // Modelos de vivienda.
+            'model_count' => 'Cuántas viviendas hay de este modelo. Un modelo es un tipo de vivienda: las que tienen la misma superficie. La suma de todos los modelos tiene que ser igual al número de viviendas de «Superficies por elemento».',
+            'model_area' => 'Los metros cuadrados útiles de una vivienda de este modelo: los que se pisan, sin contar los muros. Los construidos no los escribes: la plantilla los calcula repartiendo entre los modelos la superficie construida de todas las viviendas.',
+
+            // Elementos vinculados por modelo.
+            'linked_garage' => 'Los metros cuadrados construidos de garaje que lleva cada vivienda de este modelo.',
+            'linked_storage' => 'Los metros cuadrados construidos de trastero que lleva cada vivienda de este modelo.',
+            'linked_terrace' => 'Los metros cuadrados construidos de terraza que lleva cada vivienda de este modelo.',
+            'linked_use' => 'Con estos metros, y con el coste por metro cuadrado de «Superficies por elemento», la plantilla calcula lo que cuesta construirlos. Cuentan también para el tramo de honorarios de los proyectos, que va por superficie.',
+
+            // Suelo.
+            'month_zero' => 'El mes en que arranca la promoción. El cash-flow, la hoja de cobros y pagos mes a mes, empieza el mes siguiente y dura 48 meses: si un pago cae fuera, la plantilla lo avisa junto a esta casilla después de calcular.',
+            'land_vat' => 'Depende de quién te vende el suelo. Si vende una empresa o un profesional, la compra lleva IVA y, además, el AJD de tu comunidad: elige SI. Si vende un particular, no hay IVA y pagas el ITP: elige NO. Los tipos están en la hoja «Parámetros legales».',
+            'community' => 'La comunidad autónoma donde está el solar. Cada comunidad fija su ITP y su AJD, los impuestos de la compra, así que de ella depende cuánto pagas. Los tipos están en la hoja «Parámetros legales».',
+            'land_interest' => 'Si pagas parte del suelo más adelante, el vendedor puede cobrarte un interés por esperar. Aquí va ese interés, al año. La plantilla lo cuenta por días, desde el primer pago hasta la fecha de cada pago aplazado; si pagas todo de una vez, no tiene efecto.',
+            'land_price' => 'Lo que acuerdas pagar al vendedor por el suelo, sin impuestos ni gastos. Sobre este precio la plantilla calcula la notaría, el registro, el impuesto de la compra y el API.',
+            'land_agent' => 'La comisión del API, el agente inmobiliario, y otros gastos de la compra. Se escribe como porcentaje del precio del suelo, no como importe.',
+
+            // Forma de pago del suelo.
+            'land_first_date' => 'La fecha del primer pago del suelo, que la plantilla llama «Opción de compra». La toma también como fecha de la escritura: ese día cuenta la notaría, el registro y el impuesto de la compra. En esta calculadora el primer pago es siempre el precio total del suelo.',
+            'land_guaranteed' => 'Si este pago se documenta con efectos avalados: letras que un banco avala, es decir, de las que responde si tú no pagas. Con SI, la plantilla añade al coste del suelo lo que cuestan ese aval y los timbres de las letras; con NO, nada.',
+            'land_next_date' => 'La fecha de este pago aplazado del suelo. Si no hay más pagos que el primero, déjala vacía.',
+            'land_next_amount' => 'El importe de este pago aplazado. Cuidado: en esta calculadora el primer pago es siempre el precio total del suelo, así que lo que escribas aquí se suma a ese precio. Si no hay más pagos que el primero, déjala vacía.',
+            'guarantee_date' => 'La fecha en que se firma el aval de los pagos avalados. Desde ese día la plantilla cuenta lo que cuesta el aval hasta el vencimiento de cada pago, y ese día anota el pago de avales y timbres. Si ningún pago va avalado, no tiene efecto.',
+
+            // Construcción.
+            'works_start' => 'La fecha en que empieza la obra. Desde ella la plantilla reparte las certificaciones mes a mes: cada mes la constructora certifica la obra hecha y te la cobra.',
+            'works_pay_days' => 'A cuántos días pagas cada certificación de obra a la constructora. La plantilla retrasa esos días el pago en el cash-flow.',
+            'works_interest' => 'El interés anual que te cobra la constructora por esperar esos días a cobrar. La plantilla lo calcula sobre cada certificación y lo suma al coste de la obra. Si no te cobra nada, pon cero.',
+            'works_retention' => 'La parte de cada certificación que no pagas en el momento: la retienes como garantía de que la obra queda bien hecha. La plantilla la paga al terminar la obra. No cambia el importe de la obra, solo cuándo se paga.',
+            'works_guarantee' => 'Un aval sobre la obra, como porcentaje de su importe. La plantilla solo calcula cuánto es y lo enseña en la hoja «Estudio Económico»: no añade ningún coste.',
+            'works_months' => 'Cuántos meses dura la obra, de 1 a 24. Con este número la plantilla elige la curva de obra: qué parte del total se certifica cada mes.',
+            'works_quality' => 'Lo que cuesta el control de calidad de la obra, el laboratorio que ensaya los materiales, como porcentaje del importe de construcción. La plantilla lo suma al capítulo «Proyectos».',
+
+            // Urbanización.
+            'urb_amount' => 'Lo que cuestan las obras de urbanización, si el suelo las necesita: dotarlo de servicios como el acceso rodado, el agua, el saneamiento y la electricidad. Si el solar ya los tiene, pon cero.',
+            'urb_start' => 'La fecha en que empiezan las obras de urbanización. Desde ella la plantilla reparte sus certificaciones mes a mes.',
+            'urb_pay_days' => 'A cuántos días pagas cada certificación de la urbanización. La plantilla retrasa esos días el pago en el cash-flow.',
+            'urb_interest' => 'El interés anual que te cobran por esperar esos días a cobrar la urbanización. La plantilla lo suma al coste de la urbanización. Si no te cobran nada, pon cero.',
+            'urb_retention' => 'La parte de cada certificación de la urbanización que retienes como garantía y pagas al terminarla. No cambia su importe, solo cuándo se paga.',
+            'urb_guarantee' => 'Un aval sobre la urbanización, como porcentaje de su importe. La plantilla solo calcula cuánto es: no añade ningún coste.',
+            'urb_months' => 'Cuántos meses duran las obras de urbanización, de 1 a 24. Con este número la plantilla elige su curva de certificaciones.',
+            'urb_quality' => 'La certificación del control de calidad de la urbanización, como porcentaje de su importe. La plantilla la suma al coste de la urbanización.',
+            'urb_safety' => 'La certificación de seguridad de la urbanización, como porcentaje de su importe. La plantilla la suma al coste de la urbanización.',
+
+            // Proyectos.
+            'typology' => 'Si construyes un bloque de pisos o chalets. Con la tipología cambian las tarifas del OCT y del seguro decenal. El OCT es el organismo de control técnico que revisa el proyecto y la obra: lo exige la aseguradora del decenal. El seguro decenal es el seguro obligatorio que cubre durante diez años los daños estructurales del edificio.',
+
+            // Licencias y tributos.
+            'lic_cedula' => 'La tasa del ayuntamiento por la cédula urbanística, el documento que dice qué se puede construir en el solar, o por la alineación oficial, la línea que separa el solar de la calle.',
+            'lic_calas' => 'Lo que cobra el ayuntamiento por las calas, las zanjas que se abren en la calle para conectar los servicios, y por el vallado de la obra.',
+            'lic_request' => 'La tasa que pagas al ayuntamiento al pedir la licencia de obras.',
+            'lic_icio' => 'El Impuesto sobre Construcciones, Instalaciones y Obras: lo cobra el ayuntamiento por hacer la obra.',
+            'lic_occupation' => 'La tasa de la licencia de primera ocupación, la que acredita que la obra terminada cumple la normativa y es apta para ser habitada.',
+            'lic_iae' => 'El IAE, el Impuesto sobre Actividades Económicas, y otros tributos que quieras prever.',
+            'lic_base' => 'Se escribe como porcentaje del importe de construcción.',
+            'lic_town' => 'Lo fija cada ayuntamiento en su ordenanza fiscal: mira la del tuyo.',
+
+            // Acometidas.
+            'conn_water' => 'La acometida de agua: conectar el edificio a la red de la empresa de aguas.',
+            'conn_power' => 'La acometida de electricidad: conectar el edificio a la red de la distribuidora eléctrica.',
+            'conn_gas' => 'La acometida de gas: conectar el edificio a la red de gas.',
+            'conn_phone' => 'La acometida de teléfono: conectar el edificio a la red de telecomunicaciones.',
+            'conn_waste' => 'El gasto de basuras, que la plantilla cuenta con las acometidas.',
+            'conn_net' => 'Va en euros y sin IVA, para toda la promoción.',
+            'default_2002' => 'Si la dejas vacía, la plantilla pone un importe por vivienda con precios de 2002: pide presupuesto actual y escríbelo encima.',
+
+            // Varios.
+            'board' => 'Lo que cobra al mes cada miembro del consejo rector, el órgano que dirige la cooperativa. La plantilla lo multiplica por 5 consejeros y 24 meses. Si la dejas vacía, pone un importe con precios de 2002; si promueves tú y no hay cooperativa, pon cero.',
+
+            // Préstamo hipotecario.
+            'loan_share' => 'Qué parte del coste total de la promoción pides prestada al banco. De este porcentaje sale el importe del préstamo hipotecario.',
+            'loan_rate' => 'El interés anual del préstamo. La plantilla calcula los intereses por días sobre lo que llevas dispuesto y los paga cada trimestre.',
+            'loan_retention' => 'La parte del préstamo que el banco retiene hasta el final de la obra, como porcentaje del préstamo.',
+            'loan_first' => 'El primer dinero que sacas del préstamo, en euros. Si la dejas vacía, la plantilla lo calcula como una parte del precio del suelo. El resto del préstamo se dispone con las certificaciones de obra.',
+            'loan_first_date' => 'La fecha en que pides al banco esa primera disposición del préstamo.',
+            'loan_works_date' => 'La fecha desde la que el banco te entrega el resto del préstamo, mes a mes, al ritmo de las certificaciones de obra.',
+            'loan_retention_date' => 'La fecha en que el banco entrega la parte del préstamo que tenía retenida. Hasta ese día la plantilla cuenta los intereses del préstamo como coste de la promoción.',
+            'loan_fee' => 'Lo que cobra el banco por abrir el préstamo, como porcentaje de su importe. Se paga una sola vez.',
+
+            // Gestión.
+            'mgmt_share' => 'Lo que cobra la gestora, la empresa que lleva la promoción por cuenta de la cooperativa. Es un porcentaje que la plantilla aplica al coste de todo lo demás: suelo, urbanización, proyectos, obra, varios y gastos financieros.',
+            'mgmt_months' => 'En cuántos meses se reparte el pago de la gestión.',
+            'mgmt_start' => 'La fecha en que empieza a pagarse la gestión.',
+
+            // Ritmo de captación de socios.
+            'members' => 'Cuántos socios entran en la cooperativa ese mes: son quienes se quedan con las viviendas. De este ritmo sale cuándo entra su dinero, las entradas y las mensualidades, y cuándo se paga la captación.',
+
+            // Entradas y mensualidades.
+            'entry_percent' => 'La entrada que paga cada socio al apuntarse, como porcentaje de su aportación: lo que le cuesta su vivienda sin contar la hipoteca.',
+            'entry_fixed' => 'La entrada que paga cada socio al apuntarse, como importe fijo en euros.',
+            'entry_one' => 'Rellena la entrada en porcentaje o en cuantía fija, nunca las dos: con las dos rellenas, la plantilla no cuenta ninguna entrada.',
+            'instalments' => 'En cuántas mensualidades paga cada socio el resto de su aportación, lo que queda después de la entrada. La hipoteca llega al final, con la escritura.',
+
+            // Reparto del coste por elemento.
+            'share' => 'En esta casilla va qué parte del coste total de la promoción quieres cargar a este elemento. Con este reparto la plantilla calcula lo que cuesta cada vivienda con sus elementos vinculados. «Locales» no se escribe: se queda con lo que falte hasta el total.',
+            'share_auto' => 'Si la dejas vacía, la plantilla pone el porcentaje inicial que ella misma calcula para este elemento.',
+
+            // Proyectos (importes manuales).
+            'mp_parcelling' => 'Los honorarios del proyecto de parcelación o de delimitación y del estudio de detalle: documentos urbanísticos que algunos suelos necesitan antes de poder edificar.',
+            'mp_compensation' => 'Los honorarios del proyecto de compensación, el que reparte entre los propietarios de un ámbito las cargas y los derechos de urbanizarlo.',
+            'mp_board' => 'Otros gastos de la junta de compensación, la agrupación de propietarios que urbaniza un ámbito.',
+            'mp_urbanisation' => 'Los honorarios del proyecto de urbanización: el proyecto técnico de las obras de urbanización.',
+            'mp_safety' => 'Los honorarios del proyecto de seguridad e higiene de las obras de urbanización.',
+            'mp_direction' => 'Los honorarios de la dirección facultativa superior de la urbanización: el técnico que dirige esas obras.',
+            'mp_surveyor' => 'Los honorarios del aparejador, el arquitecto técnico, que dirige la ejecución de la urbanización.',
+            'manual' => 'Es un importe que escribes a mano, en euros y sin IVA, solo si tu promoción lo necesita: la plantilla no lo calcula. Se suma al capítulo «Proyectos».',
+
+            // Pólizas de crédito.
+            'credit' => 'Una póliza de crédito es dinero que el banco te deja a disposición hasta un límite, para cubrir los huecos de caja. La plantilla admite hasta tres; si no la necesitas, déjala vacía.',
+            'credit_rate' => 'En esta casilla va el interés anual de la póliza. La plantilla lo cuenta por días sobre lo dispuesto.',
+            'credit_start' => 'En esta casilla va la fecha en que sacas el dinero de la póliza.',
+            'credit_end' => 'En esta casilla va la fecha en que devuelves lo dispuesto. Tiene que caer el mismo día del mes que la fecha de petición: si no, la plantilla no anota la devolución.',
+            'credit_amount' => 'En esta casilla va el dinero que sacas de la póliza en la fecha de petición. En esta calculadora solo se escribe esta primera disposición, y el límite de la póliza es lo dispuesto.',
+            'credit_fee' => 'En esta casilla va lo que cobra el banco por abrir la póliza, como porcentaje de su límite.',
+        ],
+
+        // The rows of the cost summary. The examples are the professional's real one, as Lesson F.3 reads it.
+        'results' => [
+            'note' => 'Es el ejemplo real del profesional, 1 vivienda de 200 m², con los impuestos de 2002: tus cifras salen con los vigentes.',
+            'land' => [
+                'what' => 'Todo lo que cuesta hacerte con el suelo: el precio, la notaría y el registro, el impuesto de la compra, los intereses, avales y timbres de los pagos aplazados, y el API.',
+                'example' => '53.100 € = 50.000 € de suelo + 50 € de notaría + 50 € de registro + 500 € de AJD (1 %) + 2.500 € de API y varios (5 %).',
+            ],
+            'works' => [
+                'what' => 'Lo que cuesta la obra: lo que pagas a la constructora, cada mes una certificación y al final la retención, más el OCT y el seguro decenal. Si le pagas con interés de aplazamiento, también ese interés.',
+                'example' => '180.935,33 € = 163.400 € de importe + 8.600 € de retención + 3.606,07 € de OCT + 5.329,26 € de seguro decenal.',
+            ],
+            'urbanisation' => [
+                'what' => 'Lo que cuestan las obras de urbanización, si las hay: su importe, certificado mes a mes como la obra, más sus certificaciones de control de calidad y de seguridad.',
+                'example' => '0,00 €: en ese ejemplo no hay urbanización.',
+            ],
+            'projects' => [
+                'what' => 'Los honorarios de los técnicos: los estudios del terreno, los proyectos básico y de ejecución, las direcciones de obra, los proyectos de instalaciones, la seguridad, los informes y el control de calidad.',
+                'example' => '38.754,09 € = 9.015,18 € de estudios topográfico y geotécnico + 6.536 € de proyecto básico + 4.902 € de ejecución + 4.902 € + 4.902 € de direcciones + 4.597,74 € de informes técnicos + 2.580 € de control de calidad + 193,60 € de proyectos de instalaciones + 193,60 € de dirección del ingeniero de instalaciones + 865,85 € de seguridad e higiene + 66,11 € de manual de mantenimiento.',
+            ],
+            'licences' => [
+                'what' => 'Las tasas y los impuestos municipales de la obra: la cédula, las calas y vallas, la tasa de la licencia, el ICIO, la primera ocupación y otros tributos. La plantilla los calcula como porcentaje del importe de construcción.',
+                'example' => '7.740,00 €, el 2,4 % del coste total.',
+            ],
+            'sundries' => [
+                'what' => 'Los demás gastos: los jurídicos (notaría, registro y AJD de la obra nueva y la división horizontal), las acometidas, los suministros, los alquileres, las auditorías y los seguros, entre ellos el de las cantidades a cuenta de los socios. En una cooperativa, también los gastos del consejo rector.',
+                'example' => '18.484,05 € = 6.696,75 € de gastos jurídicos + 240,40 € de acometidas + 48,08 € de suministros + 2.524,25 € de local de asambleas + 7.212,15 € de auditorías + 1.762,42 € de seguros.',
+            ],
+            'management' => [
+                'what' => 'Los honorarios de la gestora: la gestión de la promoción y la captación de socios.',
+                'example' => '15.358,89 € = 13.853,89 € de gestión de la promoción + 1.505 € de captación de socios.',
+            ],
+            'loan_costs' => [
+                'what' => 'Lo que cuesta el préstamo hipotecario mientras se construye: los gastos de formalizarlo (notaría, registro, comisión de apertura, AJD y tasaciones) y los intereses de carencia, los que pagas durante la obra.',
+                'example' => '8.164,29 € = 6.969,71 € de formalización + 1.194,58 € de intereses de carencia.',
+            ],
+            'credit_costs' => [
+                'what' => 'Lo que cuestan las pólizas de crédito, si las usas: sus intereses y sus gastos de formalización. Sin pólizas, cero.',
+                'example' => '',
+            ],
+            'total' => [
+                'what' => 'El coste de toda la promoción: la suma de los capítulos de arriba.',
+                'example' => '322.536,66 € netos y 354.781,50 € con IVA.',
+            ],
+            'loan' => [
+                'what' => 'El importe del préstamo hipotecario: el porcentaje que has puesto en «Porcentaje del préstamo», aplicado al coste total.',
+                'example' => '258.029,33 €, el 80 % del coste total.',
+            ],
+            'ratio' => [
+                'what' => 'El coste total dividido entre lo que cuestan el suelo, la obra y la urbanización sin sus gastos. Dice cuánto cuesta la promoción entera por cada euro de suelo y de obra: lo que pasa de uno son costes indirectos, gestión y financieros.',
+                'example' => '322.536,66 ÷ 222.000 = 1,4529: por cada euro de suelo y obra hay 0,45 € de costes indirectos, gestión y financieros.',
             ],
         ],
     ],

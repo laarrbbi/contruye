@@ -1668,7 +1668,13 @@
     "sheet": "Sheet",
     "originals": "Downloads",
     "originalsNote": "If Excel warns of a «circular reference», check that iterative calculation is on (100 iterations, maximum change 0.001). In LibreOffice, recalculate several times (Ctrl+Shift+F9).",
-    "mineNote": "With your figures and the legal parameters in force. The formulas are intact and iterative calculation is on."
+    "mineNote": "With your figures and the legal parameters in force. The formulas are intact and iterative calculation is on.",
+    "help": {
+      "hint": "Not sure what a value is? Press the “?” beside it: it explains it and tells you what the 24-home example puts there.",
+      "example": "The 24-home example",
+      "summaryExample": "The professional's example",
+      "note": "The professional's own note (in Spanish)"
+    }
   },
   "moduleSection": {
     "tareas": "Module tasks",

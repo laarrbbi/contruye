@@ -25,10 +25,11 @@ The interface (buttons, pages, e-mails, errors) is translated in full; that live
 `web/src/i18n/` and `api/lang/`, not here. English is written in British spelling (*licence*,
 *programme*), as the interface is.
 
-The «?» beside each value of a calculator (`api/lang/<locale>/template_help.php`) is ours, not the
-instructor's, and lives there too. Its translations are drafts like the ones in this folder and are
-held to the same rule: `TemplateHelpTest` refuses one that loses a figure, an acronym or a word of
-the Spanish sheet.
+The «?» beside each value of a calculator and of the professional template
+(`api/lang/<locale>/template_help.php`) is ours, not the instructor's, and lives there too. Its
+translations are drafts like the ones in this folder and are held to the same rule:
+`TemplateHelpTest` refuses one that loses a figure, an acronym or a word of the Spanish sheet. The
+professional's own notes on a cell stay in his Spanish in every language.
 
 ## How a file is laid out
 

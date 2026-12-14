@@ -274,6 +274,11 @@ construye una vez y lo devuelve a su estado inicial antes de cada cálculo) y qu
   etiqueta de la plantilla, nunca en su lugar: no llevan tipos ni importes propios, y cada cifra del
   ejemplo se comprueba contra el texto de su lección (`TemplateHelpTest`). Viajan con la plantilla,
   detrás del acceso de su módulo. En los otros cinco idiomas son traducción nuestra, en borrador.
+  La plantilla profesional tiene el suyo en cada una de sus 275 casillas de entrada y en cada fila del
+  resumen del coste, detrás del acceso del extra: como ahí no hay Nicolás, el ejemplo de una casilla es
+  lo que le pone el ejemplo de 24 viviendas del paquete (el que carga la página) y el de una fila es el
+  ejemplo real del profesional, tal como lo cuenta la Lección F.3. Donde el profesional dejó en su guía
+  una nota sobre cómo fija una fecha o un plazo, va con el «?», palabra por palabra.
 - **Plantilla profesional** (Financials, el extra): no entra en ningún plan del curso ni en el acceso
   completo; se compra aparte, a su precio y sin cupones, solo cuando el administrador la pone a la
   venta (`/admin/templates`). **Sale desactivada:** el profesional tiene que revisar la plantilla

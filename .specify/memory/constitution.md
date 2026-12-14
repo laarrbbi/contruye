@@ -93,6 +93,18 @@ viviendas».
   does not yet explain every value of a template the card shows the Spanish and says so. They
   travel with the template, behind its module's gate (principle III): the public sample of
   Plantilla 1 carries none.
+- **Amendment (2026-12-14, the same decision: the professional template).** The «?» also stands
+  beside each input of the professional template (Financials, the extra) and each row of its cost
+  summary, under the same rules: words of ours beside the template's label, no rate and no amount
+  of their own, nothing of them in the Excel. That template has no Nicolás, so its examples are
+  the package's own. An input's is the value the 24-home example gives its cell
+  (`pruebas/escenario_24_viviendas.json`, the one the page loads), written as the form shows it,
+  or, where that example leaves the cell alone, the template's value as the student sees it. A
+  row of the summary is read with the professional's real example as Lesson F.3 tells it, every
+  figure checked against the lesson's text. The notes the professional left on the cells of his
+  feasibility guide that say how he sets a date or a term go with the «?» word for word, in his
+  Spanish on a page of any language, on the cells he wrote them on (`TemplateHelpTest` reads
+  them in the workbook). All of it is served with the template's inputs, behind the extra's gate.
 - Passages marked "pendiente de validar / verificar / confirmar" (or "por validar…") keep an
   admin-only A VALIDAR badge and appear in `content-review.md`. **They are never deleted to tidy
   the text.** The delivered text has none.
@@ -211,4 +223,4 @@ rules. They were written about Ebni Academy, before the Spanish adaptation: thei
 behaviours still match, their Algerian specifics (dinars, Chargily, CCP, wilayas, French and
 Arabic) do not. Read them before arguing with one.
 
-**Version**: 2.4.0 (Spanish edition, course package 5.1) | **Ratified**: 2026-09-26 | **Last Amended**: 2026-12-14
+**Version**: 2.5.0 (Spanish edition, course package 5.1) | **Ratified**: 2026-09-26 | **Last Amended**: 2026-12-14

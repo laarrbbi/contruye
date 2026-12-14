@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
@@ -27,8 +27,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatCellValue, numberToInput, parseLocaleNumber, serialToIso } from '@/lib/sheet'
 import { cn } from '@/lib/utils'
-import { downloadWorkbook } from '@/api/templates'
+import { downloadWorkbook, type CellHelpText } from '@/api/templates'
 import { ExtraOffer } from '@/components/extra/ExtraOffer'
+import { CellHelp, WithHelp } from '@/components/templates/CellHelp'
 import { LegalParametersPanel } from '@/components/templates/LegalParametersPanel'
 
 /** The summary sheet: it is the simplified template, cell for cell. */
@@ -77,6 +78,32 @@ function CalendarNotice({ text }: { text: string }) {
   )
 }
 
+/** The «?» of an input: its explanation, what the 24-home example gives it and, where he left one, the professional's note. */
+interface FieldHelp {
+  text: CellHelpText
+  note?: string
+  /** The language the explanation is in. */
+  language: string
+}
+
+/**
+ * A field's name with its «?». The «?» is a button, so it cannot go inside
+ * the <label>: the name is the field's label in two pieces, and the «?» keeps
+ * beside the last word, never on a line of its own.
+ */
+function FieldName({ id, text, children }: { id: string; text: string; children?: ReactNode }) {
+  const cut = text.trimEnd().lastIndexOf(' ')
+  return (
+    <span className="min-w-0">
+      {cut >= 0 && <label htmlFor={id}>{text.slice(0, cut + 1)}</label>}
+      <span className="whitespace-nowrap">
+        <label htmlFor={id}>{text.slice(cut + 1)}</label>
+        {children}
+      </span>
+    </span>
+  )
+}
+
 function Field({
   input,
   value,
@@ -84,6 +111,7 @@ function Field({
   onChange,
   onEditing,
   notice,
+  help,
 }: {
   input: TemplateInput
   value: string
@@ -93,6 +121,7 @@ function Field({
   onEditing: (editing: boolean) => void
   /** The template's own word on this value, after a calculation (the calendar beside month zero). */
   notice?: string | null
+  help?: FieldHelp
 }) {
   const { t, i18n } = useTranslation()
   const id = `in-${input.hoja}-${input.celda}`.replace(/[^a-zA-Z0-9-]/g, '_')
@@ -148,10 +177,21 @@ function Field({
 
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="flex items-baseline justify-between gap-2 text-xs font-medium">
-        <span>{input.etiqueta}</span>
+      <div className="flex items-baseline justify-between gap-2 text-xs font-medium">
+        <FieldName id={id} text={input.etiqueta}>
+          {help && (
+            <CellHelp
+              label={input.etiqueta}
+              help={help.text}
+              language={help.language}
+              exampleTitle={t('financials.help.example')}
+              lessonWith="explanation"
+              note={help.note}
+            />
+          )}
+        </FieldName>
         <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{input.celda}</span>
-      </label>
+      </div>
       {control}
       <p className="text-[11px] leading-snug text-muted-foreground">
         {[input.unidad, percent !== null ? `= ${formatCellValue(percent, '0.00%')}` : null, input.nota].filter(Boolean).join(' · ')}
@@ -204,6 +244,19 @@ export function FinancialsPage() {
     }
     return [...groups.entries()]
   }, [inputs.data])
+
+  /** The «?» of each input, by «sheet!cell»: its explanations joined, one to a line. */
+  const help = inputs.data?.ayuda ?? null
+  const fieldHelp = useMemo(() => {
+    const byCell = new Map<string, FieldHelp>()
+    for (const [key, cell] of Object.entries(help?.celdas ?? {})) {
+      const que = cell.que.map((text) => help?.textos[text] ?? '').filter((text) => text !== '')
+      if (que.length > 0) {
+        byCell.set(key, { text: { que: que.join('\n'), ejemplo: cell.ejemplo, leccion: cell.leccion }, note: cell.nota, language: help?.idioma ?? 'es' })
+      }
+    }
+    return byCell
+  }, [help])
 
   const invalid = useMemo(() => {
     const bad = new Set<string>()
@@ -428,6 +481,7 @@ export function FinancialsPage() {
       {/* The template's input cells, section by section */}
       <section className="space-y-2">
         <h2 className="text-base font-semibold">{t('financials.inputsTitle')}</h2>
+        {fieldHelp.size > 0 && <p className="text-sm text-muted-foreground">{t('financials.help.hint')}</p>}
         <p className="text-xs text-muted-foreground">
           <bdi lang="es">{inputs.data.porcentajes}</bdi> · {t('financials.emptyKeepsDefault')}
         </p>
@@ -450,6 +504,7 @@ export function FinancialsPage() {
                         onChange={(value) => setValues((prev) => ({ ...prev, [keyOf(field)]: value }))}
                         onEditing={(on) => setEditing((current) => (on ? keyOf(field) : current === keyOf(field) ? null : current))}
                         notice={keyOf(field) === 'Datos de Partida!D79' ? calendar : null}
+                        help={fieldHelp.get(keyOf(field))}
                       />
                     ))}
                   </div>
@@ -517,10 +572,19 @@ export function FinancialsPage() {
                 <tbody>
                   {result.resumen.map((row) => {
                     const isCoefficient = row.concepto === 'Coeficiente de paso'
+                    const rowHelp = help?.resumen[row.concepto]
                     return (
                       <tr key={row.concepto} className={row.concepto === 'TOTAL' ? 'font-semibold' : undefined}>
                         {/* The template's chapters are Spanish and its amounts read left to right: «1.250,00 €» in every language. */}
-                        <td lang="es" dir="ltr" className="rtl:text-end">{row.concepto}</td>
+                        <td lang="es" dir="ltr" className="rtl:text-end">
+                          {help && rowHelp ? (
+                            <WithHelp text={row.concepto}>
+                              <CellHelp label={row.concepto} help={rowHelp} language={help.idioma} exampleTitle={t('financials.help.summaryExample')} />
+                            </WithHelp>
+                          ) : (
+                            row.concepto
+                          )}
+                        </td>
                         <td dir="ltr" className="text-right tabular-nums">{formatCellValue(row.neto, isCoefficient ? '0.0000' : '#,##0.00 €')}</td>
                         <td dir="ltr" className="text-right tabular-nums">{formatCellValue(row.con_iva, '#,##0.00 €')}</td>
                         <td dir="ltr" className="text-right tabular-nums">{formatCellValue(row.iva, '#,##0.00 €')}</td>

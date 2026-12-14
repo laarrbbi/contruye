@@ -547,4 +547,206 @@ return [
             ],
         ],
     ],
+
+    // The professional template (PLANTILLA_LIBRE_corregida): Financials, the extra.
+    'professional' => [
+        // What the package's 24-home example does with a cell.
+        'example' => [
+            'set' => 'The example puts {valor} here.',
+            'default' => 'The example does not touch this cell: it keeps the template\'s value, {valor}.',
+            'formula' => 'The example leaves this cell empty: the template calculates it with its formula.',
+            'empty' => 'The example does not use this cell: it leaves it empty.',
+        ],
+
+        'inputs' => [
+            // General.
+            'name' => 'The name of your development. It appears in the headings of the sheets and does not change any calculation.',
+            'kind' => 'A description of the type of development. It appears in the headings of the sheets and does not change any calculation.',
+
+            // Superficies por elemento: the element of the row, then what its column asks.
+            'el_home' => 'The homes in the development.',
+            'el_linked_garage' => 'The garage spaces that are linked to a home and are handed over with it.',
+            'el_free_garage' => 'The garage spaces that are not linked to any home.',
+            'el_storage' => 'The storerooms that are linked to a home.',
+            'el_terrace' => 'The terraces of the homes.',
+            'el_unlinked' => 'Other elements that are not linked to any home, such as a storage space.',
+            'el_premises' => 'The commercial units in the development, if it has any.',
+            'el_other' => 'Whatever is built for other uses, if there is any.',
+            'el_units' => 'In this cell you enter how many units there are in the whole development.',
+            'el_area' => 'In this cell you enter the built square metres of one unit, on average. Built means counting the walls: they come to more than the usable metres, the ones you walk on.',
+            'el_cost' => 'In this cell you enter what it costs to build each square metre, excluding IVA. It is the cost of the works, not a sale price: the built metres multiplied by this cost give the construction amount.',
+            'homes_models' => 'This figure must equal the sum of the homes in «Modelos de vivienda» (unit types).',
+            'homes_area' => 'With this average and the number of homes the template works out the built area of all the homes, and shares it out among the unit types according to their usable metres.',
+            'linked_check' => 'Careful: the template does not calculate with this cell. It takes the metres of garage, storeroom and terrace from «Elementos vinculados por modelo» (linked elements by unit type). Here the figures serve as a check: the units multiplied by their area must give the same total as the unit types.',
+
+            // Modelos de vivienda.
+            'model_count' => 'How many homes there are of this unit type. A unit type (modelo) is a kind of home: the homes that have the same area. The homes of all the unit types must add up to the number of homes in «Superficies por elemento» (areas by element).',
+            'model_area' => 'The usable square metres of a home of this unit type: the ones you walk on, not counting the walls. You do not enter the built metres: the template works them out by sharing the built area of all the homes among the unit types.',
+
+            // Elementos vinculados por modelo.
+            'linked_garage' => 'The built square metres of garage that each home of this unit type comes with.',
+            'linked_storage' => 'The built square metres of storeroom that each home of this unit type comes with.',
+            'linked_terrace' => 'The built square metres of terrace that each home of this unit type comes with.',
+            'linked_use' => 'With these metres, and with the cost per square metre in «Superficies por elemento» (areas by element), the template works out what it costs to build them. They also count towards the fee band of the design work, which goes by area.',
+
+            // Suelo.
+            'month_zero' => 'The month in which the development starts. The cash flow, the sheet of receipts and payments month by month, begins the following month and runs for 48 months: if a payment falls outside, the template warns you beside this cell after calculating.',
+            'land_vat' => 'It depends on who sells you the land. If a business or a professional is selling, the purchase carries IVA and, on top of it, your community\'s AJD: choose SI (yes). If a private individual is selling, there is no IVA and you pay ITP: choose NO. The rates are in the «Parámetros legales» (legal parameters) sheet.',
+            'community' => 'The autonomous community where the plot is. Each community sets its own ITP and AJD, the taxes on the purchase, so how much you pay depends on it. The rates are in the «Parámetros legales» (legal parameters) sheet.',
+            'land_interest' => 'If you pay part of the land later, the seller may charge you interest for waiting. Here you enter that interest, per year. The template counts it day by day, from the first payment to the date of each deferred payment; if you pay everything at once, it has no effect.',
+            'land_price' => 'What you agree to pay the seller for the land, excluding taxes and costs. On this price the template works out the notary, the registry, the tax on the purchase and the API (estate agent).',
+            'land_agent' => 'The commission of the API, the estate agent, and other costs of the purchase. It is entered as a percentage of the price of the land, not as an amount.',
+
+            // Forma de pago del suelo.
+            'land_first_date' => 'The date of the first payment for the land, which the template calls «Opción de compra» (option to buy). The template also takes it as the date of the deed: on that day it counts the notary, the registry and the tax on the purchase. In this calculator the first payment is always the total price of the land.',
+            'land_guaranteed' => 'Whether this payment is documented with guaranteed bills (efectos avalados): bills of exchange that a bank guarantees, that is, bills the bank answers for if you do not pay. With SI (yes), the template adds to the cost of the land what that guarantee and the stamp duties on the bills cost; with NO, nothing.',
+            'land_next_date' => 'The date of this deferred payment for the land. If there are no payments other than the first, leave it empty.',
+            'land_next_amount' => 'The amount of this deferred payment. Careful: in this calculator the first payment is always the total price of the land, so whatever you enter here is added to that price. If there are no payments other than the first, leave it empty.',
+            'guarantee_date' => 'The date on which the guarantee (aval) for the guaranteed payments is signed. From that day the template counts what the guarantee costs until each payment falls due, and on that day it records the payment of guarantees and stamp duties. If no payment is guaranteed, it has no effect.',
+
+            // Construcción.
+            'works_start' => 'The date on which the works begin. From that date the template spreads the construction valuations (certificaciones) month by month: each month the contractor certifies the work done and charges you for it.',
+            'works_pay_days' => 'How many days after each construction valuation you pay the contractor. The template delays the payment by those days in the cash flow.',
+            'works_interest' => 'The annual interest the contractor charges you for waiting those days to be paid. The template works it out on each construction valuation and adds it to the cost of the works. If the contractor charges you nothing, enter zero.',
+            'works_retention' => 'The part of each construction valuation that you do not pay at the time: you retain it as a guarantee that the works are done properly. The template pays it when the works are finished. It does not change the amount of the works, only when it is paid.',
+            'works_guarantee' => 'A guarantee (aval) on the works, as a percentage of their amount. The template only works out how much it is and shows it in the «Estudio Económico» (economic study) sheet: it adds no cost.',
+            'works_months' => 'How many months the works last, from 1 to 24. With this number the template chooses the construction curve: what part of the total is certified each month.',
+            'works_quality' => 'What the quality control of the works costs (the laboratory that tests the materials), as a percentage of the construction amount. The template adds it to the «Proyectos» (design) chapter.',
+
+            // Urbanización.
+            'urb_amount' => 'What the external works (urbanización) cost, if the land needs them: providing it with services such as road access, water, sewerage and electricity. If the plot already has them, enter zero.',
+            'urb_start' => 'The date on which the external works (urbanización) begin. From that date the template spreads their valuations month by month.',
+            'urb_pay_days' => 'How many days after each valuation of the external works (urbanización) you pay it. The template delays the payment by those days in the cash flow.',
+            'urb_interest' => 'The annual interest they charge you for waiting those days to be paid for the external works (urbanización). The template adds it to the cost of the external works. If they charge you nothing, enter zero.',
+            'urb_retention' => 'The part of each valuation of the external works (urbanización) that you retain as a guarantee and pay when they are finished. It does not change their amount, only when it is paid.',
+            'urb_guarantee' => 'A guarantee (aval) on the external works (urbanización), as a percentage of their amount. The template only works out how much it is: it adds no cost.',
+            'urb_months' => 'How many months the external works (urbanización) last, from 1 to 24. With this number the template chooses their valuation curve.',
+            'urb_quality' => 'The quality control valuation of the external works (urbanización), as a percentage of their amount. The template adds it to the cost of the external works.',
+            'urb_safety' => 'The safety valuation of the external works (urbanización), as a percentage of their amount. The template adds it to the cost of the external works.',
+
+            // Proyectos.
+            'typology' => 'Whether you are building an apartment block (bloque) or houses (chalets). The rates of the OCT and of the ten-year insurance (seguro decenal) change with the building type. The OCT is the technical control body that reviews the design and the works: the insurer behind the ten-year insurance requires it. The ten-year insurance is the compulsory insurance that covers structural damage to the building for ten years.',
+
+            // Licencias y tributos.
+            'lic_cedula' => 'The town hall\'s fee for the planning certificate (cédula urbanística), the document that says what can be built on the plot, or for the official building line (alineación oficial), the line that separates the plot from the street.',
+            'lic_calas' => 'What the town hall charges for the calas, the trenches opened in the street to connect the services, and for the hoardings (vallas) around the works.',
+            'lic_request' => 'The fee you pay the town hall when you apply for the building licence.',
+            'lic_icio' => 'The tax on construction, installations and works (Impuesto sobre Construcciones, Instalaciones y Obras): the town hall charges it for carrying out the works.',
+            'lic_occupation' => 'The fee for the first occupation licence (licencia de primera ocupación), the one that certifies that the finished building complies with the regulations and is fit to be lived in.',
+            'lic_iae' => 'The IAE, the tax on economic activities (Impuesto sobre Actividades Económicas), and other taxes you want to allow for.',
+            'lic_base' => 'It is entered as a percentage of the construction amount.',
+            'lic_town' => 'Each town hall sets it in its tax by-law: look at your own town hall\'s.',
+
+            // Acometidas.
+            'conn_water' => 'The water connection (acometida): connecting the building to the water company\'s network.',
+            'conn_power' => 'The electricity connection (acometida): connecting the building to the electricity distributor\'s network.',
+            'conn_gas' => 'The gas connection (acometida): connecting the building to the gas network.',
+            'conn_phone' => 'The telephone connection (acometida): connecting the building to the telecoms network.',
+            'conn_waste' => 'The cost of refuse (basuras), which the template counts with the connections.',
+            'conn_net' => 'It is entered in euros, excluding IVA, for the whole development.',
+            'default_2002' => 'If you leave this cell empty, the template puts in an amount per home at 2002 prices: ask for a current quote and enter it instead.',
+
+            // Varios.
+            'board' => 'What each member of the governing board (consejo rector), the body that runs the cooperative, is paid each month. The template multiplies it by 5 board members and 24 months. If you leave this cell empty, it puts in an amount at 2002 prices; if you are the developer yourself and there is no cooperative, enter zero.',
+
+            // Préstamo hipotecario.
+            'loan_share' => 'What part of the total cost of the development you borrow from the bank. The amount of the mortgage loan comes from this percentage.',
+            'loan_rate' => 'The annual interest on the loan. The template works out the interest day by day on what you have drawn down so far and pays it every quarter.',
+            'loan_retention' => 'The part of the loan the bank holds back until the end of the works, as a percentage of the loan.',
+            'loan_first' => 'The first money you draw from the loan, in euros. If you leave this cell empty, the template works it out as a part of the price of the land. The rest of the loan is drawn down with the construction valuations.',
+            'loan_first_date' => 'The date on which you ask the bank for that first drawdown of the loan.',
+            'loan_works_date' => 'The date from which the bank hands you the rest of the loan, month by month, at the pace of the construction valuations.',
+            'loan_retention_date' => 'The date on which the bank hands over the part of the loan it was holding back. Until that day the template counts the interest on the loan as a cost of the development.',
+            'loan_fee' => 'What the bank charges for opening the loan, as a percentage of its amount. It is paid once only.',
+
+            // Gestión.
+            'mgmt_share' => 'The fee of the management company (gestora), the company that runs the development on behalf of the cooperative. It is a percentage that the template applies to the cost of everything else: land, external works, design, construction, sundries and finance costs.',
+            'mgmt_months' => 'Over how many months the payment for the management is spread.',
+            'mgmt_start' => 'The date on which the management starts to be paid.',
+
+            // Ritmo de captación de socios.
+            'members' => 'How many members join the cooperative that month: they are the ones who get the homes. This pace sets when their money comes in, the down payments and the monthly instalments, and when the recruitment is paid.',
+
+            // Entradas y mensualidades.
+            'entry_percent' => 'The down payment each member pays on joining, as a percentage of their contribution: what their home costs them, not counting the mortgage.',
+            'entry_fixed' => 'The down payment each member pays on joining, as a fixed amount in euros.',
+            'entry_one' => 'Fill in the down payment as a percentage or as a fixed amount, never both: with both filled in, the template counts no down payment at all.',
+            'instalments' => 'In how many monthly instalments each member pays the rest of their contribution, what is left after the down payment. The mortgage comes at the end, with the deed.',
+
+            // Reparto del coste por elemento.
+            'share' => 'In this cell you enter what part of the total cost of the development you want to charge to this element. With this allocation the template works out what each home costs with its linked elements. «Locales» (commercial units) is not entered: it takes whatever is left to reach the total.',
+            'share_auto' => 'If you leave this cell empty, the template puts in the initial percentage it works out itself for this element.',
+
+            // Proyectos (importes manuales).
+            'mp_parcelling' => 'The fees for the subdivision (parcelación) or delimitation project and for the detailed study (estudio de detalle): planning documents that some land needs before it can be built on.',
+            'mp_compensation' => 'The fees for the compensation project (proyecto de compensación), the one that shares out among the owners of an area the charges and the rights of urbanising it.',
+            'mp_board' => 'Other costs of the compensation board (junta de compensación), the group of owners that urbanises an area.',
+            'mp_urbanisation' => 'The fees for the urbanisation project (proyecto de urbanización): the technical design of the external works.',
+            'mp_safety' => 'The fees for the health and safety project of the external works (urbanización).',
+            'mp_direction' => 'The fees for the works director\'s site supervision (dirección facultativa superior) of the external works (urbanización): the professional who directs those works.',
+            'mp_surveyor' => 'The fees of the aparejador, the technical architect, who directs the execution of the external works (urbanización).',
+            'manual' => 'This is an amount you type in by hand, in euros and excluding IVA, only if your development needs it: the template does not calculate it. It is added to the «Proyectos» (design) chapter.',
+
+            // Pólizas de crédito.
+            'credit' => 'A credit line (póliza de crédito) is money the bank puts at your disposal up to a limit, to cover cash gaps. The template allows up to three; if you do not need this one, leave it empty.',
+            'credit_rate' => 'In this cell you enter the annual interest on the credit line. The template counts it day by day on the amount drawn.',
+            'credit_start' => 'In this cell you enter the date on which you draw the money from the credit line.',
+            'credit_end' => 'In this cell you enter the date on which you repay the amount drawn. It must fall on the same day of the month as the request date (fecha de petición): if not, the template does not record the repayment.',
+            'credit_amount' => 'In this cell you enter the money you draw from the credit line on the request date (fecha de petición). In this calculator only this first drawdown is entered, and the limit of the credit line is the amount drawn.',
+            'credit_fee' => 'In this cell you enter what the bank charges for opening the credit line, as a percentage of its limit.',
+        ],
+
+        // The rows of the cost summary. The examples are the professional's real one, as Lesson F.3 reads it.
+        'results' => [
+            'note' => 'This is the professional\'s real example, 1 home of 200 m², with the taxes of 2002: your figures come out with the current ones.',
+            'land' => [
+                'what' => 'Everything it costs to buy the land: the price, the notary and the registry, the tax on the purchase, the interest, guarantees and stamp duties on the deferred payments, and the API (estate agent).',
+                'example' => '53.100 € = 50.000 € of land + 50 € of notary + 50 € of registry + 500 € of AJD (1 %) + 2.500 € of API and sundries (5 %).',
+            ],
+            'works' => [
+                'what' => 'What the works cost: what you pay the contractor, a construction valuation each month and the retention at the end, plus the OCT and the ten-year insurance. If you pay the contractor with interest on deferral, that interest too.',
+                'example' => '180.935,33 € = 163.400 € of construction amount + 8.600 € of retention + 3.606,07 € of OCT + 5.329,26 € of ten-year insurance.',
+            ],
+            'urbanisation' => [
+                'what' => 'What the external works (urbanización) cost, if there are any: their amount, certified month by month like the works, plus their quality control and safety valuations.',
+                'example' => '0,00 €: the example has no external works.',
+            ],
+            'projects' => [
+                'what' => 'The technical team\'s fees: the studies of the land, the basic and construction designs, the site supervision, the building services designs, safety, the reports and the quality control.',
+                'example' => '38.754,09 € = 9.015,18 € of topographic and geotechnical studies + 6.536 € of basic design + 4.902 € of construction design + 4.902 € + 4.902 € of site supervision + 4.597,74 € of technical reports + 2.580 € of quality control + 193,60 € of building services designs + 193,60 € of the services engineer\'s supervision + 865,85 € of health and safety + 66,11 € of maintenance manual.',
+            ],
+            'licences' => [
+                'what' => 'The municipal fees and taxes on the works: the planning certificate (cédula), the street trenches (calas) and hoardings, the licence fee, the ICIO, first occupation and other taxes. The template works them out as a percentage of the construction amount.',
+                'example' => '7.740,00 €, 2,4 % of the total cost.',
+            ],
+            'sundries' => [
+                'what' => 'The other costs: the legal costs (notary, registry and AJD on the new building and the horizontal division), the connections, the utilities, the rentals, the audits and the insurance, including the insurance of the members\' advance payments. In a cooperative, the costs of the governing board too.',
+                'example' => '18.484,05 € = 6.696,75 € of legal costs + 240,40 € of connections + 48,08 € of utilities + 2.524,25 € of meeting room + 7.212,15 € of audits + 1.762,42 € of insurance.',
+            ],
+            'management' => [
+                'what' => 'The fees of the management company (gestora): the management of the development and the recruitment of members.',
+                'example' => '15.358,89 € = 13.853,89 € of development management + 1.505 € of member recruitment.',
+            ],
+            'loan_costs' => [
+                'what' => 'What the mortgage loan costs while you build: the costs of arranging it (notary, registry, arrangement fee, AJD and valuation fees) and the interest during the grace period (intereses de carencia), the interest you pay during the works.',
+                'example' => '8.164,29 € = 6.969,71 € of arrangement costs + 1.194,58 € of interest during the grace period.',
+            ],
+            'credit_costs' => [
+                'what' => 'What the credit lines cost, if you use them: their interest and their arrangement costs. With no credit lines, zero.',
+                'example' => '',
+            ],
+            'total' => [
+                'what' => 'The cost of the whole development: the sum of the chapters above.',
+                'example' => '322.536,66 € net and 354.781,50 € with IVA.',
+            ],
+            'loan' => [
+                'what' => 'The amount of the mortgage loan: the percentage you entered in «Porcentaje del préstamo» (loan percentage), applied to the total cost.',
+                'example' => '258.029,33 €, 80 % of the total cost.',
+            ],
+            'ratio' => [
+                'what' => 'The total cost divided by what the land, the construction and the external works cost on their own, without their expenses. It tells you how much the whole development costs for each euro of land and construction: whatever is above one is indirect, management and finance costs.',
+                'example' => '322.536,66 ÷ 222.000 = 1,4529: for every euro of land and construction there is 0,45 € of indirect, management and finance costs.',
+            ],
+        ],
+    ],
 ];

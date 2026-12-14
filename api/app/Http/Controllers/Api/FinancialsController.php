@@ -12,6 +12,7 @@ use App\Services\LegalParameters;
 use App\Services\ReferenceValues;
 use App\Services\TemplateEngine;
 use App\Support\Financials\TemplateCatalog;
+use App\Support\Financials\TemplateHelp;
 use App\Support\Financials\XlsxFiller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,6 +40,7 @@ class FinancialsController extends Controller
         private readonly TemplateEngine $engine,
         private readonly LegalParameters $legal,
         private readonly ReferenceValues $reference,
+        private readonly TemplateHelp $help,
     ) {}
 
     public function inputs(Request $request, Course $course): JsonResponse
@@ -48,11 +50,12 @@ class FinancialsController extends Controller
         $catalog = TemplateCatalog::fromConfig();
 
         $dictionary = $catalog->professionalDictionary();
+        // Presented with the reference values the admin keeps up to date.
+        $inputs = $this->reference->presented(ReferenceValues::PROFESSIONAL, $dictionary['entradas']);
 
         return response()->json(['data' => [
             ...$dictionary,
-            // Presented with the reference values the admin keeps up to date.
-            'entradas' => $this->reference->presented(ReferenceValues::PROFESSIONAL, $dictionary['entradas']),
+            'entradas' => $inputs,
             // The package's worked examples (pruebas/): a promotion of 24
             // homes (motor/ejemplo.js), to start from something that
             // calculates, and the one of the professional's feasibility guide
@@ -66,6 +69,9 @@ class FinancialsController extends Controller
             ]],
             // What the template applies: read only, with the date of the last review.
             'legal' => $this->legal->view(),
+            // The «?» beside each input and each row of the cost summary: what the value is,
+            // what the 24-home example gives it, the lesson that explains it.
+            'ayuda' => $this->help->professional($inputs, $catalog->professionalExample(), app()->getLocale()),
         ]]);
     }
 

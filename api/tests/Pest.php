@@ -209,3 +209,55 @@ function workbookCell(string $path, string $sheet, string $address): array
         default => ['number', (float) $cell->v],
     };
 }
+
+/** The comments of a sheet of a workbook, by cell: each text as it is written. */
+function workbookComments(string $path, string $sheet): array
+{
+    $zip = new ZipArchive;
+    $zip->open($path);
+
+    // The parts a part names (its .rels), by id: [kind, path in the workbook].
+    $named = function (string $part) use ($zip): array {
+        $folder = dirname($part);
+        $rels = simplexml_load_string((string) $zip->getFromName($folder.'/_rels/'.basename($part).'.rels'));
+        $parts = [];
+        foreach ($rels === false ? [] : $rels->Relationship as $rel) {
+            $target = (string) $rel['Target'];
+            $path = str_starts_with($target, '/') ? ltrim($target, '/') : $folder.'/'.$target;
+            while (preg_match('#[^/]+/\.\./#', $path) === 1) {
+                $path = (string) preg_replace('#[^/]+/\.\./#', '', $path, 1);
+            }
+            $parts[(string) $rel['Id']] = [basename((string) $rel['Type']), $path];
+        }
+
+        return $parts;
+    };
+
+    $parts = $named('xl/workbook.xml');
+    $comments = [];
+    foreach (simplexml_load_string($zip->getFromName('xl/workbook.xml'))->sheets->sheet as $entry) {
+        if ((string) $entry['name'] !== $sheet) {
+            continue;
+        }
+        $id = (string) $entry->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
+        foreach ($named($parts[$id][1]) as [$kind, $part]) {
+            if ($kind !== 'comments') {
+                continue;
+            }
+            foreach (simplexml_load_string($zip->getFromName($part))->commentList->comment as $comment) {
+                $text = '';
+                foreach ($comment->text->children() as $piece) {
+                    $text .= match ($piece->getName()) {
+                        't' => (string) $piece,
+                        'r' => (string) $piece->t,
+                        default => '',
+                    };
+                }
+                $comments[(string) $comment['ref']] = $text;
+            }
+        }
+    }
+    $zip->close();
+
+    return $comments;
+}

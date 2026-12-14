@@ -1668,7 +1668,13 @@
     "sheet": "Feuille",
     "originals": "Téléchargements",
     "originalsNote": "Si Excel signale une « référence circulaire », vérifiez que le calcul itératif est activé (100 itérations, écart maximal 0,001). Dans LibreOffice, recalculez plusieurs fois (Ctrl+Maj+F9).",
-    "mineNote": "Avec vos données et les paramètres légaux en vigueur. Les formules sont intactes et le calcul itératif est activé."
+    "mineNote": "Avec vos données et les paramètres légaux en vigueur. Les formules sont intactes et le calcul itératif est activé.",
+    "help": {
+      "hint": "Vous ne savez pas ce qu'est une valeur ? Appuyez sur le « ? » à côté : il vous l'explique et vous dit ce qu'y met l'exemple de 24 logements.",
+      "example": "L'exemple de 24 logements",
+      "summaryExample": "L'exemple du professionnel",
+      "note": "Note du professionnel (en espagnol)"
+    }
   },
   "moduleSection": {
     "tareas": "Tâches du module",

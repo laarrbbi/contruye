@@ -1668,7 +1668,13 @@
     "sheet": "Hoja",
     "originals": "Descargas",
     "originalsNote": "Si Excel avisa de «referencia circular», comprueba que el cálculo iterativo está activado (100 iteraciones, cambio máximo 0,001). En LibreOffice, recalcula varias veces (Ctrl+Mayús+F9).",
-    "mineNote": "Con tus datos y los parámetros legales vigentes. Las fórmulas van intactas y el cálculo iterativo, activado."
+    "mineNote": "Con tus datos y los parámetros legales vigentes. Las fórmulas van intactas y el cálculo iterativo, activado.",
+    "help": {
+      "hint": "¿No sabes qué es un valor? Pulsa el «?» que tiene al lado: te lo explica y te dice qué pone ahí el ejemplo de 24 viviendas.",
+      "example": "El ejemplo de 24 viviendas",
+      "summaryExample": "El ejemplo del profesional",
+      "note": "Nota del profesional"
+    }
   },
   "moduleSection": {
     "tareas": "Tareas del módulo",

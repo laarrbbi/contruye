@@ -250,6 +250,20 @@ makes that work lives in `docker/mysql-test/`.
   text falls back to Spanish for that template, and the card says so. A row's «?» is keyed by its
   value cell (B5; C5 in the «números gordos»), a table column's by its heading cell (Plantilla 4:
   A4 to G4).
+- The professional template has its «?» too (`TemplateHelp::professional`, served as `ayuda` by
+  `FinancialsController::inputs`, behind the extra's gate): one beside each of its 275 inputs and
+  each row of the cost summary. It has no Nicolás. An input is explained by one or more texts read
+  in order (`template_help.professional.inputs`: sheet → cell → the lesson of its block, then the
+  texts' keys; 98 texts for 275 cells) and its example is written by the code from the package's
+  24-home example, the value as the form shows it («0,04 (4 %)», «01/10/2027»); a cell that example
+  leaves alone tells the template's value as the student sees it (`ReferenceValues::presented`),
+  its formula, or nothing (a text value is isolated, U+2066…U+2069, in a language written right to
+  left: without it Arabic draws the last dot of «Cooperativa, s. Coop.» before its first letter).
+  A summary row is keyed by the name the engine gives it (`resumenCoste`)
+  and read with the professional's real example of Lesson F.3. `notes` are the professional's own,
+  from the comments of his guide's cells, word for word and in Spanish. `TemplateHelpTest` holds
+  all of it: every input and row, the figures against the lesson, the notes against the workbook,
+  the six languages.
 - Request limits: `throttle:20,1` on a route counts that route's requests only, per person
   (`App\Http\Middleware\ThrottlePerRoute`, the `throttle` alias). Laravel's own counts every such
   limit of a person on one counter: typing twenty figures in a template refused its Excel, reading
