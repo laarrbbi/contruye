@@ -73,7 +73,7 @@ export function ModuleSectionPage() {
         professional.map((template) => (
           <section key={template.key} className="space-y-5">
             <SectionLabel>{t(`templates.professional.${template.key}`)}</SectionLabel>
-            <SmallTemplateCalculator slug={slug} templateKey={template.key} />
+            <SmallTemplateCalculator slug={slug} templateKey={template.key} helpHint={!module.template} />
           </section>
         ))}
       {kind === 'plantilla' && <ModuleFiles slug={slug} files={files} />}

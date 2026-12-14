@@ -1731,6 +1731,12 @@
     "staleResults": "Les résultats affichés sont ceux du dernier calcul.",
     "howTo": "Remplissez les cases mises en évidence : les formules du modèle calculent le reste, avec les impôts en vigueur. Le fichier Excel téléchargé contient vos données.",
     "howToNoTaxes": "Remplissez les cases mises en évidence : les formules du modèle calculent le reste. Le fichier Excel téléchargé contient vos données.",
+    "help": {
+      "hint": "Vous ne savez pas ce qu'est une valeur ? Appuyez sur le « ? » à côté : il vous l'explique avec l'exemple de Nicolás.",
+      "about": "Ce qu'est « {{label}} »",
+      "example": "L'exemple de Nicolás",
+      "lesson": "Leçon {{number}}"
+    },
     "moreTitle": "Autres modèles pour ce module",
     "moreLead": "En Excel : téléchargez-les et travaillez avec vos données.",
     "professional": {

@@ -1277,6 +1277,24 @@ body {
   touch-action: manipulation;
 }
 
+/* The «?» beside a value of a template (CellHelp) is 18px to the eye and
+   40px to a finger: the rest of its target is around it, unseen (12px from
+   the inside of its 1px border). */
+@media (pointer: coarse) {
+  .cell-help::before {
+    content: '';
+    position: absolute;
+    inset: -12px;
+  }
+
+  /* The lesson's link inside its card: a line of text, 40px to a finger. */
+  .cell-help-lesson::before {
+    content: '';
+    position: absolute;
+    inset: -8px -12px;
+  }
+}
+
 /* iOS zooms into a field written under 16px, and stays zoomed when the field
    is left. On a touch screen every field is 16px; with a mouse they keep the
    size of their design. */

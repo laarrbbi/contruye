@@ -238,6 +238,18 @@ makes that work lives in `docker/mysql-test/`.
   an Arabic keyboard («١٢٥٠») are read too. A template's sheet is Spanish and is laid out left to
   right in every language (`lang="es" dir="ltr"`, as the player does with a Spanish lesson); the
   page's own messages inside it keep the page's direction.
+- The «?» beside each value of the six included calculators (`TemplateHelp`,
+  `config/template_help.php`: cell → lesson; `lang/<locale>/template_help.php`; web `CellHelp`):
+  what the value is, for someone who has never built anything, and Nicolás's figure for it. Ours,
+  shown beside the template's label, never in its place (constitution II, amendment 2026-12-14).
+  `what` carries no rate and no amount; `example` takes `{B5}` from Nicolás's run of the template
+  (`config/assistant_examples.php`) and any other figure from its lesson: `TemplateHelpTest` checks
+  each against the lesson's text, every value of every sheet for its «?», and every language
+  against the Spanish (figures, acronyms, the sheet's own words). Served inside
+  `SmallTemplateController::show` (`ayuda`), behind the module's gate; a language that lacks one
+  text falls back to Spanish for that template, and the card says so. A row's «?» is keyed by its
+  value cell (B5; C5 in the «números gordos»), a table column's by its heading cell (Plantilla 4:
+  A4 to G4).
 - Request limits: `throttle:20,1` on a route counts that route's requests only, per person
   (`App\Http\Middleware\ThrottlePerRoute`, the `throttle` alias). Laravel's own counts every such
   limit of a person on one counter: typing twenty figures in a template refused its Excel, reading

@@ -11,6 +11,7 @@ import {
   type SmallTemplateResult,
   type TemplateKey,
 } from '@/api/templates'
+import { CellHelp, WithHelp } from '@/components/templates/CellHelp'
 import { LegalParametersPanel } from '@/components/templates/LegalParametersPanel'
 import { Button } from '@/components/ui/button'
 import { useNumberField } from '@/hooks/useNumberField'
@@ -178,8 +179,21 @@ function InputCell({
  * A cell is read as Excel reads it: a figure as it is written in Spain
  * («1.250.000,50»), shown back grouped once the cell is left, and an emptied
  * cell as empty (zero for a figure), never as the example it replaced.
+ *
+ * Beside the name of each value, a «?» (CellHelp): what the value is, for
+ * someone who has never seen it, and Nicolás's figure for it. In a table (the
+ * chapters of Plantilla 4) the «?» is on each column's heading.
  */
-export function SmallTemplateCalculator({ slug, templateKey }: { slug: string; templateKey: TemplateKey }) {
+export function SmallTemplateCalculator({
+  slug,
+  templateKey,
+  helpHint = true,
+}: {
+  slug: string
+  templateKey: TemplateKey
+  /** Whether to say what the «?» are for: once a page, above its first sheet. */
+  helpHint?: boolean
+}) {
   const { t } = useTranslation()
   const template = useSmallTemplate(slug, templateKey)
   const calculate = useCalculateSmallTemplate(slug, templateKey)
@@ -347,6 +361,7 @@ export function SmallTemplateCalculator({ slug, templateKey }: { slug: string; t
   const flagged = [...invalid].filter((cell) => cell !== editing)
   const stale = failure !== null || flagged.length > 0
   const retry = () => setAttempt((n) => n + 1)
+  const help = template.data?.ayuda ?? null
   const edit = (address: string) => (value: string) => setValues((prev) => ({ ...(prev ?? {}), [address]: value }))
   const editingOf = (address: string) => (on: boolean) => setEditing((current) => (on ? address : current === address ? null : current))
 
@@ -382,6 +397,7 @@ export function SmallTemplateCalculator({ slug, templateKey }: { slug: string; t
         </span>
       </div>
       {downloadError && <p className="text-sm text-destructive">{t('templates.downloadError')}</p>}
+      {help && helpHint && <p className="text-sm text-muted-foreground">{t('templates.help.hint')}</p>}
 
       {/* The sheet is Spanish and is laid out as its Excel, left to right, on an Arabic page too: mirrored, its
           «¿…?» and the «€» after a figure changed sides. */}
@@ -452,6 +468,14 @@ export function SmallTemplateCalculator({ slug, templateKey }: { slug: string; t
                 // column it was cut to «Comunidad», Madrid's or Navarra's.
                 const stacked = only && isList(only) && !isYesNo(only) ? only : undefined
                 const label = grid.cells.get(`${row}:${grid.first}`)
+                // The row's «?» is that of its value: the first cell after the name that has one
+                // (B5; C5 in the «números gordos»). A chapter of Plantilla 4 has none: its columns do.
+                const helped = header
+                  ? undefined
+                  : grid.cols
+                      .filter((col) => col > grid.first)
+                      .map((col) => help?.celdas[`${String.fromCharCode(64 + col)}${row}`])
+                      .find(Boolean)
                 const cellsOfRow = (
                   <tr key={row} className={cn('align-middle', stacked && 'max-sm:hidden')}>
                     {grid.cols.map((col) => {
@@ -462,6 +486,7 @@ export function SmallTemplateCalculator({ slug, templateKey }: { slug: string; t
                       const figure = grid.figures.has(col)
                       const aside = grid.asides.has(col)
                       const Tag = header ? 'th' : 'td'
+                      const cellHelp = header ? help?.celdas[address] : col === grid.first ? helped : undefined
                       return (
                         <Tag
                           key={col}
@@ -495,6 +520,10 @@ export function SmallTemplateCalculator({ slug, templateKey }: { slug: string; t
                               onChange={edit(address)}
                               onEditing={editingOf(address)}
                             />
+                          ) : help && cellHelp && text !== '' ? (
+                            <WithHelp text={text}>
+                              <CellHelp label={text} help={cellHelp} language={help.idioma} />
+                            </WithHelp>
                           ) : (
                             text
                           )}
@@ -513,7 +542,17 @@ export function SmallTemplateCalculator({ slug, templateKey }: { slug: string; t
                     {cellsOfRow}
                     <tr className="sm:hidden">
                       <td colSpan={grid.cols.length} className="border-b border-foreground/[0.06] px-4 py-2">
-                        <span className="block">{label ? formatCellValue(label.value, label.nf) : stacked.etiqueta}</span>
+                        <span className="block">
+                          {help && helped ? (
+                            <WithHelp text={label ? formatCellValue(label.value, label.nf) : stacked.etiqueta}>
+                              <CellHelp label={label ? formatCellValue(label.value, label.nf) : stacked.etiqueta} help={helped} language={help.idioma} />
+                            </WithHelp>
+                          ) : label ? (
+                            formatCellValue(label.value, label.nf)
+                          ) : (
+                            stacked.etiqueta
+                          )}
+                        </span>
                         {note && <span className="mt-1 block text-xs leading-snug text-muted-foreground">{note}</span>}
                         <span className="mt-2 block">
                           <InputCell

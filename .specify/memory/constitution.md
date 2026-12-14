@@ -79,6 +79,20 @@ viviendas».
   that contradicts a quiz's key moves the key with it (the pre-sales answer); one that touches
   passages the notes do not name is listed there, not spread. The instructor's next package starts
   from these files.
+- **Amendment (2026-12-14, owner's decision).** Each value of the six included calculators
+  (Plantilla 1 to 5 and the professional's «números gordos») has a «?» beside its name: what the
+  value is, told to someone who has never built anything, and Nicolás's own figure for it with
+  the lesson that tells it (`TemplateHelp`, `lang/*/template_help.php`, web `CellHelp`). The
+  words are ours, written at the owner's request, and stand beside the template's label, never in
+  its place: no label, formula or value of a template changes, and the Excel a student downloads
+  carries none of them. An explanation states no rate and no amount of its own (a legal figure is
+  the template's «Parámetros legales» or the lesson's); an example quotes only cells of Nicolás's
+  run of the template and figures its lesson gives, each one checked against the lesson's text
+  (`TemplateHelpTest`). In the other languages they are our translation, a draft like every
+  translation here, with the Spanish figures, acronyms and sheet words kept; where a language
+  does not yet explain every value of a template the card shows the Spanish and says so. They
+  travel with the template, behind its module's gate (principle III): the public sample of
+  Plantilla 1 carries none.
 - Passages marked "pendiente de validar / verificar / confirmar" (or "por validar…") keep an
   admin-only A VALIDAR badge and appear in `content-review.md`. **They are never deleted to tidy
   the text.** The delivered text has none.
@@ -197,4 +211,4 @@ rules. They were written about Ebni Academy, before the Spanish adaptation: thei
 behaviours still match, their Algerian specifics (dinars, Chargily, CCP, wilayas, French and
 Arabic) do not. Read them before arguing with one.
 
-**Version**: 2.3.0 (Spanish edition, course package 5.1) | **Ratified**: 2026-09-26 | **Last Amended**: 2026-11-20
+**Version**: 2.4.0 (Spanish edition, course package 5.1) | **Ratified**: 2026-09-26 | **Last Amended**: 2026-12-14

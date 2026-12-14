@@ -35,6 +35,25 @@ export interface LegalParametersView {
   reviewed_at: string | null
 }
 
+/**
+ * The «?» of one value of a template: what the value is, Nicolás's figure for
+ * it and the lesson that tells it. Written by us (App\\Support\\Financials\\TemplateHelp),
+ * shown beside the template's own label, never in its place.
+ */
+export interface CellHelpText {
+  que: string
+  ejemplo: string | null
+  /** «1.4»: the lesson the example's figures are in. */
+  leccion: string | null
+}
+
+export interface TemplateHelpView {
+  /** The language the explanations are in: the reader's, or «es» while theirs is not complete. */
+  idioma: string
+  /** By the value's cell (B5), or by a column's heading cell in a table (C4). */
+  celdas: Record<string, CellHelpText>
+}
+
 export interface SmallTemplateSummary {
   /** The number ('1' to '5') of a small template, or the id of the professional's («numeros_gordos_solar»). */
   key: string
@@ -58,6 +77,8 @@ export interface SmallTemplate {
   entradas: SmallTemplateInput[]
   /** None for a template with no taxes in it (the «números gordos»). */
   legal: LegalParametersView | null
+  /** The «?» beside each value. */
+  ayuda: TemplateHelpView | null
 }
 
 export interface SmallTemplateResult {

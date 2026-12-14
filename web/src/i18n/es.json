@@ -1731,6 +1731,12 @@
     "staleResults": "Los resultados que ves son los del último cálculo.",
     "howTo": "Rellena las casillas resaltadas: el resto lo calculan las fórmulas de la plantilla, con los impuestos vigentes. El Excel que descargas lleva tus datos.",
     "howToNoTaxes": "Rellena las casillas resaltadas: el resto lo calculan las fórmulas de la plantilla. El Excel que descargas lleva tus datos.",
+    "help": {
+      "hint": "¿No sabes qué es un valor? Pulsa el «?» que tiene al lado: te lo explica con el ejemplo de Nicolás.",
+      "about": "Qué es «{{label}}»",
+      "example": "El ejemplo de Nicolás",
+      "lesson": "Lección {{number}}"
+    },
     "moreTitle": "Más plantillas para este módulo",
     "moreLead": "En Excel: descárgalas y trabaja con tus datos.",
     "professional": {

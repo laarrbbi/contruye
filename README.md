@@ -267,6 +267,13 @@ construye una vez y lo devuelve a su estado inicial antes de cada cálculo) y qu
 
 - **Plantillas pequeñas** (incluidas): en los módulos 1, 2, 5, 7 y 8, para quien tiene el módulo. La
   hoja de la plantilla tal como es en Excel, con sus casillas de entrada; el resto lo calcula el motor.
+- **El «?» de cada valor** (las seis calculadoras incluidas): junto al nombre de cada casilla y de cada
+  resultado, qué es ese valor, contado a quien nunca ha construido, y la cifra de Nicolás con la lección
+  que la cuenta (`App\Support\Financials\TemplateHelp`, `api/config/template_help.php`,
+  `api/lang/*/template_help.php`; en la web, `CellHelp`). Los textos son nuestros y van al lado de la
+  etiqueta de la plantilla, nunca en su lugar: no llevan tipos ni importes propios, y cada cifra del
+  ejemplo se comprueba contra el texto de su lección (`TemplateHelpTest`). Viajan con la plantilla,
+  detrás del acceso de su módulo. En los otros cinco idiomas son traducción nuestra, en borrador.
 - **Plantilla profesional** (Financials, el extra): no entra en ningún plan del curso ni en el acceso
   completo; se compra aparte, a su precio y sin cupones, solo cuando el administrador la pone a la
   venta (`/admin/templates`). **Sale desactivada:** el profesional tiene que revisar la plantilla

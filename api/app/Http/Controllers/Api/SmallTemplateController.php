@@ -11,6 +11,7 @@ use App\Services\LegalParameters;
 use App\Services\ReferenceValues;
 use App\Services\TemplateEngine;
 use App\Support\Financials\TemplateCatalog;
+use App\Support\Financials\TemplateHelp;
 use App\Support\Financials\XlsxFiller;
 use App\Support\Financials\XlsxFormats;
 use Illuminate\Http\JsonResponse;
@@ -25,7 +26,9 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  * generated from the template's dictionary and calculated by the package's
  * engine (with the legal parameters in force, where the template has them),
  * and the template in Excel with the student's inputs. Each is for the
- * owners of its module.
+ * owners of its module, and so is the «?» beside each of its values
+ * (TemplateHelp): what the value is and Nicolás's figure for it, which is the
+ * lessons' text.
  */
 class SmallTemplateController extends Controller
 {
@@ -35,6 +38,7 @@ class SmallTemplateController extends Controller
         private readonly TemplateEngine $engine,
         private readonly LegalParameters $legal,
         private readonly ReferenceValues $reference,
+        private readonly TemplateHelp $help,
     ) {}
 
     /** The calculators, with the module each belongs to and whether this student has it. */
@@ -83,6 +87,9 @@ class SmallTemplateController extends Controller
             // What the template applies: read only, with the date of the last
             // review. None for a template with no taxes in it.
             'legal' => $catalog->calculatorHasLegalSheet($template) ? $this->legal->view() : null,
+            // The «?» beside each value: ours, in the reader's language, with
+            // the course's example. Behind the same gate as the template.
+            'ayuda' => $this->help->calculator($key, app()->getLocale()),
         ]]);
     }
 

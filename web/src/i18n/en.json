@@ -1731,6 +1731,12 @@
     "staleResults": "The results you see are from the last calculation.",
     "howTo": "Fill in the highlighted cells: the template's formulas calculate the rest, with the taxes in force. The Excel file you download carries your figures.",
     "howToNoTaxes": "Fill in the highlighted cells: the template's formulas calculate the rest. The Excel file you download carries your figures.",
+    "help": {
+      "hint": "Not sure what a value is? Press the “?” beside it: it explains it with Nicolás's example.",
+      "about": "What “{{label}}” is",
+      "example": "Nicolás's example",
+      "lesson": "Lesson {{number}}"
+    },
     "moreTitle": "More templates for this module",
     "moreLead": "In Excel: download them and work with your own figures.",
     "professional": {
