@@ -114,7 +114,7 @@ final class Retriever
                 ->where('assistant_postings.locale', $loc)
                 ->whereIn('assistant_postings.term', $terms))
                 ->get(['assistant_postings.term', 'assistant_postings.chunk_id', 'assistant_postings.tf', 'assistant_postings.title_tf', 'assistant_postings.lead_tf', 'assistant_chunks.length',
-                    'assistant_chunks.source_type', 'assistant_chunks.source_id', 'assistant_chunks.module_id', 'assistant_chunks.province_id',
+                    'assistant_chunks.source_type', 'assistant_chunks.source_id', 'assistant_chunks.module_id', 'assistant_chunks.lesson_id', 'assistant_chunks.province_id',
                     'assistant_chunks.access', 'assistant_chunks.title']);
 
             $df = $postings->countBy('term');
@@ -132,6 +132,26 @@ final class Retriever
 
         foreach ($exclude as $id) {
             unset($scores[$id]);
+        }
+        // A lesson's pieces are read as the lesson is now, not as it was when
+        // the index was built: made free or paid since, or deleted (gone).
+        $lessons = LessonAccess::current(array_values(array_unique(array_map('intval', array_filter(
+            array_map(fn ($id) => $meta[$id]->lesson_id, array_keys($scores)),
+            fn ($lessonId) => $lessonId !== null,
+        )))));
+        foreach (array_keys($scores) as $id) {
+            $row = $meta[$id];
+            if ($row->lesson_id === null) {
+                continue;
+            }
+            $now = $lessons[(int) $row->lesson_id] ?? null;
+            if ($now === null) {
+                unset($scores[$id]);
+
+                continue;
+            }
+            $row->access = $now['access'];
+            $row->module_id = $now['module_id'];
         }
         // What the student may not read never competes (Scope is the one gate).
         foreach ($scores as $id => $score) {
@@ -201,8 +221,8 @@ final class Retriever
                 'title' => (string) $chunk->title,
                 'path' => $chunk->path,
                 'text' => (string) $chunk->text,
-                'access' => (string) $chunk->access,
-                'module_id' => $chunk->module_id === null ? null : (int) $chunk->module_id,
+                'access' => (string) $meta[$id]->access,
+                'module_id' => $meta[$id]->module_id === null ? null : (int) $meta[$id]->module_id,
                 'kind' => (string) $chunk->source_type,
                 'score' => round($scores[$id], 4),
             ];

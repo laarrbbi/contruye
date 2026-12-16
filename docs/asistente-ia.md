@@ -52,8 +52,11 @@ pregunta → disponibilidad → una pregunta a la vez → filtro de entrada → 
 - **La búsqueda** (`Retriever`, `Tokenizer`): BM25 sobre MySQL (y sobre el SQLite de la vista
   previa), en el idioma del alumno y en español, quedándose solo con lo que el alumno puede leer:
   la misma puerta que el reproductor (`Scope`: los módulos comprados, las lecciones gratuitas; los
-  documentos según su acceso; las oficinas, su provincia). Ningún servicio externo de *embeddings*
-  ve el curso. El modelo puede buscar otra vez con su herramienta, en español. Lo que hace que los
+  documentos según su acceso; las oficinas, su provincia). Quién puede leer los trozos de una
+  lección se lee de la lección en cada búsqueda (`LessonAccess`), no de cuando se hizo el índice:
+  una lección que el admin hace gratuita o de pago, o borra, se sigue al momento, sin índice nuevo
+  ni evaluación nueva, y la caché de preguntas frecuentes cambia de clave. Ningún servicio externo
+  de *embeddings* ve el curso. El modelo puede buscar otra vez con su herramienta, en español. Lo que hace que los
   seis trozos que acompañan a la pregunta sean los buenos:
   - las palabras pesan según lo que **ese** alumno puede leer (las oficinas de las otras 51
     provincias no cuentan, o «registro» y «ayuntamiento» no pesarían nada para nadie);

@@ -37,6 +37,8 @@ use Illuminate\Support\Facades\Lang;
  * Read from the database, so it is the text the student reads, translations
  * included; rebuilt whole by `php artisan assistant:index`, which records its
  * version: the frequent-question cache and the evaluation gate follow it.
+ * Who may read a lesson's pieces is read again at each search (LessonAccess):
+ * a lesson made free or paid, or deleted, is followed at once.
  */
 final class Indexer
 {
@@ -140,7 +142,7 @@ final class Indexer
                     }
                     $title = $this->moduleLabel($module, $locale).' · '.($lesson->{'title_'.$locale} ?: $lesson->title_es);
                     foreach ($this->split((string) $text) as $part) {
-                        $pieces[] = $this->piece($locale, 'lesson', $lesson->id, $module->id, $lesson->id, $lesson->is_free_preview ? 'free' : $access, $title, "/learn/{$course->slug}/lessons/{$lesson->id}", $part);
+                        $pieces[] = $this->piece($locale, 'lesson', $lesson->id, $module->id, $lesson->id, LessonAccess::rule((bool) $lesson->is_free_preview, $module->isFinancials()), $title, "/learn/{$course->slug}/lessons/{$lesson->id}", $part);
                     }
                 }
             }
@@ -218,7 +220,7 @@ final class Indexer
                 $lines = array_map(fn (array $link) => '- '.$link['name'].(($link['mention'] ?? '') !== '' && ! str_contains((string) $link['name'], (string) $link['mention']) ? ' («'.$link['mention'].'» en la lección)' : '').': '.$link['url'], $links);
                 $text = "**Páginas web oficiales que nombra la Lección {$number}** (la web de cada organismo o empresa, con su dirección comprobada):\n".implode("\n", $lines);
                 foreach ($this->split($text) as $part) {
-                    $pieces[] = $this->piece('es', 'links', $lesson->id, $module->id, $lesson->id, $lesson->is_free_preview ? 'free' : ($module->isFinancials() ? 'financials' : 'module'),
+                    $pieces[] = $this->piece('es', 'links', $lesson->id, $module->id, $lesson->id, LessonAccess::rule((bool) $lesson->is_free_preview, $module->isFinancials()),
                         $this->moduleLabel($module).' · '.$lesson->title_es.' · Páginas web oficiales', "/learn/{$course->slug}/lessons/{$lesson->id}", $part);
                 }
             }

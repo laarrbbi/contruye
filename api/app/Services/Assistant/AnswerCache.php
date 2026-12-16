@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\DB;
  * The key carries everything an answer depends on: the question, the
  * language, the reader's scope (so an answer built from a module never
  * reaches someone who has not bought it), the prompt, the models, the course
- * index and the legal parameters in force. A change to any of them is a new
- * key: nothing stale is served. Never for a follow-up (it depends on the
+ * index, who may read each lesson now (LessonAccess: a lesson made free or
+ * paid, or deleted, since the index was built) and the legal parameters in
+ * force. A change to any of them is a new key: nothing stale is served. Never for a follow-up (it depends on the
  * conversation) or for an answer that ran a template (it holds the student's
  * own figures).
  */
@@ -29,6 +30,7 @@ final class AnswerCache
             $locale,
             $scope->signature(),
             $this->availability->versionKey(),
+            LessonAccess::fingerprint(),
             $this->availability->legalVersion(),
         ]));
     }

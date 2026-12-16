@@ -608,3 +608,59 @@ it('serves its coming-soon page to search engines in every language, lists it, a
     $this->postJson('/api/newsletter', ['email' => 'ia@example.es', 'source' => 'assistant'])->assertStatus(202);
     expect(NewsletterSubscriber::query()->sole()->source)->toBe('assistant');
 });
+
+it('stops giving a lesson the admin takes out of the free sample, at once and from the cache too', function () {
+    [$course, $one, $two] = assistantCourse();
+    $fake = openAssistant();
+    $admin = User::factory()->admin()->create();
+    $sample = Lesson::query()->where('title_es', 'like', 'Lección 2.2%')->firstOrFail();
+    $version = app(Availability::class)->versionKey();
+    $question = '¿Qué dice el avance gratuito del módulo?';
+
+    // Free: a student of Module 1 reads it, and the answer is kept for the next one.
+    $fake->push(FakeLlm::text('El avance lo dice [1].'));
+    ask(assistantStudent($course, $one), $question)->assertCreated();
+    expect(FakeLlm::lastUserText($fake->requests[0]))->toContain('rubí')
+        ->and(ask(assistantStudent($course, $one), $question)->json('data.answer.route'))->toBe('cache');
+
+    // The admin makes it a paid lesson of Module 2, as the player then does.
+    $this->actingAs($admin)->putJson("/api/admin/lessons/{$sample->id}", ['title_es' => $sample->title_es, 'is_free_preview' => false])->assertOk();
+
+    $moduleOne = Scope::for(assistantStudent($course, $one), $course);
+    expect(collect(app(Retriever::class)->search('rubí avance', 'es', $moduleOne, 10))->pluck('text')->implode(' '))->not->toContain('rubí');
+
+    $fake->push(FakeLlm::text('No lo encuentro en tu parte del curso.'));
+    $after = ask(assistantStudent($course, $one), $question)->assertCreated();
+    expect($after->json('data.answer.route'))->not->toBe('cache')
+        ->and($fake->requests)->toHaveCount(2)
+        ->and(FakeLlm::lastUserText($fake->requests[1]))->not->toContain('rubí')
+        ->and(collect($after->json('data.answer.sources'))->pluck('title')->implode(' '))->not->toContain('Lección 2.2');
+
+    // Its owners still read it; and the index, its version and the evaluation pass stand.
+    expect(collect(app(Retriever::class)->search('rubí', 'es', Scope::for(assistantStudent($course, $two), $course), 10))->pluck('text')->implode(' '))->toContain('rubí')
+        ->and(app(Availability::class)->versionKey())->toBe($version);
+
+    // Made free again: free again.
+    $this->actingAs($admin)->putJson("/api/admin/lessons/{$sample->id}", ['title_es' => $sample->title_es, 'is_free_preview' => true])->assertOk();
+    expect(collect(app(Retriever::class)->search('rubí', 'es', $moduleOne, 10))->pluck('text')->implode(' '))->toContain('rubí');
+});
+
+it('stops giving a lesson the admin deletes, at once and from the cache too', function () {
+    [$course, , $two] = assistantCourse();
+    $fake = openAssistant();
+    $admin = User::factory()->admin()->create();
+    $lesson = Lesson::query()->where('title_es', 'like', 'Lección 2.1%')->firstOrFail();
+    $question = '¿Cuál es el coste de construcción por metro cuadrado?';
+
+    $fake->push(FakeLlm::text('Lo dice la lección [1].'));
+    ask(assistantStudent($course, $two), $question)->assertCreated();
+    expect(FakeLlm::lastUserText($fake->requests[0]))->toContain('esmeralda');
+
+    $this->actingAs($admin)->deleteJson("/api/admin/lessons/{$lesson->id}")->assertNoContent();
+
+    $fake->push(FakeLlm::text('No lo encuentro.'));
+    $after = ask(assistantStudent($course, $two), $question)->assertCreated();
+    expect($after->json('data.answer.route'))->not->toBe('cache')
+        ->and(FakeLlm::lastUserText($fake->requests[1]))->not->toContain('esmeralda')
+        ->and(collect(app(Retriever::class)->search('esmeralda', 'es', Scope::for($admin, $course), 10))->pluck('text')->implode(' '))->not->toContain('esmeralda');
+});

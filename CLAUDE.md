@@ -147,7 +147,7 @@ makes that work lives in `docker/mysql-test/`.
   budget of history, tool rounds and output (`assistant.models`). What a question costs and why:
   the doc's «Lo que cuesta una respuesta». RAG over the course index (`assistant:index`; never
   quizzes or the exam), BM25 (`Retriever`, `Tokenizer`, `Chunker`) filtered by the player's gate
-  (`Scope`); the index also holds the seven templates (`TemplateKnowledge`: cells, every formula,
+  (`Scope`; a lesson's pieces by the lesson as it is now, `LessonAccess`); the index also holds the seven templates (`TemplateKnowledge`: cells, every formula,
   Nicolás's worked example from `config/assistant_examples.php`, whose figures
   `AssistantIndexTest` finds in the lessons) behind their module's gate, the professional template
   (inputs, results, the 24-home example) behind the extra's, the Anexo A offices of each province,
