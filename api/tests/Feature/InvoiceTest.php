@@ -7,6 +7,7 @@ use App\Models\Invoice;
 use App\Models\Module;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\InvoiceBuilder;
 use App\Services\SpanishNumberSpeller;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -87,18 +88,61 @@ it('computes the net/IVA breakdown from IVA-inclusive amounts, exactly', functio
 
     $data = $response->json('data');
 
-    // 3 lines at 49 € IVA included → unit net = round(4 900 / 1.21) = 4 050 c.
-    expect($data['lines'])->toHaveCount(3)
-        ->and($data['lines'][0]['unit_net_c'])->toBe(4050)
-        ->and($data['subtotal_net_c'])->toBe(3 * 4050)
-        // Discount 15 € IVA included → 12,40 € net.
-        ->and($data['discount_net_c'])->toBe(1240)
-        ->and($data['total_net_c'])->toBe(3 * 4050 - 1240)
-        // Net + IVA must equal what was actually paid, to the cent.
+    // 3 lines at 49 € IVA included: each 4 900 / 1.21 = 4 049,59 c, and together
+    // 14 700 / 1.21 = 12 148,76 c → 12 149, so two lines carry 4 050 and one 4 049.
+    expect(array_column($data['lines'], 'unit_net_c'))->toBe([4050, 4050, 4049])
+        ->and($data['subtotal_net_c'])->toBe(12149)
+        // Paid 132 €: the base is 13 200 / 1.21 = 10 909,09 c → 109,09 €, the discount the rest.
+        ->and($data['total_net_c'])->toBe(10909)
+        ->and($data['discount_net_c'])->toBe(12149 - 10909)
+        // Net + IVA is what was actually paid, to the cent, and the IVA is 21 % of the base.
+        ->and($data['iva_c'])->toBe(2291)
         ->and($data['total_net_c'] + $data['iva_c'])->toBe(13200)
-        ->and($data['iva_c'])->toBe(2290)
         ->and($data['total_gross_c'])->toBe(13200)
         ->and($data['number'])->toBe('FAC-'.now()->year.'-00001');
+});
+
+it('prints a base whose IVA is the rate applied to it, on one line or many (C69)', function () {
+    $builder = new InvoiceBuilder;
+    $checked = 0;
+
+    // Module orders of 1 to 12 lines at the catalogue's prices, paid in full or with the
+    // tier, campaign and coupon reductions combined, nothing included; at each IVA rate.
+    foreach ([0, 4, 10, 21] as $rate) {
+        foreach ([4400, 4900, 5500] as $unitC) {
+            foreach (range(1, 12) as $count) {
+                $lines = array_fill(0, $count, ['designation' => 'Módulo', 'unit_gross_c' => $unitC]);
+                $sumC = $count * $unitC;
+                foreach ([100, 90, 80, 72, 70, 63, 50, 0] as $paidPercent) {
+                    $paidC = intdiv($sumC * $paidPercent, 10000) * 100;
+                    $invoice = $builder->retotal($lines, (float) $rate, $paidC);
+
+                    // The base is the paid amount's net to the cent, the IVA the rest...
+                    expect($invoice['total_net_c'] + $invoice['iva_c'])->toBe($paidC)
+                        ->and(abs($invoice['total_net_c'] - $paidC * 100 / (100 + $rate)))->toBeLessThanOrEqual(0.5)
+                        // ...so the IVA is the rate applied to the base, to the cent.
+                        ->and(abs($invoice['iva_c'] - $invoice['total_net_c'] * $rate / 100))->toBeLessThan(1)
+                        // The lines are each their own net to the cent and add up to the subtotal;
+                        // the discount is what lies between the subtotal and the base.
+                        ->and(array_sum(array_column($invoice['lines'], 'total_net_c')))->toBe($invoice['subtotal_net_c'])
+                        ->and(abs($invoice['subtotal_net_c'] - $sumC * 100 / (100 + $rate)))->toBeLessThanOrEqual(0.5)
+                        ->and($invoice['subtotal_net_c'] - $invoice['discount_net_c'])->toBe($invoice['total_net_c'])
+                        ->and($invoice['discount_net_c'])->toBeGreaterThanOrEqual($paidPercent === 100 ? 0 : 1);
+                    foreach ($invoice['lines'] as $line) {
+                        expect(abs($line['total_net_c'] - $unitC * 100 / (100 + $rate)))->toBeLessThan(1);
+                    }
+                    if ($paidPercent === 100) {
+                        expect($invoice['discount_net_c'])->toBe(0);
+                    }
+                    $checked++;
+                }
+            }
+        }
+    }
+    expect($checked)->toBe(4 * 3 * 12 * 8);
+
+    // An invoice cannot bill more than its lines.
+    expect(fn () => $builder->retotal([['designation' => 'Módulo', 'unit_gross_c' => 5500]], 21.0, 5600))->toThrow(LogicException::class);
 });
 
 it('numbers invoices sequentially within a year', function () {
