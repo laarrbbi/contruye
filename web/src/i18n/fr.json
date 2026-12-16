@@ -56,6 +56,7 @@
     "resetLinkIncomplete": "Ce lien est incomplet. Demandez-en un nouveau : il vous arrivera par e-mail.",
     "requestNewLink": "Recevoir un nouveau lien",
     "invalidCredentials": "Identifiants incorrects.",
+    "sessionEnded": "Votre session a expiré. Reconnectez-vous pour reprendre là où vous en étiez.",
     "showPassword": "Afficher le mot de passe",
     "hidePassword": "Masquer le mot de passe",
     "strengthLabel": "Solidité",
@@ -667,7 +668,9 @@
         "orders": "Commandes",
         "noOrders": "Aucune commande.",
         "fullAccess": "Accès complet",
-        "modulesOwned": "{{owned}} sur {{total}} modules"
+        "modulesOwned": "{{owned}} sur {{total}} modules",
+        "closedOn": "Accès fermé le {{date}}",
+        "withExtra": "+ l'extra Financials"
       }
     },
     "reviews": {
@@ -1901,7 +1904,7 @@
     },
     "data": {
       "exportTitle": "Une copie de vos données",
-      "exportLead": "Un fichier avec votre compte, vos informations de facturation, vos commandes, vos modules et votre progression.",
+      "exportLead": "Un fichier avec tout ce que la plateforme conserve sur vous : votre compte et vos informations de facturation, vos commandes, vos modules et votre progression, vos tâches et scénarios, vos appareils et votre abonnement à la newsletter.",
       "export": "Télécharger mes données",
       "closeTitle": "Fermer votre compte",
       "closeLead": "Écrivez-nous et nous le fermons. Les factures émises sont conservées aussi longtemps que l'exige la réglementation fiscale."

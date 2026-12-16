@@ -4,6 +4,8 @@ use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\MeterCourseContent;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ThrottlePerRoute;
+use App\Support\ErrorMessages;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -11,6 +13,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -70,28 +73,39 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // A bare abort(403) / abort(404) sent {"message": ""} in production,
-        // and a missing route model leaked "No query results for model
-        // [App\\Models\\Order] 5". Explicit messages pass through untouched.
+        // What Laravel words itself reaches an API caller in the caller's
+        // language (App\Support\ErrorMessages). The language is read again
+        // here: a route that does not exist, a method it does not take, an
+        // expired form or maintenance refuse the request before SetLocale.
+
+        // A guest on a route behind auth:sanctum read «Unauthenticated.» in
+        // English on every page, although its translations were written.
+        // A browser following a link is still sent to the SPA's sign-in page.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if (! $request->expectsJson()) {
+                return null;
+            }
+
+            app()->setLocale(SetLocale::fromRequest($request));
+
+            return response()->json(['message' => __('Unauthenticated.')], 401);
+        });
+
+        // A bare abort(403) / abort(404) sent {"message": ""} in production, a
+        // missing route model leaked "No query results for model
+        // [App\Models\Order] 5", and the router's 404 and 405, an expired
+        // form (419) and maintenance (503) answered in English. The app's own
+        // messages pass untouched.
         $exceptions->render(function (HttpExceptionInterface $e, Request $request) {
             if (! $request->expectsJson()) {
                 return null;
             }
 
-            $message = $e->getMessage();
+            app()->setLocale(SetLocale::fromRequest($request));
 
-            if ($message !== '' && ! str_starts_with($message, 'No query results for model')) {
-                return null;
-            }
+            $message = ErrorMessages::forHttpException($e);
 
-            $generic = match ($e->getStatusCode()) {
-                401 => __('Unauthenticated.'),
-                403 => __('You do not have access to this.'),
-                404 => __('Not found.'),
-                default => null,
-            };
-
-            return $generic === null ? null : response()->json(['message' => $generic], $e->getStatusCode(), $e->getHeaders());
+            return $message === null ? null : response()->json(['message' => $message], $e->getStatusCode(), $e->getHeaders());
         });
 
         // Laravel's built-in 429 body is hardcoded English ("Too Many
@@ -100,6 +114,15 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json([
                 'message' => __('Too many attempts. Please try again in a moment.'),
             ], 429, $e->getHeaders());
+        });
+
+        // An error the code did not expect: {"message": "Server Error"}.
+        $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
+            if ($request->expectsJson()) {
+                app()->setLocale(SetLocale::fromRequest($request));
+            }
+
+            return ErrorMessages::forUnexpected($response);
         });
     })
     ->create();

@@ -14,7 +14,9 @@ import '@fontsource/cairo/arabic-700.css'
 import i18n, { i18nReady } from './i18n'
 import './index.css'
 import App from './App'
+import { whenSignedOut } from '@/api/client'
 import { prefetchBuyingPath } from '@/lib/buyingPath'
+import { markSessionEnded } from '@/lib/session'
 
 // After a deploy, a tab still open on the previous release asks for page chunks
 // that no longer exist. index.html is never cached, so one reload brings the
@@ -39,6 +41,16 @@ const queryClient = new QueryClient({
       retry: 1,
     },
   },
+})
+
+// A session that ended (two hours without a request, or the password changed
+// on another device): the API answers 401. The reader is shown signed out,
+// once, so a protected page sends them to the sign-in page, which says why,
+// and back.
+whenSignedOut(() => {
+  if (!queryClient.getQueryData(['user'])) return
+  markSessionEnded()
+  queryClient.setQueryData(['user'], null)
 })
 
 // Course titles, module titles and campaign labels come localized from the API

@@ -63,10 +63,10 @@ it('ignores the hidden field bots fill', function () {
 
 it('unsubscribes in one click, and a new sign-up starts over with a new link', function () {
     Mail::fake();
-    $subscriber = NewsletterSubscriber::query()->create(['email' => 'ana@example.es', 'status' => 'confirmed', 'token' => NewsletterSubscriber::newToken(), 'confirmed_at' => now()]);
+    $subscriber = NewsletterSubscriber::query()->create(['email' => 'ana@example.es', 'status' => 'confirmed', 'confirmed_at' => now()]);
     $old = $subscriber->token;
 
-    $this->postJson('/api/newsletter/unsubscribe', ['token' => $old])->assertOk()->assertJsonPath('data.status', 'unsubscribed');
+    $this->postJson('/api/newsletter/unsubscribe', ['token' => $subscriber->unsubscribe_token])->assertOk()->assertJsonPath('data.status', 'unsubscribed');
     expect($subscriber->fresh()->status)->toBe('unsubscribed');
 
     $this->postJson('/api/newsletter', ['email' => 'ana@example.es'])->assertStatus(202);
@@ -76,6 +76,94 @@ it('unsubscribes in one click, and a new sign-up starts over with a new link', f
 
     // The old link no longer does anything.
     $this->postJson('/api/newsletter/confirm', ['token' => $old])->assertNotFound();
+});
+
+it('never signs up again someone who left: an unsubscribe link does not confirm, nor does the old confirmation', function () {
+    // C77: one token served both links, and every newsletter carries the
+    // unsubscribe one; changing its action re-subscribed the address.
+    Mail::fake();
+    $admin = User::factory()->admin()->create();
+    $this->postJson('/api/newsletter', ['email' => 'marta@example.es'])->assertStatus(202);
+    $subscriber = NewsletterSubscriber::query()->sole();
+    $confirm = $subscriber->token;
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->postJson('/api/newsletter/confirm', ['token' => $confirm])->assertOk();
+
+    // The link the newsletters carry, as the owner's export writes it.
+    $csv = $this->actingAs($admin)->get('/api/admin/newsletter/export')->assertOk()->streamedContent();
+    preg_match('/action=unsubscribe&token=([A-Za-z0-9]{64})/', $csv, $link);
+    $unsubscribe = $link[1];
+    expect($unsubscribe)->not->toBe($confirm);
+
+    // While confirmed, it is no confirmation link either.
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.9'])->postJson('/api/newsletter/confirm', ['token' => $unsubscribe])->assertNotFound();
+
+    $this->travel(1)->day();
+    $this->postJson('/api/newsletter/unsubscribe', ['token' => $unsubscribe])->assertOk();
+    $left = $subscriber->fresh();
+
+    // Whoever holds a newsletter, or the old confirmation e-mail, cannot undo it.
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.9'])->postJson('/api/newsletter/confirm', ['token' => $unsubscribe])->assertNotFound();
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.9'])->postJson('/api/newsletter/confirm', ['token' => $confirm])->assertNotFound();
+
+    $after = $subscriber->fresh();
+    expect($after->status)->toBe('unsubscribed')
+        ->and($after->unsubscribed_at->equalTo($left->unsubscribed_at))->toBeTrue()
+        ->and($after->confirmed_ip)->toBe('203.0.113.7');
+
+    // A second click on the unsubscribe link answers the same.
+    $this->postJson('/api/newsletter/unsubscribe', ['token' => $unsubscribe])->assertOk()->assertJsonPath('data.status', 'unsubscribed');
+});
+
+it('keeps a consent as it was given, and the date its owner left when they come back', function () {
+    Mail::fake();
+    $this->postJson('/api/newsletter', ['email' => 'pablo@example.es'])->assertStatus(202);
+    $subscriber = NewsletterSubscriber::query()->sole();
+    $unsubscribe = $subscriber->unsubscribe_token;
+
+    // The confirmation clicked twice, the second time from elsewhere: the first stands.
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->postJson('/api/newsletter/confirm', ['token' => $subscriber->token])->assertOk();
+    $confirmedAt = $subscriber->fresh()->confirmed_at;
+    $this->travel(5)->minutes();
+    $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.9'])->postJson('/api/newsletter/confirm', ['token' => $subscriber->token])
+        ->assertOk()->assertJsonPath('data.status', 'confirmed');
+    expect($subscriber->fresh()->confirmed_ip)->toBe('203.0.113.7')
+        ->and($subscriber->fresh()->confirmed_at->equalTo($confirmedAt))->toBeTrue();
+
+    // They leave, then sign up again: the date they left stays on record.
+    $this->postJson('/api/newsletter/unsubscribe', ['token' => $unsubscribe])->assertOk();
+    $leftAt = $subscriber->fresh()->unsubscribed_at;
+    $this->travel(1)->day();
+    $this->postJson('/api/newsletter', ['email' => 'pablo@example.es'])->assertStatus(202);
+    $this->postJson('/api/newsletter/confirm', ['token' => $subscriber->fresh()->token])->assertOk();
+
+    $back = $subscriber->fresh();
+    expect($back->status)->toBe('confirmed')
+        ->and($back->unsubscribed_at?->equalTo($leftAt))->toBeTrue()
+        // The unsubscribe link of the newsletters they already have still works.
+        ->and($back->unsubscribe_token)->toBe($unsubscribe);
+    $this->postJson('/api/newsletter/unsubscribe', ['token' => $unsubscribe])->assertOk();
+    expect($subscriber->fresh()->status)->toBe('unsubscribed');
+});
+
+it('gives the addresses already subscribed two tokens, and their unsubscribe links keep working', function () {
+    // As the rows stood before: one token for both links.
+    $rows = collect(['pending', 'confirmed', 'unsubscribed'])->mapWithKeys(fn (string $status) => [$status => NewsletterSubscriber::query()->create(['email' => "{$status}@example.es", 'status' => $status])]);
+    $old = $rows->map(fn (NewsletterSubscriber $row) => $row->token);
+    $rows->each(fn (NewsletterSubscriber $row) => $row->forceFill(['unsubscribe_token' => $row->token])->save());
+
+    (require database_path('migrations/2026_12_16_130000_split_newsletter_tokens.php'))->splitTokens();
+
+    $pending = $rows['pending']->fresh();
+    $confirmed = $rows['confirmed']->fresh();
+    $unsubscribed = $rows['unsubscribed']->fresh();
+    // The pending address keeps the link of the e-mail it waits on.
+    expect($pending->token)->toBe($old['pending'])
+        ->and($pending->unsubscribe_token)->not->toBe($old['pending'])
+        // The links already in newsletters unsubscribe, and confirm nothing.
+        ->and($confirmed->unsubscribe_token)->toBe($old['confirmed'])
+        ->and($confirmed->token)->not->toBe($old['confirmed'])
+        ->and($unsubscribed->unsubscribe_token)->toBe($old['unsubscribed'])
+        ->and($unsubscribed->token)->toBeNull();
 });
 
 it('refuses an address that is not one', function () {

@@ -292,6 +292,12 @@ makes that work lives in `docker/mysql-test/`.
   (`throttle:api`, the whole API at 120 a minute; `auth`, `checkout`, `assistant`) keep their own
   keys. The language is read before anything can refuse a request (`SetLocale`, first in the
   middleware priority), so a 429 or a 404 is worded in the reader's language (`ErrorMessageTest`).
+  What Laravel words itself (a guest's 401, an unknown address, a method a route does not take,
+  an expired form's 419, maintenance, a file over the server's limit, «Server Error») becomes a
+  generic message in the reader's language (`App\Support\ErrorMessages`, the language read again
+  for what is refused before `SetLocale`); the app's own messages pass untouched. The SPA retries a
+  419 once with a new token, and a 401 shows the reader signed out: a protected page sends them to
+  the sign-in page, which says the session ended, and back (`web/src/lib/session.ts`).
 - The 7 templates included (package v5, `plantillas_pequenas/indice.json`): the 5 of CONSTRUYE and
   the professional's 2 in Module 1, on its «Plantilla» page under Plantilla 1: the «números gordos»
   (calculator and Excel) and the land management database (`base_datos_suelo.xlsx`, a download,

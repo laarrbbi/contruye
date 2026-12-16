@@ -4,11 +4,14 @@ namespace App\Providers;
 
 use App\Services\Assistant\AnthropicLlm;
 use App\Services\Assistant\Llm;
+use App\Support\Health;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
@@ -83,6 +86,10 @@ class AppServiceProvider extends ServiceProvider
                 'error' => $event->exception->getMessage(),
             ]);
         });
+
+        // `/up` answers 200 only when the app can serve and work: the database,
+        // the cache, its directories and a queue worker (App\Support\Health).
+        Event::listen(DiagnosingHealth::class, fn () => Health::check());
 
         // Nicolás: questions per student, per minute and per day (credits are the monthly ceiling).
         RateLimiter::for('assistant', function (Request $request) {

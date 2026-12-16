@@ -56,6 +56,7 @@
     "resetLinkIncomplete": "Este enlace está incompleto. Pide uno nuevo: te llegará por correo electrónico.",
     "requestNewLink": "Recibir un enlace nuevo",
     "invalidCredentials": "Credenciales incorrectas.",
+    "sessionEnded": "Tu sesión ha caducado. Inicia sesión de nuevo para continuar donde lo dejaste.",
     "showPassword": "Mostrar la contraseña",
     "hidePassword": "Ocultar la contraseña",
     "strengthLabel": "Solidez",
@@ -667,7 +668,9 @@
         "orders": "Pedidos",
         "noOrders": "Sin pedidos.",
         "fullAccess": "Acceso completo",
-        "modulesOwned": "{{owned}} de {{total}} módulos"
+        "modulesOwned": "{{owned}} de {{total}} módulos",
+        "closedOn": "Acceso cerrado el {{date}}",
+        "withExtra": "+ el extra Financials"
       }
     },
     "reviews": {
@@ -1901,7 +1904,7 @@
     },
     "data": {
       "exportTitle": "Una copia de tus datos",
-      "exportLead": "Un archivo con tu cuenta, tus datos de facturación, tus pedidos, tus módulos y tu progreso.",
+      "exportLead": "Un archivo con todo lo que la plataforma guarda de ti: tu cuenta y tus datos de facturación, tus pedidos, tus módulos y tu progreso, tus tareas y escenarios, tus dispositivos y tu suscripción al boletín.",
       "export": "Descargar mis datos",
       "closeTitle": "Cerrar tu cuenta",
       "closeLead": "Escríbenos y la cerramos. Las facturas emitidas se conservan el tiempo que exige la normativa fiscal."

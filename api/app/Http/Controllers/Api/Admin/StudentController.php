@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\LessonProgress;
 use App\Models\User;
+use App\Support\Account\CourseAccess;
 use App\Support\Like;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -62,18 +63,21 @@ class StudentController extends Controller
             'phone' => $user->phone,
             'locale' => $user->locale,
             'created_at' => $user->created_at?->toISOString(),
-            // One row per course, measured over the modules the student can
-            // actually open. Per-module buyers used to get one row per module,
-            // each reading "0 / 34 lecciones" against the whole course.
+            // One row per course, measured as the student's own dashboard
+            // measures it (CourseAccess): the course's own modules, Financials
+            // apart as the extra, and only the access still open. Per-module
+            // buyers used to get one row per module, each reading "0 / 34
+            // lecciones" against the whole course.
             'enrollments' => $user->enrollments->groupBy('course_id')->map(function ($rows) use ($completedLessonIds) {
                 $first = $rows->sortBy('created_at')->first();
                 $course = $first->course;
-                $wholeCourse = $rows->contains(fn ($row) => $row->module_id === null);
-                $ownedIds = $wholeCourse
-                    ? $course->modules->pluck('id')
-                    : $rows->pluck('module_id')->filter()->unique()->intersect($course->modules->pluck('id'));
+                $access = new CourseAccess($course->modules, $rows);
+                $active = $rows->filter(fn ($row) => $row->isActive());
 
-                $lessons = $course->modules->whereIn('id', $ownedIds)->flatMap->lessons;
+                // Progress over what can be watched; once a refund has closed
+                // every access, over what could be watched before.
+                $measured = $active->isEmpty() ? new CourseAccess($course->modules, $rows, closedToo: true) : $access;
+                $lessons = $course->modules->whereIn('id', $measured->ownedIds)->flatMap->lessons;
                 $done = $lessons->filter(fn ($lesson) => isset($completedLessonIds[$lesson->id]))->count();
 
                 return [
@@ -83,13 +87,16 @@ class StudentController extends Controller
                         'slug' => $course->slug,
                         'title' => $course->localizedTitle(),
                     ],
-                    'full_access' => $course->modules->isNotEmpty() && $ownedIds->count() >= $course->modules->count(),
-                    'owned_modules_count' => $ownedIds->count(),
-                    'total_modules_count' => $course->modules->count(),
-                    // Null when any row is open-ended; otherwise the latest end.
-                    'expires_at' => $rows->contains(fn ($row) => $row->expires_at === null)
+                    'full_access' => $access->full,
+                    'owned_modules_count' => $access->ownedIncludedCount(),
+                    'total_modules_count' => $access->includedIds->count(),
+                    'extra' => $access->extra,
+                    // Null when an open access never ends; otherwise its latest end.
+                    'expires_at' => $active->contains(fn ($row) => $row->expires_at === null)
                         ? null
-                        : $rows->max('expires_at')?->toISOString(),
+                        : $active->max('expires_at')?->toISOString(),
+                    // When the last access closed (a refund), if none is open.
+                    'closed_at' => $active->isEmpty() ? $rows->max('expires_at')?->toISOString() : null,
                     'progress_percent' => $lessons->count() > 0 ? (int) round($done / $lessons->count() * 100) : 0,
                     'completed_lessons' => $done,
                     'total_lessons' => $lessons->count(),

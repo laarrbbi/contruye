@@ -5,6 +5,15 @@ use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Foundation\MaintenanceMode;
+use Illuminate\Database\RecordsNotFoundException;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 
 /**
  * C31: every 403 and 404 says something, in the reader's language. A bare
@@ -74,3 +83,182 @@ it('says in the reader\'s language that requests came too fast', function () {
         ->assertStatus(429)
         ->assertExactJson(['message' => 'Demasiados intentos. Inténtalo de nuevo en un momento.']);
 });
+
+/*
+ * C101: what Laravel words itself answered in English on every page, and the
+ * SPA shows `message` as it comes: a guest's 401, an address no route
+ * answers, a method a route does not take, an expired form, maintenance, a
+ * file over the server's limit, an error nobody expected, the count of a
+ * form's other errors. Most of them are refused before the language is read.
+ */
+
+/** Laravel lets every form through in tests; this one checks, as production does. */
+class EnforcedCsrfInErrorMessageTest extends ValidateCsrfToken
+{
+    protected function runningUnitTests()
+    {
+        return false;
+    }
+}
+
+it('asks a guest to sign in, in the reader\'s language', function (string $locale, string $expected) {
+    $this->withHeader('Accept-Language', $locale)
+        ->getJson('/api/me')
+        ->assertUnauthorized()
+        ->assertExactJson(['message' => $expected]);
+})->with([
+    'es' => ['es', 'Inicia sesión para continuar.'],
+    'ar' => ['ar', 'سجّل الدخول للمتابعة.'],
+]);
+
+it('asks a student signed out by a password change on another device to sign in again', function () {
+    // The session is closed before the reader's language is read.
+    config(['sanctum.stateful' => ['localhost:5174']]);
+
+    $this->actingAs(User::factory()->create(), 'web')
+        ->withSession(['password_hash_web' => 'the hash of the password before the change'])
+        ->withHeaders(['Accept-Language' => 'ar', 'Origin' => 'http://localhost:5174'])
+        ->getJson('/api/me')
+        ->assertUnauthorized()
+        ->assertExactJson(['message' => 'سجّل الدخول للمتابعة.']);
+});
+
+it('words an address no route answers', function (string $locale, string $expected) {
+    $this->withHeader('Accept-Language', $locale)
+        ->getJson('/api/nope')
+        ->assertNotFound()
+        ->assertExactJson(['message' => $expected]);
+})->with([
+    'es' => ['es', 'No encontrado.'],
+    'ar' => ['ar', 'غير موجود.'],
+]);
+
+it('words a method a route does not take', function (string $locale, string $expected) {
+    $this->withHeader('Accept-Language', $locale)
+        ->getJson('/api/logout')
+        ->assertStatus(405)
+        ->assertHeader('Allow', 'POST')
+        ->assertExactJson(['message' => $expected]);
+})->with([
+    'es' => ['es', 'Esta acción no está disponible aquí.'],
+    'ar' => ['ar', 'هذا الإجراء غير متاح هنا.'],
+]);
+
+it('says a form whose session ended has expired', function (string $locale, string $expected) {
+    config([
+        'sanctum.stateful' => ['localhost:5174'],
+        'sanctum.middleware.validate_csrf_token' => EnforcedCsrfInErrorMessageTest::class,
+    ]);
+
+    // From the SPA's own address, so the session and its form token apply,
+    // and without the token the browser had from a session that ended.
+    $this->withHeaders(['Accept-Language' => $locale, 'Origin' => 'http://localhost:5174'])
+        ->postJson('/api/login', ['email' => 'alumna@example.es', 'password' => 'secreto-largo'])
+        ->assertStatus(419)
+        ->assertExactJson(['message' => $expected]);
+})->with([
+    'es' => ['es', 'Tu sesión ha caducado. Recarga la página e inténtalo de nuevo.'],
+    'ar' => ['ar', 'انتهت صلاحية جلستك. أعد تحميل الصفحة وحاول مرة أخرى.'],
+]);
+
+it('says the platform is unavailable during maintenance, and when to come back', function () {
+    $this->app->instance(MaintenanceMode::class, new class implements MaintenanceMode
+    {
+        public function activate(array $payload): void {}
+
+        public function deactivate(): void {}
+
+        public function active(): bool
+        {
+            return true;
+        }
+
+        public function data(): array
+        {
+            return ['retry' => 60];
+        }
+    });
+
+    $this->withHeader('Accept-Language', 'ru')
+        ->getJson('/api/courses')
+        ->assertStatus(503)
+        ->assertHeader('Retry-After', '60')
+        ->assertExactJson(['message' => 'Платформа сейчас недоступна. Попробуйте ещё раз через несколько минут.']);
+});
+
+it('says a file over the server\'s limit is too large', function () {
+    $this->call('POST', '/api/login', server: [
+        'CONTENT_LENGTH' => (string) (1024 ** 4),
+        'HTTP_ACCEPT' => 'application/json',
+        'HTTP_ACCEPT_LANGUAGE' => 'fr',
+    ])
+        ->assertStatus(413)
+        ->assertExactJson(['message' => 'Le fichier envoyé est trop volumineux.']);
+});
+
+it('answers an error nobody expected in the reader\'s language, without its detail', function () {
+    Exceptions::fake();
+    // Outside the API's middleware, as a session store that does not answer
+    // fails: before the reader's language is read.
+    Route::get('/api/test-only/unexpected', fn () => throw new RuntimeException('SQLSTATE[42S02]: the detail'));
+
+    $response = $this->withHeader('Accept-Language', 'uk')
+        ->getJson('/api/test-only/unexpected')
+        ->assertStatus(500)
+        ->assertExactJson(['message' => 'Сталася помилка на нашому боці. Спробуйте ще раз трохи згодом.']);
+
+    expect($response->getContent())->not->toContain('SQLSTATE');
+    // Still recorded for the team.
+    Exceptions::assertReported(RuntimeException::class);
+});
+
+it('words Laravel\'s other refusals in the reader\'s language', function (string $refusal, int $status, string $expected) {
+    Route::middleware('api')->get('/api/test-only/refused', fn () => match ($refusal) {
+        'form request' => throw new AuthorizationException,
+        'signed link' => throw new InvalidSignatureException,
+        'record' => throw new RecordsNotFoundException,
+        'unreadable' => throw new SuspiciousOperationException('Untrusted host'),
+        'bare 500' => abort(500),
+        'bare 502' => abort(502),
+    });
+
+    $this->withHeader('Accept-Language', 'es')
+        ->getJson('/api/test-only/refused')
+        ->assertStatus($status)
+        ->assertExactJson(['message' => $expected]);
+})->with([
+    'a form request that refuses' => ['form request', 403, 'No tienes acceso a este contenido.'],
+    'a signed link altered or expired' => ['signed link', 403, 'No tienes acceso a este contenido.'],
+    'a record that is not there' => ['record', 404, 'No encontrado.'],
+    'a request that cannot be read' => ['unreadable', 400, 'No se ha podido leer esta petición.'],
+    'a bare abort(500)' => ['bare 500', 500, 'Algo ha fallado por nuestra parte. Inténtalo de nuevo en un momento.'],
+    'a bare abort(502)' => ['bare 502', 502, 'Algo ha fallado por nuestra parte. Inténtalo de nuevo en un momento.'],
+]);
+
+it('counts a form\'s other errors in the reader\'s language', function (string $locale, int $errors, string $count) {
+    Route::middleware('api')->post('/api/test-only/invalid', function () use ($errors) {
+        $messages = [];
+        for ($i = 1; $i <= $errors; $i++) {
+            $messages["field{$i}"] = "Error {$i}.";
+        }
+
+        throw ValidationException::withMessages($messages);
+    });
+
+    $this->withHeader('Accept-Language', $locale)
+        ->postJson('/api/test-only/invalid')
+        ->assertUnprocessable()
+        ->assertJsonPath('message', "Error 1. {$count}");
+})->with([
+    'es, one more' => ['es', 2, '(y 1 error más)'],
+    'es, two more' => ['es', 3, '(y 2 errores más)'],
+    'fr, two more' => ['fr', 3, '(et 2 autres erreurs)'],
+    'ru, two more' => ['ru', 3, '(и ещё 2 ошибки)'],
+    'ru, five more' => ['ru', 6, '(и ещё 5 ошибок)'],
+    'ru, twenty-one more' => ['ru', 22, '(и ещё 21 ошибка)'],
+    'uk, five more' => ['uk', 6, '(і ще 5 помилок)'],
+    'ar, two more' => ['ar', 3, '(وخطآن آخران)'],
+    'ar, three more' => ['ar', 4, '(و3 أخطاء أخرى)'],
+    'ar, eleven more' => ['ar', 12, '(و11 خطأً آخر)'],
+    'ar, a hundred more' => ['ar', 101, '(و100 خطأ آخر)'],
+]);

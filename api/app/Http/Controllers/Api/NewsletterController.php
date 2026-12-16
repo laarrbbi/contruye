@@ -44,13 +44,16 @@ class NewsletterController extends Controller
             return $accepted;
         }
 
+        // A new address, or one that left and asks again: a new confirmation,
+        // with a token of its own. The date it left stays on record, and its
+        // unsubscribe link, already in its old newsletters, keeps working.
         if (! $subscriber->exists || $subscriber->status === 'unsubscribed') {
             $subscriber->fill([
                 'status' => 'pending',
                 'token' => NewsletterSubscriber::newToken(),
+                'unsubscribe_token' => $subscriber->unsubscribe_token ?? NewsletterSubscriber::newToken(),
                 'confirmed_at' => null,
                 'confirmed_ip' => null,
-                'unsubscribed_at' => null,
             ]);
         }
 
@@ -75,37 +78,47 @@ class NewsletterController extends Controller
         return $accepted;
     }
 
+    /**
+     * The confirmation e-mail's link. Only a pending address is confirmed (a
+     * confirmed one answers the same, and keeps its consent as it was); the
+     * link of an address that left is gone, and an unsubscribe link is not a
+     * confirmation link: nobody can sign someone up again who left.
+     */
     public function confirm(Request $request): JsonResponse
     {
-        $subscriber = $this->byToken($request);
+        $subscriber = $this->byToken($request, 'token');
 
-        if ($subscriber->status !== 'confirmed') {
+        if ($subscriber->status === 'pending') {
             $subscriber->update([
                 'status' => 'confirmed',
                 'confirmed_at' => now(),
                 'confirmed_ip' => $request->ip(),
-                'unsubscribed_at' => null,
             ]);
         }
 
         return response()->json(['data' => ['status' => 'confirmed', 'email' => $subscriber->email]]);
     }
 
+    /** Every newsletter's link: it unsubscribes, and the confirmation link dies with it. */
     public function unsubscribe(Request $request): JsonResponse
     {
-        $subscriber = $this->byToken($request);
+        $subscriber = $this->byToken($request, 'unsubscribe_token');
 
         if ($subscriber->status !== 'unsubscribed') {
-            $subscriber->update(['status' => 'unsubscribed', 'unsubscribed_at' => now()]);
+            $subscriber->update(['status' => 'unsubscribed', 'unsubscribed_at' => now(), 'token' => null]);
         }
 
         return response()->json(['data' => ['status' => 'unsubscribed', 'email' => $subscriber->email]]);
     }
 
-    private function byToken(Request $request): NewsletterSubscriber
+    /** @param  'token'|'unsubscribe_token'  $column */
+    private function byToken(Request $request, string $column): NewsletterSubscriber
     {
         $token = $request->validate(['token' => ['required', 'string', 'size:64']])['token'];
 
-        return NewsletterSubscriber::query()->where('token', $token)->firstOr(fn () => abort(404, __('This link is not valid any more.')));
+        return NewsletterSubscriber::query()
+            ->where($column, $token)
+            ->when($column === 'token', fn ($query) => $query->where('status', '!=', 'unsubscribed'))
+            ->firstOr(fn () => abort(404, __('This link is not valid any more.')));
     }
 }

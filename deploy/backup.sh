@@ -6,6 +6,9 @@
 # Bizum payment happened.
 #
 #   deploy/backup.sh
+#   deploy/backup.sh --database <label>
+#       the database only, as predeploy-<label>-<time>.sql.gz: deploy.sh takes
+#       it right before the migrations, labelled with the release it replaces
 #
 # cron (as the deploy user):
 #   30 2 * * * /var/www/construye/deploy/backup.sh >> /var/log/construye-backup.log 2>&1
@@ -29,7 +32,7 @@ KEEP_DAYS="${KEEP_DAYS:-30}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 
 env_get() {
-  grep -E "^$1=" "$API/.env" | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'
+  { grep -E "^$1=" "$API/.env" || true; } | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'
 }
 
 DB_HOST="$(env_get DB_HOST)"
@@ -42,8 +45,19 @@ export MYSQL_PWD="$(env_get DB_PASSWORD)"
 mkdir -p "$DEST"
 umask 077   # archives hold personal data and payment proofs
 
-DB_FILE="$DEST/db-$STAMP.sql.gz"
+MODE="${1:-}"
+if [ "$MODE" = "--database" ]; then
+  LABEL="${2:-}"
+  [[ "$LABEL" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Usage: deploy/backup.sh --database <label> (letters, digits, . _ -)" >&2; exit 2; }
+  DB_FILE="$DEST/predeploy-$LABEL-$STAMP.sql.gz"
+elif [ -n "$MODE" ]; then
+  echo "Usage: deploy/backup.sh [--database <label>]" >&2; exit 2
+else
+  DB_FILE="$DEST/db-$STAMP.sql.gz"
+fi
 FILES_FILE="$DEST/files-$STAMP.tar.gz"
+# A dump or an archive cut short leaves nothing behind that looks like a backup.
+trap 'rm -f "$DB_FILE.part" "$FILES_FILE.part"' EXIT
 
 # --single-transaction: a consistent snapshot without locking InnoDB tables,
 # so the site keeps taking orders while this runs.
@@ -52,16 +66,21 @@ mysqldump --single-transaction --routines --triggers --no-tablespaces \
   | gzip -9 > "$DB_FILE.part"
 mv "$DB_FILE.part" "$DB_FILE"
 
-tar -czf "$FILES_FILE.part" -C "$API/storage/app" private
-mv "$FILES_FILE.part" "$FILES_FILE"
-
 # A dump that stops early still gzips cleanly; the last line proves it finished.
 if ! gunzip -c "$DB_FILE" | tail -n1 | grep -q 'Dump completed'; then
   echo "$(date -u +%FT%TZ) ERROR $DB_FILE is incomplete." >&2
   exit 1
 fi
 
-find "$DEST" -maxdepth 1 -type f \( -name 'db-*.sql.gz' -o -name 'files-*.tar.gz' \) -mtime "+$KEEP_DAYS" -delete
+if [ "$MODE" = "--database" ]; then
+  echo "$(date -u +%FT%TZ) OK $(du -h "$DB_FILE" | cut -f1) database, before the deploy: $DB_FILE"
+  exit 0
+fi
+
+tar -czf "$FILES_FILE.part" -C "$API/storage/app" private
+mv "$FILES_FILE.part" "$FILES_FILE"
+
+find "$DEST" -maxdepth 1 -type f \( -name 'db-*.sql.gz' -o -name 'predeploy-*.sql.gz' -o -name 'files-*.tar.gz' \) -mtime "+$KEEP_DAYS" -delete
 
 if [ -n "${BACKUP_RSYNC_TARGET:-}" ]; then
   rsync -a "$DEST/" "$BACKUP_RSYNC_TARGET/"

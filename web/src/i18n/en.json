@@ -56,6 +56,7 @@
     "resetLinkIncomplete": "This link is incomplete. Ask for a new one: it will be sent to you by email.",
     "requestNewLink": "Get a new link",
     "invalidCredentials": "Incorrect credentials.",
+    "sessionEnded": "Your session has ended. Sign in again to carry on where you left off.",
     "showPassword": "Show the password",
     "hidePassword": "Hide the password",
     "strengthLabel": "Strength",
@@ -667,7 +668,9 @@
         "orders": "Orders",
         "noOrders": "No orders.",
         "fullAccess": "Full access",
-        "modulesOwned": "{{owned}} of {{total}} modules"
+        "modulesOwned": "{{owned}} of {{total}} modules",
+        "closedOn": "Access closed on {{date}}",
+        "withExtra": "+ the Financials extra"
       }
     },
     "reviews": {
@@ -1901,7 +1904,7 @@
     },
     "data": {
       "exportTitle": "A copy of your data",
-      "exportLead": "One file with your account, billing details, orders, modules and progress.",
+      "exportLead": "One file with everything the platform holds about you: your account and billing details, your orders, your modules and progress, your tasks and scenarios, your devices and your newsletter subscription.",
       "export": "Download my data",
       "closeTitle": "Close your account",
       "closeLead": "Write to us and we will close it. Invoices already issued are kept for as long as tax rules require."

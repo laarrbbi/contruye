@@ -19,6 +19,9 @@ function securityCriticalSecrets(): array
         'services.bunny.token_key' => 'bunny_token_key',
         'services.bunny.library_id' => '123456',
         'app.key' => 'base64:'.base64_encode(random_bytes(32)),
+        'mail.mailers.smtp.username' => 'academia',
+        'mail.mailers.smtp.password' => 'smtp-password',
+        'database.connections.'.config('database.default').'.password' => 'db-password',
     ];
 }
 
@@ -29,9 +32,17 @@ function productionSettings(): array
         'app.env' => 'production',
         'app.debug' => false,
         'session.secure' => true,
-        'app.url' => 'https://api.construye.example',
-        'app.frontend_url' => 'https://construye.example',
+        'app.url' => 'https://api.academia-construye.es',
+        'app.frontend_url' => 'https://academia-construye.es',
+        'session.domain' => null,
         'mail.default' => 'smtp',
+        'mail.mailers.smtp.url' => null,
+        'mail.mailers.smtp.host' => 'smtp.correo-academia.es',
+        'mail.from.address' => 'hola@academia-construye.es',
+        'database.connections.'.config('database.default').'.url' => null,
+        'cache.default' => 'database',
+        'queue.default' => 'database',
+        'session.driver' => 'database',
     ];
 }
 
@@ -95,7 +106,7 @@ it('names every blank secret at once rather than the first one it finds', functi
     }
 
     // A deploy that fixes one secret per run is a deploy nobody finishes.
-    $command->expectsOutputToContain('5 secret(s) are blank:')->assertExitCode(1);
+    $command->expectsOutputToContain(count(securityCriticalSecrets()).' secret(s) are blank:')->assertExitCode(1);
 });
 
 it('refuses a production setting that is wrong for a live site', function (array $override, string $named) {
@@ -114,7 +125,54 @@ it('refuses a production setting that is wrong for a live site', function (array
     'http frontend url' => [['app.frontend_url' => 'http://construye.example'], 'FRONTEND_URL'],
     'mail to the log' => [['mail.default' => 'log'], 'MAIL_MAILER'],
     'stripe test key' => [['services.stripe.secret' => 'sk_test_abc'], 'STRIPE_SECRET'],
+    'the template\'s api domain' => [['app.url' => 'https://example.es'], 'APP_URL'],
+    'the template\'s site domain' => [['app.frontend_url' => 'https://www.example.es'], 'FRONTEND_URL'],
+    'a reserved test domain' => [['app.frontend_url' => 'https://construye.test'], 'FRONTEND_URL'],
+    'the template\'s cookie domain' => [['session.domain' => 'example.es'], 'SESSION_DOMAIN'],
+    'no smtp host' => [['mail.mailers.smtp.host' => ''], 'MAIL_HOST'],
+    'a local mail catcher' => [['mail.mailers.smtp.host' => 'mailpit'], 'MAIL_HOST'],
+    'mail to this machine' => [['mail.mailers.smtp.host' => '127.0.0.1'], 'MAIL_HOST'],
+    'a mail url to this machine' => [['mail.mailers.smtp.url' => 'smtp://user:pass@localhost:1025'], 'MAIL_HOST'],
+    'the template\'s sender' => [['mail.from.address' => 'contact@example.es'], 'MAIL_FROM_ADDRESS'],
+    'no sender' => [['mail.from.address' => ''], 'MAIL_FROM_ADDRESS'],
+    'a cache kept in the request' => [['cache.default' => 'array'], 'CACHE_STORE'],
+    'jobs run in the request' => [['queue.default' => 'sync'], 'QUEUE_CONNECTION'],
+    'sessions in files' => [['session.driver' => 'file'], 'SESSION_DRIVER'],
 ]);
+
+it('reads the mail and database credentials from their URL when one is set, as Laravel does', function () {
+    productionReady();
+    $default = config('database.default');
+    config([
+        'mail.mailers.smtp.url' => 'smtp://academia:clave%40smtp@smtp.correo-academia.es:587',
+        'mail.mailers.smtp.host' => '127.0.0.1',
+        'mail.mailers.smtp.username' => '',
+        'mail.mailers.smtp.password' => '',
+        "database.connections.{$default}.url" => 'mysql://construye:clave@127.0.0.1:3306/construye',
+        "database.connections.{$default}.password" => '',
+    ]);
+
+    $this->artisan('app:check-secrets --strict')->assertExitCode(0);
+
+    config(["database.connections.{$default}.url" => 'mysql://construye@127.0.0.1:3306/construye']);
+
+    $this->artisan('app:check-secrets --strict')
+        ->expectsOutputToContain("database.connections.{$default}.password")
+        ->assertExitCode(1);
+});
+
+it('asks an API mailer for its own key', function () {
+    productionReady();
+    config(['mail.default' => 'ses', 'services.ses.key' => 'AKIA-key', 'services.ses.secret' => '']);
+
+    $this->artisan('app:check-secrets --strict')
+        ->expectsOutputToContain('services.ses.secret')
+        ->assertExitCode(1);
+
+    config(['mail.default' => 'resend', 'services.resend.key' => 're_key']);
+
+    $this->artisan('app:check-secrets --strict')->assertExitCode(0);
+});
 
 it('lets a transfer-and-Bizum launch pass once card payments are switched off on purpose', function () {
     productionReady();

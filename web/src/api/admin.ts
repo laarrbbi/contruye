@@ -812,7 +812,11 @@ export interface AdminStudentEnrollment {
   full_access: boolean
   owned_modules_count: number
   total_modules_count: number
+  /** Financials, the extra, was bought (it is not one of the course's modules). */
+  extra: boolean
   expires_at: string | null
+  /** When a refund closed the last open access; null while one is open. */
+  closed_at: string | null
   progress_percent: number
   completed_lessons: number
   total_lessons: number

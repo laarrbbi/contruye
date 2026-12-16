@@ -7,6 +7,7 @@ import { z } from '@/lib/zod'
 import { isAxiosError } from 'axios'
 import { useLogin } from '@/api/auth'
 import { safeRedirect } from '@/lib/redirect'
+import { sessionEnded } from '@/lib/session'
 import { BoutonEnvoi, Champ, ChampSecret, Erreur } from './fields'
 
 // The form's rules and its request are LoginPage's, unchanged.
@@ -54,6 +55,12 @@ export function LoginForm({ onForgot, onRegister, active }: { onForgot: string; 
     <div>
       <h1 tabIndex={-1} className="titre text-[1.875rem] text-creme-100">{t('auth.loginTitle')}</h1>
       <p className="mt-1.5 text-[0.9375rem] text-creme-100/60">{t('auth.loginSubtitle')}</p>
+      {/* Sent here because the session ended, not by a link: say so. */}
+      {sessionEnded() && !done && (
+        <p role="status" className="mt-3 text-[0.9375rem] text-[#F1B860]">
+          {t('auth.sessionEnded')}
+        </p>
+      )}
       <form onSubmit={handleSubmit(onSubmit)} className="mt-7 space-y-4" noValidate>
         <Champ label={t('auth.email')} type="email" autoComplete="email" dir="ltr" error={errors.email ? t(errors.email.message!) : undefined} tabIndex={active ? undefined : -1} {...register('email')} />
         <ChampSecret label={t('auth.password')} autoComplete="current-password" error={errors.password ? t(errors.password.message!) : undefined} tabIndex={active ? undefined : -1} {...register('password')} />

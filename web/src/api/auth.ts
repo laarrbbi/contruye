@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type { Locale, User } from './types'
+import { forgetSessionEnded } from '@/lib/session'
 
 export interface RegisterPayload {
   name: string
@@ -71,6 +72,17 @@ export function useUpdateProfile() {
   })
 }
 
+/**
+ * Someone signed in. What was loaded for whoever was here before goes: a
+ * session that ends leaves its pages in the cache, and the next person to
+ * sign in on this computer may be someone else.
+ */
+function signedIn(qc: QueryClient, user: User) {
+  qc.removeQueries({ predicate: (query) => query.queryKey[0] !== 'user' })
+  qc.setQueryData(['user'], user)
+  forgetSessionEnded()
+}
+
 export function useLogin() {
   const qc = useQueryClient()
   return useMutation({
@@ -79,7 +91,7 @@ export function useLogin() {
       return data.data as User
     },
     onSuccess: (user) => {
-      qc.setQueryData(['user'], user)
+      signedIn(qc, user)
     },
   })
 }
@@ -92,7 +104,7 @@ export function useRegister() {
       return data.data as User
     },
     onSuccess: (user) => {
-      qc.setQueryData(['user'], user)
+      signedIn(qc, user)
     },
   })
 }

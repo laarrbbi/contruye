@@ -7,6 +7,7 @@ use App\Models\Lesson;
 use App\Models\LessonProgress;
 use App\Models\Module;
 use App\Models\QuizAttempt;
+use App\Support\Account\CourseAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -68,21 +69,11 @@ class EnrollmentController extends Controller
                 $first = $rows->sortBy('created_at')->first();
                 $course = $first->course;
 
-                $courseModules = $modulesByCourse->get($course->id, collect());
-                // The course's own modules: Financials is the extra, in no plan.
-                $includedIds = $courseModules->reject(fn (Module $m) => $m->isFinancials())->pluck('id');
-                $wholeCourse = $rows->contains(fn ($row) => $row->module_id === null);
-                $boughtIds = $rows->pluck('module_id')->filter()->unique()->intersect($courseModules->pluck('id'));
+                // The modules the student can watch; Financials is the extra, in no plan.
+                $access = new CourseAccess($modulesByCourse->get($course->id, collect()), $rows);
 
-                $ownedModuleIds = ($wholeCourse ? $includedIds->merge($boughtIds) : $boughtIds)->unique()->values();
-
-                // Same rule as User::hasFullAccessTo(): every included module is
-                // watchable, however it was bought.
-                $fullAccess = $includedIds->isNotEmpty()
-                    && $ownedModuleIds->intersect($includedIds)->count() >= $includedIds->count();
-
-                $total = (int) $ownedModuleIds->sum(fn ($id) => (int) ($lessonTotalsByModule[$id] ?? 0));
-                $done = (int) $ownedModuleIds->sum(fn ($id) => (int) ($completedByModule[$id] ?? 0));
+                $total = (int) $access->ownedIds->sum(fn ($id) => (int) ($lessonTotalsByModule[$id] ?? 0));
+                $done = (int) $access->ownedIds->sum(fn ($id) => (int) ($completedByModule[$id] ?? 0));
 
                 return [
                     'id' => $first->id,
@@ -93,10 +84,10 @@ class EnrollmentController extends Controller
                         'cover_image' => $course->cover_image,
                         'progress_percent' => $total === 0 ? 0 : (int) round($done / $total * 100),
                     ],
-                    'full_access' => $fullAccess,
+                    'full_access' => $access->full,
                     'finished' => $finishedCourseIds->contains($course->id),
-                    'owned_modules_count' => $ownedModuleIds->intersect($includedIds)->count(),
-                    'total_modules_count' => $includedIds->count(),
+                    'owned_modules_count' => $access->ownedIncludedCount(),
+                    'total_modules_count' => $access->includedIds->count(),
                     'expires_at' => $first->expires_at?->toISOString(),
                     'created_at' => $first->created_at?->toISOString(),
                 ];

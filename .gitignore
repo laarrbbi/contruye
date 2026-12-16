@@ -9,3 +9,6 @@ web/shots/
 
 # graphify: the code graph is built locally (or by the cloud setup script), never committed
 graphify-out/
+
+# deploy/deploy.sh builds and checks each release here before it goes live
+/.release/

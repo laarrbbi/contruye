@@ -150,3 +150,51 @@ it('tells the landing page which modules the viewer already owns', function () {
         ->and($partial->json('data.is_enrolled'))->toBeTrue()
         ->and($partial->json('data.full_access'))->toBeFalse();
 });
+
+it('shows the admin the student file the student sees: the extra apart, a refunded access closed', function () {
+    // C13: the admin's file counted Financials as a module of the course and
+    // every enrollment, even one a refund had closed.
+    $this->travelTo('2026-12-16 12:00:00');
+    $course = twoModuleCourse();
+    [$first, $second] = $course->modules->all();
+    $financials = Module::factory()->create(['course_id' => $course->id, 'kind' => Module::KIND_FINANCIALS, 'order' => 3]);
+    Lesson::factory()->create(['module_id' => $financials->id]);
+    $admin = User::factory()->admin()->create();
+    $file = fn (User $student) => $this->actingAs($admin)->getJson("/api/admin/students/{$student->id}")->assertOk()->json('data.enrollments.0');
+    $enroll = fn (User $student, ?Module $module, array $more = []) => Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => $module?->id] + $more);
+    $complete = fn (User $student, Module $module) => $module->lessons->each(fn (Lesson $lesson) => LessonProgress::factory()->completed()->create(['user_id' => $student->id, 'lesson_id' => $lesson->id]));
+
+    // The whole course, every lesson of it done: full, and finished.
+    $whole = User::factory()->create();
+    $enroll($whole, null);
+    $complete($whole, $first);
+    $complete($whole, $second);
+    expect($file($whole))->toMatchArray([
+        'full_access' => true, 'owned_modules_count' => 2, 'total_modules_count' => 2, 'extra' => false,
+        'completed_lessons' => 4, 'total_lessons' => 4, 'progress_percent' => 100, 'expires_at' => null, 'closed_at' => null,
+    ]);
+
+    // Both modules bought one by one: full access too, as the student's own dashboard says.
+    $alaCarte = User::factory()->create();
+    $enroll($alaCarte, $first);
+    $enroll($alaCarte, $second);
+    expect($file($alaCarte))->toMatchArray(['full_access' => true, 'owned_modules_count' => 2, 'total_modules_count' => 2, 'extra' => false]);
+    $this->actingAs($alaCarte)->getJson('/api/enrollments')->assertOk()
+        ->assertJsonPath('data.0.full_access', true)
+        ->assertJsonPath('data.0.total_modules_count', 2);
+
+    // The extra bought as well: said apart, and its lesson is one more to watch.
+    $enroll($alaCarte, $financials);
+    expect($file($alaCarte))->toMatchArray(['full_access' => true, 'owned_modules_count' => 2, 'total_modules_count' => 2, 'extra' => true, 'total_lessons' => 5]);
+
+    // A refund closed the access: nothing is open, the file says since when,
+    // and keeps the progress made over what the student could watch.
+    $refunded = User::factory()->create();
+    $enroll($refunded, null, ['expires_at' => now()->subDay()]);
+    $complete($refunded, $first);
+    expect($file($refunded))->toMatchArray([
+        'full_access' => false, 'owned_modules_count' => 0, 'total_modules_count' => 2, 'extra' => false,
+        'expires_at' => null, 'closed_at' => '2026-12-15T12:00:00.000000Z',
+        'completed_lessons' => 2, 'total_lessons' => 4, 'progress_percent' => 50,
+    ]);
+});

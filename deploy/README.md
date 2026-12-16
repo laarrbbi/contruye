@@ -7,18 +7,22 @@ and the API share one origin, so there is no CORS and Sanctum's cookies are firs
 Everything below was rehearsed end to end, with two exceptions marked **not rehearsed**. The
 deploy, the secrets gate, the backup and the restore drill were run against a real MySQL 8. The
 nginx vhost was served through real nginx and PHP-FPM containers. The rehearsal used a
-self-signed certificate and a placeholder domain, so certbot and DNS were not part of it.
+self-signed certificate and a placeholder domain, so certbot and DNS were not part of it. The
+deploy's current order (section 2: the release checked in its own copy, then the database copy,
+then the switch) was rehearsed with a git remote, a real MySQL 8 dump and the build tools stubbed:
+a failing gate, a failing database copy, local changes, rewritten history and a stray file each
+left the running release as it was.
 
 | File | What it is |
 |---|---|
-| `deploy/deploy.sh` | Ships the current checkout. Stops before touching the live site if anything is wrong. |
+| `deploy/deploy.sh` | Ships the branch's latest commit. Builds and checks it in a copy of its own first: stops before touching the live site if anything is wrong. |
 | `api/.env.production.example` | The production `.env`, with every value the deploy gate checks. |
 | `deploy/nginx/construye.conf` | The vhost: TLS, SPA routing, Laravel routes, cache and security headers, including a Content-Security-Policy on HTML pages. |
 | `deploy/supervisor/construye-queue.conf` | The queue worker (payment webhooks and every e-mail). |
 | `deploy/supervisor/construye-financials.conf` | The financial template service (`financials/`, Node.js, 127.0.0.1:3100). |
 | `deploy/supervisor/construye-scheduler.conf` | The scheduler (`schedule:work`): the offer e-mails, every ten minutes. |
 | `deploy/php/99-construye.ini` | PHP upload limits: Ubuntu's 2 MB default refuses most receipt photos. |
-| `deploy/backup.sh` | Nightly dump of the database and the private files (transfer and Bizum receipts, attachments). |
+| `deploy/backup.sh` | Nightly dump of the database and the private files (transfer and Bizum receipts, attachments); with `--database`, the copy each deploy takes before its migrations. |
 | `deploy/restore-drill.sh` | Restores the latest backup into a scratch database and compares it with live. |
 
 ## 1. First install (once)
@@ -133,29 +137,69 @@ now refuses to run in production, and so do the showcase and benchmark seeders.
 ## 2. Every deploy
 
 ```bash
-cd /var/www/construye && git pull && PHP_FPM_SERVICE=php8.3-fpm deploy/deploy.sh
+cd /var/www/construye && PHP_FPM_SERVICE=php8.3-fpm deploy/deploy.sh
 ```
 
-In this order:
+No `git pull` first: the script fetches the branch the checkout follows and moves the checkout
+forward to it itself (fast-forward only), once the release has passed its checks. A pull would put
+the new code live before any of them. In this order:
 
-1. `composer install --no-dev`.
-2. **`php artisan app:check-secrets --strict`.** The deploy stops here if:
-   - a secret is blank;
-   - Stripe uses a test key;
-   - `APP_DEBUG` is on, or cookies aren't secure;
-   - a URL is not https;
-   - mail goes to the log;
-   - no payment method is configured at all.
+1. **The release is built and checked in a copy of its own** (`.release/`, a git worktree), with the
+   live `api/.env`. The live site is untouched:
+   - `composer install --no-dev` and the template engine's dependency;
+   - **`php artisan app:check-secrets --strict`.** The deploy stops here if:
+     - a secret is blank, the SMTP account and the database password included;
+     - Stripe uses a test key;
+     - `APP_DEBUG` is on, or cookies aren't secure;
+     - a URL is not https, or is still the template's `example.es` (`SESSION_DOMAIN` too);
+     - mail goes to the log, the SMTP host is blank or a local mail catcher, or the sender is the
+       template's;
+     - the cache keeps nothing between requests (`array`: every request limit would be off), jobs
+       run inside the request (`sync`), or sessions are not in the database (the two-devices rule
+       needs them);
+     - no payment method is configured at all.
 
-   It names every problem at once.
-3. The front-end build, into `web/dist-next`. The live `dist` is untouched.
-4. Maintenance mode, then `migrate --force`. This is the first step that touches the live site.
-5. `artisan optimize`, the swap to the new `dist`, `queue:restart` (otherwise the workers keep
-   running the old code), an FPM reload, then out of maintenance.
-6. A request to `/up`.
+     It names every problem at once.
+   - the course translations check;
+   - the front-end build.
+2. **Maintenance mode, then a copy of the database**: `deploy/backup.sh --database`, written to
+   `BACKUP_DIR` as `predeploy-<release it replaces>-<time>.sql.gz`. Nothing is written while the
+   site is down, so the copy is exactly the database the old release left. The deploy stops if the
+   copy fails.
+3. The checkout moves to the release, `composer install`, `migrate --force`, the course
+   translations, Nicolás's index.
+4. `artisan optimize`, the swap to the new `dist`, `queue:restart` (otherwise the workers keep
+   running the old code), an FPM reload, then out of maintenance. The `.release/` copy is removed.
+5. **A request to `/up`.** It answers 200 only when the database answers, the cache keeps what is
+   put in it, the app can write to its directories (the receipts, the logs, the compiled views)
+   and a queue worker is running (no job waiting more than ten minutes): `app/Support/Health.php`.
+   Point an uptime monitor at `/up` too: it is how a stopped worker or a full disk gets noticed
+   between deploys. Why it failed is in `storage/logs`, never on the page.
 
-If step 2 or 3 fails, the running release is exactly as it was. If a migration fails, the site
-stays in maintenance and the script says so.
+If step 1 fails, nothing has changed: the live site runs the previous release, its code, its
+dependencies and its front end. The `.release/` copy is left for a look; the next deploy replaces
+it. The script also refuses, before changing anything, a checkout with local changes, a branch
+whose history was rewritten, and a file the release adds that is already on disk.
+
+From step 2 on the site shows the maintenance page. If anything fails there, it stays down and the
+script says so: fix the cause and run the deploy again.
+
+**Going back.** The deploy names the release it replaced. To return to it right after a deploy
+(the copy holds nothing newer than the deploy):
+
+```bash
+cd /var/www/construye
+git reset --hard <release>                      # the branch moves on at the next deploy
+gunzip -c /var/backups/construye/predeploy-<release>-<time>.sql.gz | mysql -u construye -p construye
+cd api && composer install --no-dev && php artisan optimize && php artisan queue:restart && php artisan up
+```
+
+A front end built for the release replaced is in `web/dist-prev` (`mv web/dist web/dist-bad &&
+mv web/dist-prev web/dist`). Later than right after the deploy, restoring the copy loses the orders
+taken since: fix forward instead.
+
+The script runs from a copy of itself, since the checkout changes under it: a change to
+`deploy.sh` takes effect from the deploy after the one that brings it.
 
 Run `php artisan app:check-secrets` without `--strict` at any time to preview the gate.
 
@@ -206,9 +250,9 @@ issued for a refunded order needs a factura rectificativa, which the app does no
 
 Each night this writes `db-<time>.sql.gz` (a consistent InnoDB snapshot taken without locking the
 site) and `files-<time>.tar.gz` (`storage/app/private`: payment receipts and lesson attachments). It
-checks that the dump finished, keeps 30 days, and copies everything to `BACKUP_RSYNC_TARGET`. Set
-that target: a backup that lives only on the server it backs up does not survive the failure it is
-for.
+checks that the dump finished, keeps 30 days (the deploys' `predeploy-…` copies too), and copies
+everything to `BACKUP_RSYNC_TARGET`. Set that target: a backup that lives only on the server it
+backs up does not survive the failure it is for.
 
 **Before go-live, and after any change to the backup, prove it restores:**
 
@@ -217,9 +261,11 @@ MYSQL_ADMIN_USER=root MYSQL_ADMIN_PASSWORD=... deploy/restore-drill.sh
 ```
 
 The drill loads the latest dump into a scratch database and compares users, orders, order lines,
-enrollments, invoices and coupons with live. It also checks that the files archive opens and
-matches what is on disk, then drops the scratch database. A live table with *fewer* rows than the
-backup fails the drill. An untested backup is not a backup.
+enrollments, invoices and coupons with live, then drops the scratch database. A live table with
+*fewer* rows than the backup fails the drill. It also fails when the files archive does not open,
+holds fewer files than storage held when it was made (a file added since is the expected
+difference), or gives back a file that differs from the one on disk (it reads five, byte for byte).
+An untested backup is not a backup.
 
 ## 5. Search engines
 

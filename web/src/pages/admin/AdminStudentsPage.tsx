@@ -79,12 +79,15 @@ function StudentDetailDialog({
                       </div>
                       <Progress value={enrollment.progress_percent} className="mt-2 h-1.5" aria-label={enrollment.course.title} />
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {enrollment.full_access
-                          ? t('admin.students.detail.fullAccess')
-                          : t('admin.students.detail.modulesOwned', {
-                              owned: enrollment.owned_modules_count,
-                              total: enrollment.total_modules_count,
-                            })}
+                        {enrollment.closed_at
+                          ? t('admin.students.detail.closedOn', { date: formatDate(enrollment.closed_at, i18n.language) })
+                          : enrollment.full_access
+                            ? t('admin.students.detail.fullAccess')
+                            : t('admin.students.detail.modulesOwned', {
+                                owned: enrollment.owned_modules_count,
+                                total: enrollment.total_modules_count,
+                              })}
+                        {enrollment.extra && ` ${t('admin.students.detail.withExtra')}`}
                         {' · '}
                         {t('admin.students.detail.lessonsDone', {
                           done: enrollment.completed_lessons,

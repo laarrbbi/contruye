@@ -6,9 +6,11 @@
 #   deploy/restore-drill.sh db-20261004T023000Z.sql.gz
 #
 # Loads the dump into a scratch database, compares the rows that matter
-# (users, orders, enrollments, invoices) with the live database, checks the
-# files archive opens and holds what storage holds, then drops the scratch
-# database. Run it once before go-live and after any change to the backup.
+# (users, orders, enrollments, invoices) with the live database, then drops
+# the scratch database. Checks the files archive opens, holds every file
+# storage held when it was made (a file added since is the expected
+# difference), and reads a few of them back byte for byte. Run it once before
+# go-live and after any change to the backup.
 #
 # Creating the scratch database needs a MySQL account allowed to CREATE and
 # DROP databases; the application account usually is not:
@@ -25,7 +27,7 @@ DEST="${BACKUP_DIR:-/var/backups/construye}"
 SCRATCH="construye_restore_drill"
 
 env_get() {
-  grep -E "^$1=" "$API/.env" | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'
+  { grep -E "^$1=" "$API/.env" || true; } | tail -n1 | cut -d= -f2- | sed -E 's/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/'
 }
 
 DB_HOST="$(env_get DB_HOST)"; DB_HOST="${DB_HOST:-127.0.0.1}"
@@ -64,10 +66,29 @@ if [ "$(mysql_q -e "SELECT COUNT(*) FROM \`$SCRATCH\`.migrations")" -eq 0 ]; the
   status=1
 fi
 
+PRIVATE="$API/storage/app/private"
 if [ -f "$FILES_FILE" ]; then
-  in_archive="$(tar -tzf "$FILES_FILE" | grep -vc '/$' || true)"
-  on_disk="$(find "$API/storage/app/private" -type f | wc -l | tr -d ' ')"
-  printf '%-14s %10s %10s\n' "private files" "$in_archive" "$on_disk"
+  # What storage held when the archive was made: a file written since is the
+  # expected difference, a file the archive lacks is not.
+  on_disk="$(find "$PRIVATE" -type f ! -newer "$FILES_FILE" | wc -l | tr -d ' ')"
+  if listing="$(tar -tzf "$FILES_FILE")"; then
+    in_archive="$(printf '%s\n' "$listing" | grep -vc '/$' || true)"
+    flag=""
+    if [ "$in_archive" -lt "$on_disk" ]; then flag="  <- the archive holds FEWER files than storage did"; status=1; fi
+    printf '%-14s %10s %10s%s\n' "private files" "$in_archive" "$on_disk" "$flag"
+    # A few of them read back from the archive, byte for byte.
+    while IFS= read -r file; do
+      [ -n "$file" ] || continue
+      member="private/${file#"$PRIVATE/"}"
+      if [ "$(tar -xzOf "$FILES_FILE" "$member" 2>/dev/null | sha256sum | cut -d' ' -f1)" != "$(sha256sum < "$file" | cut -d' ' -f1)" ]; then
+        echo "$member does not read back from $(basename "$FILES_FILE") as it is on disk." >&2
+        status=1
+      fi
+    done < <(find "$PRIVATE" -type f ! -newer "$FILES_FILE" ! -name .gitignore | shuf -n 5 || true)
+  else
+    echo "The files archive $(basename "$FILES_FILE") does not open: it is truncated or not a .tar.gz." >&2
+    status=1
+  fi
 else
   echo "No files archive next to the dump ($(basename "$FILES_FILE"))." >&2
   status=1

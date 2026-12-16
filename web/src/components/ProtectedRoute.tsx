@@ -20,7 +20,9 @@ export function ProtectedRoute({ requireAdmin = false }: { requireAdmin?: boolea
   }
 
   if (!user) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />
+    // Back to the same place after signing in, with its query: the step of
+    // the 3D town (?paso=), a filter.
+    return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
   }
 
   if (requireAdmin && user.role !== 'admin') {
