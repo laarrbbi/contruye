@@ -10,7 +10,7 @@ import { ExtraOffer } from '@/components/extra/ExtraOffer'
 import { PlayerShell } from '@/components/player/PlayerShell'
 import { PlayerSkeleton } from '@/components/player/PlayerSkeleton'
 import { Button } from '@/components/ui/button'
-import { cn, latinDir } from '@/lib/utils'
+import { cn, intlLocale, latinDir } from '@/lib/utils'
 
 /** "59:07" */
 function clock(seconds: number) {
@@ -21,7 +21,8 @@ function clock(seconds: number) {
 /**
  * A module quiz or the final exam. The questions come without their answers;
  * the server grades the sheet. After a module quiz the right answers are
- * shown; after the exam, the score and which answers were wrong.
+ * shown, and it can be taken again at once; after the exam, the score only,
+ * and a new attempt waits for the server's `next_attempt_at`.
  *
  * The exam is timed from the moment it starts: the deadline comes from the
  * server, survives a reload, and the sheet is sent on its own at 0:00.
@@ -29,7 +30,7 @@ function clock(seconds: number) {
 export function QuizPage() {
   const { slug, quizId } = useParams<{ slug: string; quizId: string }>()
   const id = Number(quizId)
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const learn = useLearn(slug)
   const quiz = useQuiz(id)
   const start = useStartQuiz(id)
@@ -82,6 +83,17 @@ export function QuizPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining])
 
+  // The exam's next attempt, if it has to wait: the button wakes up on time.
+  const nextAttemptAt = quiz.data?.next_attempt_at ? new Date(quiz.data.next_attempt_at).getTime() : null
+  const waiting = nextAttemptAt !== null && nextAttemptAt > now
+  useEffect(() => {
+    if (nextAttemptAt === null) return
+    const delay = Math.min(nextAttemptAt - Date.now() + 1000, 2_147_483_647)
+    if (delay <= 0) return
+    const timer = window.setTimeout(() => setNow(Date.now()), delay)
+    return () => window.clearTimeout(timer)
+  }, [nextAttemptAt])
+
   const answeredCount = Object.keys(answers).length
   const resultByNumber = useMemo(
     () => new Map((result?.results ?? []).map((row) => [row.numero, row])),
@@ -106,6 +118,16 @@ export function QuizPage() {
   const data = quiz.data
   const Icon = isFinal ? GraduationCap : ClipboardCheck
   const submitError = submit.error && isAxiosError(submit.error) ? submit.error.response?.data?.errors?.answers?.[0] : null
+  const passedBefore = data.attempts?.some((past) => past.passed) ?? false
+  const when = (iso: string) =>
+    new Intl.DateTimeFormat(intlLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
+  // A refused start the page does not already explain (the wait is shown
+  // from the quiz itself, a pass by the end of the course).
+  const startStatus = start.error && isAxiosError(start.error) ? start.error.response?.status : undefined
+  const startError =
+    start.error && startStatus !== 429 && startStatus !== 409
+      ? (isAxiosError(start.error) && start.error.response?.data?.message) || t('common.error')
+      : null
 
   return (
     <PlayerShell data={learn.data} location={{ quizId: data.id }}>
@@ -119,6 +141,7 @@ export function QuizPage() {
           {isFinal
             ? t('exam.rules', { total: data.questions_count, pass: data.pass_mark, minutes: data.duration_minutes })
             : t('quiz.rules', { total: data.questions_count, pass: data.pass_mark })}
+          {isFinal && data.retry_hours !== null && !passedBefore && <> {t('exam.retryRule', { count: data.retry_hours })}</>}
         </p>
       </header>
 
@@ -138,25 +161,29 @@ export function QuizPage() {
           <p className="mt-1 text-sm">
             {t('quiz.score', { score: result.score, total: result.total, pass: data.pass_mark })}
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="mt-3"
-            onClick={() => {
-              setResult(null)
-              setAnswers({})
-              autoSubmitted.current = false
-              window.scrollTo({ top: 0 })
-            }}
-          >
-            {t('quiz.retry')}
-          </Button>
+          {isFinal ? (
+            result.next_attempt_at && <p className="mt-1 text-sm">{t('exam.nextAttempt', { date: when(result.next_attempt_at) })}</p>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              onClick={() => {
+                setResult(null)
+                setAnswers({})
+                autoSubmitted.current = false
+                window.scrollTo({ top: 0 })
+              }}
+            >
+              {t('quiz.retry')}
+            </Button>
+          )}
         </section>
       )}
 
       {/* The end of the course: the final exam passed, now or before. The
           extra at the end, the professional template, is offered here. */}
-      {isFinal && slug && (result?.passed || (!questions && data.attempts?.some((past) => past.passed))) && (
+      {isFinal && slug && (result?.passed || (!questions && passedBefore)) && (
         <section className="space-y-6">
           <div className="flex items-start gap-3 rounded-2xl border border-success/40 bg-success/10 p-5">
             <GraduationCap className="mt-0.5 h-6 w-6 shrink-0 text-success" />
@@ -169,16 +196,23 @@ export function QuizPage() {
         </section>
       )}
 
-      {/* The exam before it starts: the clock only runs once asked */}
-      {isFinal && !questions && !result && (
+      {/* The exam before it starts: the clock only runs once asked. Once
+          passed there is nothing to start; after a failed attempt, the next
+          one waits for its time. */}
+      {isFinal && !questions && !result && !passedBefore && (
         <section className="rounded-lg border p-6 text-center">
           <Timer className="mx-auto h-8 w-8 text-primary" />
           <p className="mx-auto mt-3 max-w-md text-sm text-muted-foreground">
-            {t('exam.startHint', { minutes: data.duration_minutes })}
+            {waiting && data.next_attempt_at
+              ? t('exam.nextAttempt', { date: when(data.next_attempt_at) })
+              : t('exam.startHint', { minutes: data.duration_minutes })}
           </p>
-          <Button className="mt-4" onClick={() => start.mutate()} disabled={start.isPending}>
-            {t('exam.start')}
-          </Button>
+          {!waiting && (
+            <Button className="mt-4" onClick={() => start.mutate()} disabled={start.isPending}>
+              {t('exam.start')}
+            </Button>
+          )}
+          {startError && <p className="mt-3 text-sm text-destructive">{startError}</p>}
         </section>
       )}
 

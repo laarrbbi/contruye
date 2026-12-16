@@ -75,6 +75,8 @@
     "Reason:": "Motif :",
     "Some answers do not match a question of this quiz.": "Certaines réponses ne correspondent à aucune question de ce quiz.",
     "This attempt has already been submitted.": "Cette tentative a déjà été envoyée.",
+    "You cannot take the exam again yet.": "Vous ne pouvez pas encore repasser l'examen.",
+    "You have already passed this exam.": "Vous avez déjà réussi cet examen.",
     "The time for this exam is over. The attempt has been closed.": "Le temps imparti pour cet examen est écoulé. La tentative a été clôturée.",
     "The financial template is not available at the moment. Please try again later.": "Le modèle financier n'est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "You have reached the maximum number of saved scenarios. Delete one first.": "Vous avez atteint le nombre maximal de scénarios enregistrés. Supprimez-en un d'abord.",

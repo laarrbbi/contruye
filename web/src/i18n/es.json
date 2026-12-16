@@ -1562,7 +1562,10 @@
   "exam": {
     "navTitle": "Examen final",
     "lockedHint": "Con el acceso completo al curso.",
-    "rules": "{{total}} preguntas en {{minutes}} minutos. Apruebas con {{pass}} aciertos. Al enviar, ves tu nota y qué respuestas fallaste.",
+    "rules": "{{total}} preguntas en {{minutes}} minutos. Apruebas con {{pass}} aciertos. Al enviar, ves tu nota.",
+    "retryRule_one": "Si no apruebas, puedes volver a presentarte {{count}} hora después de empezar el intento.",
+    "retryRule_other": "Si no apruebas, puedes volver a presentarte {{count}} horas después de empezar el intento.",
+    "nextAttempt": "Podrás volver a presentarte a partir del {{date}}.",
     "startHint": "El reloj empieza al pulsar el botón y sigue corriendo aunque cierres la página. A los {{minutes}} minutos, tus respuestas se envían solas.",
     "start": "Empezar el examen",
     "timeLeft": "Tiempo restante",

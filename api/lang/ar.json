@@ -75,6 +75,8 @@
     "Reason:": "السبب:",
     "Some answers do not match a question of this quiz.": "بعض الإجابات لا تطابق أي سؤال في هذا الاختبار.",
     "This attempt has already been submitted.": "تم إرسال هذه المحاولة بالفعل.",
+    "You cannot take the exam again yet.": "لا يمكنك إعادة الامتحان بعد.",
+    "You have already passed this exam.": "لقد نجحت في هذا الامتحان من قبل.",
     "The time for this exam is over. The attempt has been closed.": "انتهى وقت هذا الامتحان. تم إغلاق المحاولة.",
     "The financial template is not available at the moment. Please try again later.": "النموذج المالي غير متاح حالياً. يرجى المحاولة لاحقاً.",
     "You have reached the maximum number of saved scenarios. Delete one first.": "لقد بلغت الحد الأقصى للسيناريوهات المحفوظة. احذف واحداً أولاً.",

@@ -1562,7 +1562,10 @@
   "exam": {
     "navTitle": "Final exam",
     "lockedHint": "With full access to the course.",
-    "rules": "{{total}} questions in {{minutes}} minutes. You pass with {{pass}} right. Once you send it, you see your score and which answers were wrong.",
+    "rules": "{{total}} questions in {{minutes}} minutes. You pass with {{pass}} right. Once you send it, you see your score.",
+    "retryRule_one": "If you do not pass, you can sit it again {{count}} hour after starting your attempt.",
+    "retryRule_other": "If you do not pass, you can sit it again {{count}} hours after starting your attempt.",
+    "nextAttempt": "You can sit the exam again from {{date}}.",
     "startHint": "The clock starts when you press the button and keeps running if you close the page. After {{minutes}} minutes, your answers are sent on their own.",
     "start": "Start the exam",
     "timeLeft": "Time left",

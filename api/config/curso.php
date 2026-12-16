@@ -33,6 +33,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | The final exam's retakes
+    |--------------------------------------------------------------------------
+    |
+    | Hours from the start of an attempt at the final exam until the next one
+    | can start (at least one); none once it is passed. The student sees only
+    | the score: with that and retakes at will, changing one answer per sheet
+    | found the key in minutes. The owner's setting.
+    |
+    */
+
+    'exam_retry_hours' => (int) env('EXAM_RETRY_HOURS', 24),
+
+    /*
+    |--------------------------------------------------------------------------
     | The instructor's material delivered outside the package
     |--------------------------------------------------------------------------
     |

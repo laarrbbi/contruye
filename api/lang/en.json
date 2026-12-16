@@ -58,6 +58,8 @@
     "The receipt could not be saved. Please try again.": "The receipt could not be saved. Please try again.",
     "Some answers do not match a question of this quiz.": "Some answers do not match a question of this quiz.",
     "This attempt has already been submitted.": "This attempt has already been submitted.",
+    "You cannot take the exam again yet.": "You cannot take the exam again yet.",
+    "You have already passed this exam.": "You have already passed this exam.",
     "The time for this exam is over. The attempt has been closed.": "The time for this exam is over. The attempt has been closed.",
     "The financial template is not available at the moment. Please try again later.": "The financial template is not available at the moment. Please try again later.",
     "You have reached the maximum number of saved scenarios. Delete one first.": "You have reached the maximum number of saved scenarios. Delete one first.",

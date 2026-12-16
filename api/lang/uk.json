@@ -75,6 +75,8 @@
     "Reason:": "Причина:",
     "Some answers do not match a question of this quiz.": "Деякі відповіді не відповідають жодному запитанню цього тесту.",
     "This attempt has already been submitted.": "Цю спробу вже надіслано.",
+    "You cannot take the exam again yet.": "Перескласти іспит поки що не можна.",
+    "You have already passed this exam.": "Ви вже склали цей іспит.",
     "The time for this exam is over. The attempt has been closed.": "Час іспиту минув. Спробу закрито.",
     "The financial template is not available at the moment. Please try again later.": "Фінансова модель зараз недоступна. Спробуйте пізніше.",
     "You have reached the maximum number of saved scenarios. Delete one first.": "Досягнуто максимальної кількості збережених сценаріїв. Спершу видаліть один.",

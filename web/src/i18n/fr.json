@@ -1562,7 +1562,10 @@
   "exam": {
     "navTitle": "Examen final",
     "lockedHint": "Avec l'accès complet à la formation.",
-    "rules": "{{total}} questions en {{minutes}} minutes. Vous réussissez avec {{pass}} bonnes réponses. À l'envoi, vous voyez votre note et les réponses manquées.",
+    "rules": "{{total}} questions en {{minutes}} minutes. Vous réussissez avec {{pass}} bonnes réponses. À l'envoi, vous voyez votre note.",
+    "retryRule_one": "Si vous ne réussissez pas, vous pouvez le repasser {{count}} heure après avoir commencé votre tentative.",
+    "retryRule_other": "Si vous ne réussissez pas, vous pouvez le repasser {{count}} heures après avoir commencé votre tentative.",
+    "nextAttempt": "Vous pourrez repasser l'examen à partir du {{date}}.",
     "startHint": "Le chronomètre démarre quand vous appuyez sur le bouton et continue même si vous fermez la page. Au bout de {{minutes}} minutes, vos réponses sont envoyées automatiquement.",
     "start": "Commencer l'examen",
     "timeLeft": "Temps restant",

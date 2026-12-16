@@ -119,7 +119,8 @@ makes that work lives in `docker/mysql-test/`.
   each link was checked. Only official sites, https. The app's own copy that names a law (the FAQ)
   is linked in the browser from `web/src/content/legal-links.json`: `php artisan legal:export-web`.
 - Quizzes and the final exam are graded in `QuizController`; answers never go out before a
-  submission, the exam's key never does.
+  submission, the exam's key never does: its sheet comes back as a score only, a new attempt
+  waits `curso.exam_retry_hours` (24) from the last start, and none once passed.
 - The course text never leaves in one response: `/learn` is the outline, each lesson's and
   module's text comes from `LearnContentController`, metered per student (`MeterCourseContent`,
   alias `content`, on every route that serves material) and marked with the reader's invisible

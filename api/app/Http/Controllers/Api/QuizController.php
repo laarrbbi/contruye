@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +25,11 @@ use Illuminate\Validation\ValidationException;
  *   it starts, and an answer sheet that arrives after it (plus a short grace
  *   for the network) is closed as failed, not graded.
  * - After a module quiz the student sees the right answers, to learn from
- *   them. After the exam they see their score and which answers were wrong,
- *   not the key: the exam can be retaken.
+ *   them, and can take it again at once. After the exam they see their score
+ *   and nothing else: which answers were right, or unlimited instant
+ *   retakes, gave its key away in a few attempts. The exam is taken again
+ *   once `curso.exam_retry_hours` have passed since the last start, and not
+ *   at all once passed.
  */
 class QuizController extends Controller
 {
@@ -47,6 +52,10 @@ class QuizController extends Controller
             'questions' => $quiz->isFinal() ? ($open ? $quiz->questionsForStudent() : null) : $quiz->questionsForStudent(),
             'open_attempt' => $open ? $this->attemptMeta($open) : null,
             'attempts' => $this->history($user, $quiz),
+            // The exam: when a new attempt can start, if not now.
+            'next_attempt_at' => $quiz->isFinal() && $open === null
+                ? $this->nextExamAttemptAt($user, $quiz)?->toIso8601String()
+                : null,
         ]]);
     }
 
@@ -55,15 +64,31 @@ class QuizController extends Controller
         $user = $request->user();
         $this->authorizeQuiz($user, $quiz);
 
-        // Starting again resumes the running attempt: reloading the exam page
-        // must not reset its clock.
-        $attempt = $this->openAttempt($user, $quiz) ?? QuizAttempt::query()->create([
-            'quiz_id' => $quiz->id,
-            'user_id' => $user->id,
-            'total' => $quiz->questionCount(),
-            'started_at' => now(),
-            'expires_at' => $quiz->duration_minutes ? now()->addMinutes($quiz->duration_minutes) : null,
-        ]);
+        // One start at a time for a student: two clicks must not open two
+        // attempts, nor both slip past the exam's wait.
+        $attempt = DB::transaction(function () use ($user, $quiz): QuizAttempt {
+            User::query()->whereKey($user->id)->lockForUpdate()->first(['id']);
+
+            // Starting again resumes the running attempt: reloading the exam
+            // page must not reset its clock.
+            $open = $this->openAttempt($user, $quiz);
+
+            if ($open !== null) {
+                return $open;
+            }
+
+            if ($quiz->isFinal()) {
+                $this->refuseExamRetake($user, $quiz);
+            }
+
+            return QuizAttempt::query()->create([
+                'quiz_id' => $quiz->id,
+                'user_id' => $user->id,
+                'total' => $quiz->questionCount(),
+                'started_at' => now(),
+                'expires_at' => $quiz->duration_minutes ? now()->addMinutes($quiz->duration_minutes) : null,
+            ]);
+        });
 
         return response()->json(['data' => [
             ...$this->meta($quiz),
@@ -126,16 +151,72 @@ class QuizController extends Controller
             throw ValidationException::withMessages(['answers' => [__('The time for this exam is over. The attempt has been closed.')]]);
         }
 
+        if ($quiz->isFinal()) {
+            // The exam's sheet comes back as a score. Which answers were
+            // right is the key, one attempt at a time (constitution III).
+            return response()->json(['data' => [
+                ...$this->attemptMeta($graded),
+                'next_attempt_at' => $graded->passed ? null : $this->nextExamAttemptAt($user, $quiz)?->toIso8601String(),
+            ]]);
+        }
+
+        // A module quiz is for learning: every answer and the right one.
         return response()->json(['data' => [
             ...$this->attemptMeta($graded),
             'results' => array_map(fn (int $number, string $letter) => [
                 'numero' => $number,
                 'answer' => $answers[$number] ?? $answers[(string) $number] ?? null,
                 'is_correct' => ($answers[$number] ?? $answers[(string) $number] ?? null) === $letter,
-                // The key is shown after a module quiz, never after the exam.
-                'correct_answer' => $quiz->isFinal() ? null : $letter,
+                'correct_answer' => $letter,
             ], array_keys($key), $key),
         ]]);
+    }
+
+    /**
+     * No new exam attempt once the exam is passed, nor before the wait since
+     * the last start is over. With a score for every sheet, unlimited
+     * instant retakes found the key one changed answer at a time.
+     */
+    private function refuseExamRetake(User $user, Quiz $quiz): void
+    {
+        if (QuizAttempt::query()->where('quiz_id', $quiz->id)->where('user_id', $user->id)->where('passed', true)->exists()) {
+            throw new HttpResponseException(response()->json([
+                'message' => __('You have already passed this exam.'),
+            ], 409));
+        }
+
+        $next = $this->nextExamAttemptAt($user, $quiz);
+
+        if ($next !== null) {
+            throw new HttpResponseException(response()->json([
+                'message' => __('You cannot take the exam again yet.'),
+                'next_attempt_at' => $next->toIso8601String(),
+            ], 429, ['Retry-After' => (string) max(1, (int) ceil(now()->diffInSeconds($next)))]));
+        }
+    }
+
+    /**
+     * When the student may start the exam again, or null if now: the wait
+     * counts from the start of the last attempt, sent, abandoned or run out.
+     */
+    private function nextExamAttemptAt(User $user, Quiz $quiz): ?CarbonInterface
+    {
+        $lastStart = QuizAttempt::query()
+            ->where('quiz_id', $quiz->id)
+            ->where('user_id', $user->id)
+            ->latest('id')
+            ->first(['started_at'])
+            ?->started_at;
+
+        $next = $lastStart?->copy()->addHours($this->examRetryHours());
+
+        return $next !== null && $next->isFuture() ? $next : null;
+    }
+
+    /** Hours between two starts of the exam: the owner's setting, at least one. */
+    private function examRetryHours(): int
+    {
+        return max(1, (int) config('curso.exam_retry_hours'));
     }
 
     private function authorizeQuiz(User $user, Quiz $quiz): void
@@ -175,6 +256,8 @@ class QuizController extends Controller
             'pass_mark' => $quiz->pass_mark,
             'questions_count' => $quiz->questionCount(),
             'duration_minutes' => $quiz->duration_minutes,
+            // The exam's wait between two starts; a module quiz has none.
+            'retry_hours' => $quiz->isFinal() ? $this->examRetryHours() : null,
         ];
     }
 

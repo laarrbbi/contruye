@@ -26,14 +26,21 @@ export interface QuizData {
   pass_mark: number
   questions_count: number
   duration_minutes: number | null
+  /** The exam's wait between two starts, in hours; null on a module quiz. */
+  retry_hours: number | null
   /** The final exam's questions only come with a running attempt. */
   questions: QuizQuestion[] | null
   open_attempt: QuizAttemptMeta | null
   attempts?: QuizAttemptMeta[]
+  /** The exam: when a new attempt can start, if not now. */
+  next_attempt_at?: string | null
 }
 
 export interface QuizResult extends QuizAttemptMeta {
-  results: { numero: number; answer: string | null; is_correct: boolean; correct_answer: string | null }[]
+  /** A module quiz's answers and the right ones. The exam returns a score only. */
+  results?: { numero: number; answer: string | null; is_correct: boolean; correct_answer: string }[]
+  /** The exam, failed: when it can be taken again. */
+  next_attempt_at?: string | null
 }
 
 export function useQuiz(quizId: number | undefined) {
@@ -57,6 +64,8 @@ export function useStartQuiz(quizId: number | undefined) {
       return data.data as QuizData
     },
     onSuccess: (quiz) => qc.setQueryData(['quiz', quizId], (old: QuizData | undefined) => ({ ...old, ...quiz })),
+    // Refused (the exam's wait, or passed already): the page shows why.
+    onError: () => qc.invalidateQueries({ queryKey: ['quiz', quizId] }),
   })
 }
 

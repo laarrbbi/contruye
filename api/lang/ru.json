@@ -75,6 +75,8 @@
     "Reason:": "Причина:",
     "Some answers do not match a question of this quiz.": "Некоторые ответы не соответствуют ни одному вопросу этого теста.",
     "This attempt has already been submitted.": "Эта попытка уже отправлена.",
+    "You cannot take the exam again yet.": "Пересдать экзамен пока нельзя.",
+    "You have already passed this exam.": "Вы уже сдали этот экзамен.",
     "The time for this exam is over. The attempt has been closed.": "Время экзамена истекло. Попытка закрыта.",
     "The financial template is not available at the moment. Please try again later.": "Финансовая модель сейчас недоступна. Повторите попытку позже.",
     "You have reached the maximum number of saved scenarios. Delete one first.": "Достигнуто максимальное число сохранённых сценариев. Сначала удалите один.",

@@ -143,12 +143,97 @@ it('times the final exam, resumes it on reload, and never reveals its key', func
     expect($resumed['id'])->toBe($started['open_attempt']['id'])
         ->and($resumed['expires_at'])->toBe($started['open_attempt']['expires_at']);
 
-    $result = $this->actingAs($student)->postJson("/api/quiz-attempts/{$resumed['id']}/submit", [
-        'answers' => ['1' => 'B', '2' => 'B', '3' => 'B', '4' => 'B'],
-    ])->assertOk()->json('data');
+    $response = $this->actingAs($student)->postJson("/api/quiz-attempts/{$resumed['id']}/submit", [
+        'answers' => ['1' => 'B', '2' => 'B', '3' => 'A', '4' => 'B'],
+    ])->assertOk();
 
-    expect($result['passed'])->toBeTrue()
-        ->and(collect($result['results'])->pluck('correct_answer')->unique()->all())->toBe([null]);
+    // The score and nothing else: which answers were right would give the key
+    // away, a few attempts at a time.
+    expect($response->json('data.passed'))->toBeTrue()
+        ->and($response->json('data.score'))->toBe(3)
+        ->and($response->json('data'))->not->toHaveKey('results')
+        ->and($response->getContent())->not->toContain('is_correct')
+        ->and($response->getContent())->not->toContain('correct_answer');
+});
+
+it('lets the exam be taken again only a day after the last start, and not once passed', function () {
+    [$course] = quizCourse();
+    $exam = Quiz::factory()->finalExam($course)->create();
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => null]);
+    config(['curso.exam_retry_hours' => 24]);
+    $this->travelTo(now()->startOfMinute());
+
+    $first = $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated()
+        ->assertJsonPath('data.retry_hours', 24)
+        ->json('data.open_attempt');
+    $nextAt = now()->addHours(24)->toIso8601String();
+
+    // Failed: the answer says when the next attempt can start.
+    $this->travel(30)->minutes();
+    $this->actingAs($student)->postJson("/api/quiz-attempts/{$first['id']}/submit", ['answers' => ['1' => 'A']])
+        ->assertOk()
+        ->assertJsonPath('data.passed', false)
+        ->assertJsonPath('data.next_attempt_at', $nextAt);
+
+    // Straight away, or 22 hours later: refused, with the time.
+    foreach ([0, 22] as $hours) {
+        $this->travel($hours)->hours();
+        $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")
+            ->assertStatus(429)
+            ->assertHeader('Retry-After')
+            ->assertJsonPath('next_attempt_at', $nextAt)
+            ->assertJsonPath('message', __('You cannot take the exam again yet.'));
+        $this->actingAs($student)->getJson("/api/quizzes/{$exam->id}")->assertOk()
+            ->assertJsonPath('data.next_attempt_at', $nextAt)
+            ->assertJsonPath('data.questions', null);
+    }
+    expect(QuizAttempt::query()->where('user_id', $student->id)->count())->toBe(1);
+
+    // A day after the first start (it is 22 h 30 now): a new attempt, and it
+    // can be passed.
+    $this->travel(90)->minutes();
+    $this->actingAs($student)->getJson("/api/quizzes/{$exam->id}")->assertJsonPath('data.next_attempt_at', null);
+    $second = $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated()->json('data.open_attempt');
+    expect($second['id'])->not->toBe($first['id']);
+
+    $this->actingAs($student)->postJson("/api/quiz-attempts/{$second['id']}/submit", [
+        'answers' => ['1' => 'B', '2' => 'B', '3' => 'B', '4' => 'B'],
+    ])->assertOk()->assertJsonPath('data.passed', true)->assertJsonPath('data.next_attempt_at', null);
+
+    // Passed is passed: no new attempt, ever.
+    $this->travel(30)->days();
+    $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")
+        ->assertStatus(409)
+        ->assertJsonPath('message', __('You have already passed this exam.'));
+    $this->actingAs($student)->getJson("/api/quizzes/{$exam->id}")->assertJsonPath('data.next_attempt_at', null);
+});
+
+it('counts an exam left to run out like any other attempt', function () {
+    [$course] = quizCourse();
+    $exam = Quiz::factory()->finalExam($course)->create();
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => null]);
+    $this->travelTo(now()->startOfMinute());
+
+    // Started, its questions read, never sent: the clock ran out.
+    $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated();
+    $this->travel(61)->minutes();
+
+    $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertStatus(429);
+});
+
+it('keeps the module quizzes open to retakes at once, with their answers', function () {
+    [, $owned] = quizCourse();
+    $quiz = Quiz::factory()->forModule($owned)->create();
+    $student = studentOwning($owned);
+
+    foreach (range(1, 3) as $round) {
+        $attemptId = $this->actingAs($student)->postJson("/api/quizzes/{$quiz->id}/attempts")
+            ->assertCreated()->assertJsonPath('data.retry_hours', null)->json('data.open_attempt.id');
+        $this->actingAs($student)->postJson("/api/quiz-attempts/{$attemptId}/submit", ['answers' => ['1' => 'A']])
+            ->assertOk()->assertJsonPath('data.results.0.correct_answer', 'B');
+    }
 });
 
 it('closes an exam answered after its time as failed, without grading it', function () {
