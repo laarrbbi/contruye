@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --prefix web --no-audit --no-fund",
-  "buildCommand": "VITE_API_URL=same-origin VITE_SITE_URL= npm --prefix web run build",
+  "buildCommand": "VITE_API_URL=same-origin VITE_SITE_URL= npm --prefix web run build && node deploy/vercel/films.mjs",
   "outputDirectory": "web/dist",
   "functions": {
     "api/vercel.php": {

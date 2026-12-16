@@ -36,17 +36,22 @@ class PlaybackController extends Controller
         $bunny = filled(config('services.bunny.library_id')) && filled(config('services.bunny.token_key'));
         $files = config('services.video_files.base');
 
-        // Bunny Stream not configured: a file of the preview's, behind the same gate, or nothing.
+        // Bunny Stream not configured: a film of the preview's, behind the same gate, or nothing.
         if (! $bunny && blank($files)) {
             abort(503, __('Video playback is temporarily unavailable. Please try again later.'));
         }
 
-        // A file comes with its cover and its subtitles beside it (<id>.jpg, <id>.vtt);
-        // Bunny's player has its own.
-        $file = fn (string $extension) => rtrim((string) $files, '/').'/'.rawurlencode($video['id']).'.'.$extension;
-        $signed = $bunny
-            ? ['type' => 'embed', ...BunnyStreamService::fromConfig()->signedEmbedUrl($video['id'])]
-            : ['type' => 'file', 'url' => $file('mp4'), 'expires_at' => null];
+        $file = null;
+        if ($bunny) {
+            $signed = ['type' => 'embed', ...BunnyStreamService::fromConfig()->signedEmbedUrl($video['id'])];
+        } else {
+            // The preview's build copies each film into the site under a name drawn for that
+            // deploy, which only this answer hands out, with the film's cover and subtitles
+            // beside it (<name>.jpg, <name>.vtt); Bunny's player has its own.
+            $name = $this->filmName($video['id']);
+            $file = fn (string $extension) => rtrim((string) $files, '/').'/'.$name.'.'.$extension;
+            $signed = ['type' => 'file', 'url' => $file('mp4'), 'expires_at' => null];
+        }
 
         return response()->json([
             'data' => [
@@ -58,9 +63,28 @@ class PlaybackController extends Controller
                 'locale' => $video['locale'],
                 // Shown as an overlay by the player to discourage screen recording.
                 'watermark' => $user?->email,
-                'poster' => $signed['type'] === 'file' ? $file('jpg') : null,
-                'captions' => $signed['type'] === 'file' ? $file('vtt') : null,
+                'poster' => $file ? $file('jpg') : null,
+                'captions' => $file ? $file('vtt') : null,
             ],
         ]);
+    }
+
+    /**
+     * The name this deploy gave a film in the site: the list the preview's build writes, the
+     * film's name in the package => its name in the site (deploy/vercel/films.mjs). Without
+     * the list no film plays; a film the list does not name is not in the site.
+     */
+    private function filmName(string $id): string
+    {
+        $list = (string) config('services.video_files.names');
+        $names = is_file($list) ? json_decode((string) file_get_contents($list), true) : null;
+        if (! is_array($names)) {
+            abort(503, __('Video playback is temporarily unavailable. Please try again later.'));
+        }
+
+        $name = $names[$id] ?? null;
+        abort_unless(is_string($name) && preg_match('/^[0-9a-f]{32}$/', $name) === 1, 404);
+
+        return $name;
     }
 }

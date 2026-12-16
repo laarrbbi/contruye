@@ -2,7 +2,7 @@
 # The function's excludeFiles repeats the big ones, in case a Git build ignores this file.
 reports/
 # The film's sources at the root only: «video/» alone also matched web/public/video,
-# so the lesson videos and the sales page's clip never reached the site.
+# so the sales page's clip never reached the site.
 /video/
 docker/
 .github/
@@ -19,8 +19,10 @@ curso/2_plantilla_financiera/herramientas/
 curso/2_plantilla_financiera/pruebas/*
 !curso/2_plantilla_financiera/pruebas/escenario_24_viviendas.json
 !curso/2_plantilla_financiera/pruebas/escenario_guia_profesional.json
-# The package's lesson videos: the site serves its copies in web/public/video.
-curso/4_videos/
+# The package's lesson films are copied into the site at build time (deploy/vercel/films.mjs):
+# their transcripts and .srt subtitles are not needed.
+curso/4_videos/transcripciones/
+curso/4_videos/subtitulos/*.srt
 curso/2_plantilla_financiera/plantilla/plantilla_libre_original.json
 curso/2_plantilla_financiera/plantilla/entradas_original.json
 curso/2_plantilla_financiera/plantilla/correcciones.json

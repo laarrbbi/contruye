@@ -6,40 +6,34 @@ use App\Models\Module;
 use Database\Seeders\PreviewVideoSeeder;
 
 /*
- * The preview's lesson videos (package v5): each on the lesson its heading
- * names, with its length; a lesson that is not there is left alone.
+ * The preview's lesson films (curso/4_videos): each on the lesson its heading names in the
+ * package's index, with its length; a lesson that is not there is left alone.
  */
 
-it('puts each video on the lesson its heading names, with its length', function () {
+it('puts each film of the package on the lesson its heading names, with its length', function () {
     $course = Course::factory()->create();
+    $modules = [];
     $lessons = [];
-    foreach (PreviewVideoSeeder::VIDEOS as $order => $videos) {
-        $module = Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => $order]);
-        foreach ($videos as $index => [$title]) {
-            $lessons[$title] = Lesson::factory()->create(['module_id' => $module->id, 'order' => $index + 1, 'title_es' => $title, 'bunny_video_id' => null, 'duration_seconds' => 0]);
-        }
+    foreach (PreviewVideoSeeder::films() as $film) {
+        $modules[$film['module']] ??= Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => $film['module']]);
+        $lessons[$film['title']] = Lesson::factory()->create(['module_id' => $modules[$film['module']]->id, 'order' => count($lessons) + 1, 'title_es' => $film['title'], 'bunny_video_id' => null, 'duration_seconds' => 0]);
     }
-    // Module 3 has no video yet.
+    // Module 3 has no film yet.
     $third = Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => 3]);
     $untouched = Lesson::factory()->create(['module_id' => $third->id, 'order' => 1, 'title_es' => 'Lección 3.1 — Otra', 'bunny_video_id' => null]);
 
     (new PreviewVideoSeeder)->run();
 
+    expect(array_keys($modules))->toBe([1, 2]);
     expect($lessons['Lección 1.1 — Define el producto y encuentra el solar']->fresh())
-        ->bunny_video_id->toBe('construye-m1-l1-1-v5')
+        ->bunny_video_id->toBe('CONSTRUYE_M1_L1.1')
         ->duration_seconds->toBe(230);
+    expect($lessons['Lección 1.4 — La compra: forma, fiscalidad y sociedad']->fresh())
+        ->bunny_video_id->toBe('CONSTRUYE_M1_L1.4')
+        ->duration_seconds->toBe(187);
     expect($lessons['Lección 2.5 — Negociación, estructura y aprobación de la inversión']->fresh())
-        ->bunny_video_id->toBe('construye-m2-l2-5-v5')
+        ->bunny_video_id->toBe('CONSTRUYE_M2_L2.5')
         ->duration_seconds->toBe(176);
     expect(Lesson::query()->whereNotNull('bunny_video_id')->count())->toBe(9)
         ->and($untouched->fresh()->bunny_video_id)->toBeNull();
-
-    // Every video it names is in the site's files, with its cover and subtitles.
-    foreach (PreviewVideoSeeder::VIDEOS as $videos) {
-        foreach ($videos as [, $id]) {
-            foreach (['mp4', 'jpg', 'vtt'] as $extension) {
-                expect(base_path("../web/public/video/{$id}.{$extension}"))->toBeFile();
-            }
-        }
-    }
 });

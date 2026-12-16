@@ -57,8 +57,10 @@ $settings = [
     'FILESYSTEM_DISK' => 'local',
     // The template engine runs in this same function (financials/cli.js).
     'PLANTILLA_TRANSPORT' => 'process',
-    // Lesson videos served as files by Vercel (web/public/video), with their cover and subtitles.
+    // Lesson films served as files by Vercel, under the names this deploy's build gave them
+    // (deploy/vercel/films.mjs), with their cover and subtitles.
     'VIDEO_FILES_BASE' => '/video',
+    'VIDEO_FILES_NAMES' => __DIR__.'/storage/app/vercel-films.json',
     // Demo payment details, as in development: nothing can be paid on a preview.
     'PAYMENT_TRANSFER_IBAN' => 'ES00 0000 0000 0000 0000 0000',
     'PAYMENT_TRANSFER_HOLDER' => '[DEMO] Construye Academy S.L.',

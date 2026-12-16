@@ -58,10 +58,13 @@ return [
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
     ],
 
-    // A lesson video served as a file from this base («/video/» + id + «.mp4»), when
-    // Bunny Stream is not configured: the Vercel preview, before the films are on Bunny.
+    // A lesson film served as a file when Bunny Stream is not configured: the Vercel preview.
+    // Its build copies the course package's films into the site under names drawn for that
+    // deploy and lists them (deploy/vercel/films.mjs); a film is «base/name.mp4», with its
+    // cover (.jpg) and subtitles (.vtt) beside it. Without the list, no film plays.
     'video_files' => [
         'base' => env('VIDEO_FILES_BASE'),
+        'names' => env('VIDEO_FILES_NAMES'),
     ],
 
     'bunny' => [

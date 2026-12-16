@@ -3,7 +3,8 @@
 #
 # Runs on Vercel's build machine with the runtime's own PHP and Composer on the PATH. It
 # leaves in the checkout what the function needs: api/vendor (no dev packages), the demo
-# database, the key the preview signs its cookies with, and the template engine.
+# database, the key the preview signs its cookies with, and the template engine. The list of
+# the lesson films' names in the site comes from the web build, which runs first (films.mjs).
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -37,6 +38,9 @@ export APP_ENV=local APP_DEBUG=false DB_CONNECTION=sqlite DB_DATABASE="$DB" \
 
 echo "▸ The key this deployment signs its cookies with (new on every deploy)"
 printf 'base64:%s' "$(head -c 32 /dev/urandom | base64)" > api/storage/app/vercel-app-key
+
+echo "▸ The lesson films, copied by the web build under this deploy's names (deploy/vercel/films.mjs)"
+test -s api/storage/app/vercel-films.json || { echo "✗ No list of the lesson films: the web build did not copy them." >&2; exit 1; }
 
 echo "▸ API dependencies for the function: no dev packages"
 composer install --working-dir=api --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --ignore-platform-reqs --optimize-autoloader

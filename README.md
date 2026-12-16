@@ -144,8 +144,9 @@ servidor propio. La web es estática; la API es una función PHP (`api/vercel.ph
 ningún dato real, ni la exportación de Orbis. Lo que un visitante cambia dura mientras la función está
 caliente y se pierde después. Los accesos de demostración (`javier@example.es`, `admin@example.es`,
 contraseña `password`) son públicos: una vista previa de Vercel solo la abre quien tiene acceso al
-proyecto. La Lección 1.1 lleva la película del Módulo 1 en español (`web/public/video`); las demás
-irán a Bunny Stream cuando el contenido sea definitivo.
+proyecto. Las lecciones 1.1 a 1.4 y 2.1 a 2.5 llevan su vídeo del paquete (`curso/4_videos`): la
+compilación lo copia en la web con un nombre sorteado para ese despliegue (`deploy/vercel/films.mjs`),
+que solo da la API a quien tiene acceso a la lección. En el servidor real los vídeos van en Bunny Stream.
 
 ## E-mails (en cola)
 
@@ -236,7 +237,7 @@ y se avisa. `traducciones/` se pone al día con el español (`app:check-translat
 | `modulos/13_financials…` | Financials, el extra del final del curso: sus 9 lecciones y la calculadora de la plantilla profesional |
 | `2_plantilla_financiera/plantillas_pequenas/` | Las 5 plantillas de CONSTRUYE, cada una en su módulo (sección «Plantilla N»): calculadora y descarga en Excel. Y las 2 del profesional, en la sección «Plantilla» del Módulo 1: los números gordos del solar (calculadora y Excel) y la base de datos de gestión de suelo (descarga) |
 | `excel_corregido/Guia_Analisis_de_Viabilidad_corregida.xlsx`, `pruebas/escenario_guia_profesional.json` | En el extra: la guía de análisis de viabilidad del profesional (descarga, con los parámetros vigentes) y su ejemplo, que se carga en la calculadora de la plantilla profesional |
-| `4_videos/` | Los vídeos de las lecciones de los Módulos 1 y 2 (copias en `web/public/video`, `PreviewVideoSeeder`) |
+| `4_videos/` | Los vídeos de las lecciones de los Módulos 1 y 2 (en la vista previa: `PreviewVideoSeeder` y `deploy/vercel/films.mjs`; en el servidor real, Bunny Stream) |
 | `modulos/00`, `14`, `16`, `17` | Documentos del curso: introducción, recursos, Anexo A (una provincia cada vez), Anexo B |
 | `evaluacion/*.json` | Un quiz por módulo (13) y el examen final (40 preguntas, 60 minutos), corregidos en el servidor |
 | `datos/partners_por_provincia.json` | En cada módulo, las instituciones y partners de la provincia del alumno para esa fase |
