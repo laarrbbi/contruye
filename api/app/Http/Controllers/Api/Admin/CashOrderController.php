@@ -10,6 +10,7 @@ use App\Models\Course;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\PricingService;
+use App\Support\Money;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,9 @@ use Illuminate\Validation\Rule;
  * modules excluded, best price wins), never typed in by hand. `confirm:
  * false` returns the quote to show the admin; `confirm: true` records the
  * paid order through Order::markPaidAndEnroll(), the only path to an
- * enrollment.
+ * enrollment, at the amount the admin confirmed (`expected_total`): if the
+ * price changed in between (a campaign ended, the student bought a module
+ * online), nothing is recorded and the new quote comes back to confirm.
  */
 class CashOrderController extends Controller
 {
@@ -42,6 +45,8 @@ class CashOrderController extends Controller
             'module_ids' => ['required_if:scope,modules', 'array', 'min:1'],
             'module_ids.*' => ['integer', 'distinct', 'exists:modules,id'],
             'confirm' => ['required', 'boolean'],
+            // The amount the admin was shown and collected, in whole euros.
+            'expected_total' => ['required_if_accepted:confirm', 'integer', 'min:0'],
         ]);
 
         $course = Course::query()->findOrFail($data['course_id']);
@@ -56,6 +61,15 @@ class CashOrderController extends Controller
 
         if (! $request->boolean('confirm')) {
             return response()->json(['data' => ['quote' => $quote]]);
+        }
+
+        // The order records what the admin collected, or nothing: never a
+        // price they did not see.
+        if ((int) $data['expected_total'] !== $quote['total']) {
+            return response()->json([
+                'message' => __('The amount has changed since it was calculated: it is now :amount. Check it with the student and confirm again.', ['amount' => Money::format($quote['total'], PricingService::CURRENCY)]),
+                'data' => ['quote' => $quote],
+            ], 409);
         }
 
         $order = DB::transaction(function () use ($request, $user, $course, $quote) {

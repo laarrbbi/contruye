@@ -7,6 +7,7 @@ use App\Models\LegalRegionRate;
 use App\Models\NewsPost;
 use App\Services\BusinessProfile;
 use App\Services\CourseSocialProof;
+use App\Support\BusinessCalendar;
 use App\Support\Financials\SolarTeaser;
 use App\Support\LocalizedUrl;
 use App\Support\Markdown;
@@ -115,7 +116,7 @@ final class SeoPageController
         $options = $teaser->options();
         $percent = fn (float $value) => self::percent($value, $locale);
         $reviewedAt = $options['reviewed_at'] !== null
-            ? Carbon::parse($options['reviewed_at'])->locale($locale)->isoFormat('LL')
+            ? BusinessCalendar::longDate(Carbon::parse($options['reviewed_at']), $locale)
             : null;
         // The page's words, with the figures they name filled in from the parameters in force.
         $s = fn (string $key) => strtr(SpaStrings::get($locale, "solar.{$key}"), [
@@ -183,7 +184,7 @@ final class SeoPageController
             'empty' => SpaStrings::get($locale, 'news.empty'),
             'posts' => $posts,
             'postPath' => fn (NewsPost $post) => LocalizedUrl::path(self::NEWS_PATH.'/'.$post->slug, $locale),
-            'date' => fn (NewsPost $post) => $post->published_at?->locale($locale)->isoFormat('LL'),
+            'date' => fn (NewsPost $post) => BusinessCalendar::longDate($post->published_at, $locale),
         ])->render();
 
         return $this->page($locale, $head, $body);
@@ -280,7 +281,7 @@ final class SeoPageController
             'title' => $title,
             'lang' => $post->localizedLocale('body', $locale),
             'html' => $post->bodyHtml($locale),
-            'date' => $post->published_at?->locale($locale)->isoFormat('LL'),
+            'date' => BusinessCalendar::longDate($post->published_at, $locale),
             'back' => LocalizedUrl::path(self::NEWS_PATH, $locale),
             'backLabel' => SpaStrings::get($locale, 'news.back'),
         ])->render();

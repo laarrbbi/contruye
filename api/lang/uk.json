@@ -131,5 +131,6 @@
     "Students have worked in this lesson: it cannot be deleted.": "У цьому уроці вже працювали учні: його не можна видалити.",
     "The order of this module's lessons is the instructor's package's.": "Порядок уроків цього модуля задано пакетом викладача.",
     "This course's address is fixed: the sales page and the instructor's package use it.": "Адреса цього курсу незмінна: її використовують сторінка продажу та пакет викладача.",
-    "The list changed before this was applied. Check what the filter finds now and try again.": "Список змінився до застосування змін. Перевірте, що фільтр знаходить зараз, і спробуйте ще раз."
+    "The list changed before this was applied. Check what the filter finds now and try again.": "Список змінився до застосування змін. Перевірте, що фільтр знаходить зараз, і спробуйте ще раз.",
+    "The amount has changed since it was calculated: it is now :amount. Check it with the student and confirm again.": "Сума змінилася відтоді, як її розрахували: тепер вона становить :amount. Перевірте її разом зі студентом і підтвердьте знову."
 }

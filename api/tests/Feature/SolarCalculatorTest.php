@@ -2,6 +2,7 @@
 
 use App\Models\Course;
 use App\Models\LegalRegionRate;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\ReferenceValues;
 use Illuminate\Support\Facades\Http;
@@ -130,6 +131,12 @@ it('serves the calculator\'s page to search engines, with the rates of every com
     // Each language at its own address, with its own words.
     expect($this->get('/en/calculadora-precio-solar')->assertOk()->getContent())
         ->toContain('Building plot price calculator</h1>');
+
+    // The day the rates were checked is that day in Madrid: 00:30 on the 17th there.
+    Setting::setValue('legal.review', ['at' => '2026-12-16T23:30:00+00:00', 'by' => 'Admin']);
+    expect($this->get('/calculadora-precio-solar')->assertOk()->getContent())
+        ->toContain('17 de diciembre de 2026')
+        ->not->toContain('16 de diciembre de 2026');
 });
 
 it('lists the calculator\'s page in the sitemap and links it from the menu of every public page', function () {

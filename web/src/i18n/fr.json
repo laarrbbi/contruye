@@ -295,6 +295,10 @@
       "uploadAnother": "Envoyer un autre justificatif",
       "rejectedTitle": "Paiement refusé",
       "rejectedHint": "Corrigez le problème indiqué et renvoyez un justificatif.",
+      "deadline_one": "Envoyez le justificatif dans un délai de {{count}} jour ; passé ce délai, la commande est clôturée, mais vous pourrez toujours l'envoyer et nous l'examinerons.",
+      "deadline_other": "Envoyez le justificatif dans un délai de {{count}} jours ; passé ce délai, la commande est clôturée, mais vous pourrez toujours l'envoyer et nous l'examinerons.",
+      "expiredTitle": "Commande clôturée : le justificatif n'est pas arrivé",
+      "expiredHint": "Si vous avez déjà payé, envoyez le justificatif et nous l'examinerons.",
       "paidTitle": "Paiement validé !",
       "paidHint": "Votre accès est maintenant actif.",
       "startCourse": "Commencer la formation",
@@ -544,6 +548,7 @@
         "percentOff": "Réduction (%)",
         "maxUses": "Nombre maximal d'utilisations (facultatif)",
         "expiresAt": "Date d'expiration (facultatif)",
+        "expiresHint": "Le code est valable jusqu’à la fin de ce jour-là, heure de Madrid.",
         "percentRange": "Entre 1 et 100"
       }
     },
@@ -578,7 +583,9 @@
       "paidOfTotal": "{{paid}} payées / {{total}}",
       "overdue": "{{count}} en attente depuis plus de {{hours}} h",
       "disputed": "Paiements contestés",
-      "disputedHint": "Répondez dans Stripe"
+      "disputedHint": "Répondez dans Stripe",
+      "failedJobs": "Tâches en arrière-plan échouées",
+      "failedJobsHint": "Un paiement Stripe ou un e-mail qui n'a pas pu être traité. La personne qui gère le serveur peut les vérifier et les relancer."
     },
     "orders": {
       "title": "Commandes",
@@ -635,7 +642,7 @@
         "approveTitle": "Approuver ce paiement ?",
         "approveBody": "{{name}} obtiendra l'accès et recevra un e-mail de confirmation.",
         "grantTitle": "Donner l'accès manuellement ?",
-        "grantBody": "{{name}} sera inscrit immédiatement (par exemple, paiement en espèces)."
+        "grantBody": "{{name}} aura accès immédiatement et la commande apparaîtra payée par « {{method}} », le mode de paiement choisi, y compris sur la facture. Utilisez-le quand ce paiement vous est parvenu hors de la plateforme. Pour un paiement en espèces, enregistrez-le dans sa fiche avec « Enregistrer un paiement en espèces »."
       },
       "waitingHours": "depuis {{count}} h",
       "waitingDays": "depuis {{count}} j"
@@ -1047,7 +1054,7 @@
       "bodyHint": "Markdown accepté : **gras**, listes avec « - », liens.",
       "published": "Publiée",
       "publishedAt": "Date",
-      "publishedAtHint": "Affichée à partir de cette date. Vide : aujourd’hui, à la publication.",
+      "publishedAtHint": "Affichée à partir de 0 h ce jour-là, heure de Madrid. Vide : aujourd’hui, à la publication.",
       "image": "Image",
       "imageHint": "JPG, PNG ou WebP, jusqu’à 4 Mo.",
       "imageUpload": "Ajouter une image",

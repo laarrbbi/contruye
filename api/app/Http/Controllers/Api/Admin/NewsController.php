@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\NewsPost;
+use App\Support\BusinessCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -102,7 +103,8 @@ class NewsController extends Controller
         $rules = [
             'slug' => ['nullable', 'string', 'max:160', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('news_posts', 'slug')->ignore($post?->id)],
             'is_published' => ['required', 'boolean'],
-            'published_at' => ['nullable', 'date'],
+            // The day it is shown from, as the form's date field writes it.
+            'published_at' => ['nullable', 'date_format:Y-m-d'],
         ];
         foreach (config('locales.supported') as $locale) {
             $rules["title_{$locale}"] = ['nullable', 'string', 'max:160'];
@@ -117,6 +119,13 @@ class NewsController extends Controller
         }
         if ($data['is_published'] && blank($data['body_es'] ?? null)) {
             throw ValidationException::withMessages(['body_es' => __('A published piece of news needs its text in Spanish.')]);
+        }
+        // A day is that day in Madrid, from its first second. The day the piece
+        // already has keeps its instant: saving it again does not move it.
+        if (filled($data['published_at'] ?? null)) {
+            $data['published_at'] = $post?->published_at !== null && BusinessCalendar::dayOf($post->published_at) === $data['published_at']
+                ? $post->published_at
+                : BusinessCalendar::startOfDay($data['published_at']);
         }
         // Published without a date: it carries the moment it was published.
         if ($data['is_published'] && blank($data['published_at'] ?? null)) {

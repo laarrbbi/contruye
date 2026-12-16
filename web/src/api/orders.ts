@@ -93,6 +93,8 @@ export interface PaymentInstructions {
   iban: string | null
   holder: string | null
   bizum_phone: string | null
+  /** Without a receipt in this many days the order closes; one sent later is still reviewed. */
+  receipt_days: number
 }
 
 export interface OrderModuleLine {

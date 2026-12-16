@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Mail\PaymentConfirmedMail;
 use App\Models\AuditLog;
 use App\Models\Order;
+use DateTimeInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,6 +25,24 @@ use Illuminate\Support\Facades\Mail;
 class ProcessPaymentEvent implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
+
+    /**
+     * Stripe has its 200 already and will not send the event again: a buyer
+     * who paid has no access until this runs. So it keeps trying for hours
+     * (a database restart, a deadlock), waiting longer each time, instead of
+     * giving up after the worker's few tries.
+     *
+     * @return list<int> seconds before each new try; the last one repeats
+     */
+    public function backoff(): array
+    {
+        return [10, 60, 300, 900];
+    }
+
+    public function retryUntil(): DateTimeInterface
+    {
+        return now()->addHours(6);
+    }
 
     /**
      * @param  'stripe'  $provider

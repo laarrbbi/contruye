@@ -2,6 +2,7 @@
 
 namespace App\Mail;
 
+use App\Mail\Concerns\RetriesDelivery;
 use App\Models\Offer;
 use App\Models\UserOffer;
 use App\Support\Markdown;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\URL;
  */
 class OfferMail extends Mailable implements ShouldQueue
 {
-    use Queueable, SerializesModels;
+    use Queueable, RetriesDelivery, SerializesModels;
 
     public function __construct(public Offer $offer, public UserOffer $moment)
     {

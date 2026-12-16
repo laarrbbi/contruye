@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\Coupon;
+use App\Models\Course;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 it('lists coupons for admins', function () {
     $admin = User::factory()->admin()->create();
@@ -83,4 +86,53 @@ it('deletes a coupon', function () {
         ->assertNoContent();
 
     $this->assertDatabaseMissing('coupons', ['id' => $coupon->id]);
+});
+
+it('keeps a coupon valid for the whole of its last day in Madrid (C87)', function () {
+    $admin = User::factory()->admin()->create();
+    $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00:00', 'UTC'));
+
+    $this->actingAs($admin)->postJson('/api/admin/coupons', ['code' => 'FINDEANO', 'percent_off' => 10, 'expires_at' => '2026-12-31'])
+        ->assertCreated()
+        // 23:59:59 in Madrid (UTC+1 in winter).
+        ->assertJsonPath('data.expires_at', '2026-12-31T22:59:59.000000Z');
+    $this->actingAs($admin)->postJson('/api/admin/coupons', ['code' => 'VERANO', 'percent_off' => 10, 'expires_at' => '2026-07-31'])
+        // UTC+2 in summer.
+        ->assertJsonPath('data.expires_at', '2026-07-31T21:59:59.000000Z');
+
+    // A day is what the form sends: an instant is not one.
+    $this->actingAs($admin)->postJson('/api/admin/coupons', ['code' => 'HORA', 'percent_off' => 10, 'expires_at' => '2026-12-31T10:00:00Z'])
+        ->assertJsonValidationErrors('expires_at');
+
+    $course = Course::factory()->create(['price_eur' => 490]);
+    $buy = fn () => $this->actingAs(User::factory()->create())
+        ->postJson('/api/checkout', ['course_id' => $course->id, 'method' => 'manual_transfer', 'coupon_code' => 'FINDEANO']);
+
+    // The 31st at 01:30 in Madrid, then at 23:59: still valid.
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 00:30:00', 'UTC'));
+    $buy()->assertCreated();
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 22:59:00', 'UTC'));
+    $buy()->assertCreated();
+
+    // 1 January at 00:00 in Madrid: over.
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 23:00:00', 'UTC'));
+    $buy()->assertUnprocessable()->assertJsonValidationErrors('coupon_code');
+
+    $this->travelBack();
+});
+
+it('reads the last days stored as UTC midnights as whole days in Madrid (C87)', function () {
+    $typed = Coupon::factory()->create(['expires_at' => '2026-12-31 00:00:00']);
+    $summer = Coupon::factory()->create(['expires_at' => '2026-07-31 00:00:00']);
+    $instant = Coupon::factory()->create(['expires_at' => '2026-11-15 10:30:00']);
+    $never = Coupon::factory()->create(['expires_at' => null]);
+
+    (require database_path('migrations/2026_12_16_120000_read_coupon_last_days_in_madrid.php'))->up();
+
+    $stored = fn (Coupon $coupon) => DB::table('coupons')->where('id', $coupon->id)->value('expires_at');
+    expect($stored($typed))->toBe('2026-12-31 22:59:59')
+        ->and($stored($summer))->toBe('2026-07-31 21:59:59')
+        // Only a typed day is a midnight: anything else was meant as it is.
+        ->and($stored($instant))->toBe('2026-11-15 10:30:00')
+        ->and($stored($never))->toBeNull();
 });

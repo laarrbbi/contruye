@@ -8,6 +8,9 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -66,6 +69,19 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('checkout', function (Request $request) {
             return Limit::perMinute(10)->by($request->user()?->id ?: $request->ip());
+        });
+
+        // A job that has used up its tries (a payment event, a mail) is kept in
+        // failed_jobs, which nobody reads: it is said in the log, at error, and
+        // counted on the admin dashboard (StatsController).
+        Queue::failing(function (JobFailed $event): void {
+            Log::error('A background job failed and will not be tried again.', [
+                'job' => $event->job->resolveName(),
+                'connection' => $event->connectionName,
+                'queue' => $event->job->getQueue(),
+                'id' => $event->job->uuid(),
+                'error' => $event->exception->getMessage(),
+            ]);
         });
 
         // Nicolás: questions per student, per minute and per day (credits are the monthly ceiling).

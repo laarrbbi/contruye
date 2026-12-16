@@ -14,6 +14,7 @@ import { localizedPath, SOLAR_CALCULATOR_PATH } from '@/i18n/paths'
 import { MAIN_COURSE_SLUG } from '@/lib/course'
 import { phaseModules } from '@/lib/modules'
 import { cn, formatPrice, intlLocale } from '@/lib/utils'
+import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
 
 /** The questions, in the order the server's page shows them (SeoPageController::SOLAR_FAQ). */
 const FAQ = ['taxes', 'vat', 'perM2', 'plusvalia', 'rates', 'full'] as const
@@ -36,7 +37,7 @@ export function SolarCalculatorPage() {
   const percent = (value: number) => new Intl.NumberFormat(intlLocale(locale), { style: 'percent', maximumFractionDigits: 2 }).format(value)
   const vat = options.data ? percent(options.data.vat) : ''
   const reviewed = options.data?.reviewed_at
-    ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long' }).format(new Date(options.data.reviewed_at))
+    ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long', timeZone: BUSINESS_TIMEZONE }).format(new Date(options.data.reviewed_at))
     : null
   const module = course ? phaseModules(course.modules)[0] : undefined
   const home = localizedPath('/', locale)

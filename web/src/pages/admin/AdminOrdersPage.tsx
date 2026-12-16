@@ -741,7 +741,10 @@ export function AdminOrdersPage() {
             <AlertDialogDescription>
               {confirm?.type === 'approve'
                 ? t('admin.orders.confirm.approveBody', { name: confirm?.order.user.name ?? '' })
-                : t('admin.orders.confirm.grantBody', { name: confirm?.order.user.name ?? '' })}
+                : t('admin.orders.confirm.grantBody', {
+                    name: confirm?.order.user.name ?? '',
+                    method: confirm ? methodLabel(confirm.order.method) : '',
+                  })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {confirmError && <p className="text-sm text-destructive">{confirmError}</p>}

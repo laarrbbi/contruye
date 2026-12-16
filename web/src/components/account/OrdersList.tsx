@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatPrice, intlLocale } from '@/lib/utils'
+import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
 
 const STATUS_VARIANT: Record<OrderStatus, 'default' | 'secondary' | 'destructive' | 'success' | 'outline'> = {
   pending: 'outline',
@@ -73,7 +74,7 @@ export function OrdersList() {
   const { data: orders, isLoading } = useOrders()
 
   const locale = i18n.language
-  const dateFormatter = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium' })
+  const dateFormatter = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeZone: BUSINESS_TIMEZONE })
 
   if (isLoading) return <p className="text-muted-foreground">{t('common.loading')}</p>
 

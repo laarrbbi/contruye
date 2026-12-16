@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from './client'
 import type { Locale } from '@/i18n/locales'
 import { intlLocale } from '@/lib/utils'
+import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
 
 /** A piece of news as a list shows it, in the reader's language or in Spanish. */
 export interface NewsCard {
@@ -20,7 +21,7 @@ export interface NewsPost extends NewsCard {
 
 /** «12 de noviembre de 2026», in the reader's language. */
 export function newsDate(iso: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long' }).format(new Date(iso))
+  return new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long', timeZone: BUSINESS_TIMEZONE }).format(new Date(iso))
 }
 
 export function useNews(page: number) {

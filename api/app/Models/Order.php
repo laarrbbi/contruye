@@ -20,6 +20,13 @@ class Order extends Model
     /** Paid outside the site: access opens once an admin has checked the receipt. */
     public const MANUAL_METHODS = ['manual_transfer', 'manual_bizum'];
 
+    /**
+     * A transfer / Bizum order with no receipt after this many days is closed
+     * (`orders:expire-unpaid`), giving its coupon use back: an abandoned order
+     * used to hold a limited coupon for ever. A receipt sent later reopens it.
+     */
+    public const UNPAID_MANUAL_DAYS = 7;
+
     use HasFactory;
 
     protected $fillable = [
@@ -136,25 +143,34 @@ class Order extends Model
     /**
      * Mark the order failed and hand its reserved coupon use back, so an
      * abandoned or refused payment does not consume a limited coupon.
+     *
+     * @param  list<string>  $from  the states it may leave; closing an unpaid
+     *                              order leaves `pending` only, so a receipt
+     *                              that arrived in the meantime keeps it open
+     * @return bool whether the order was failed now
      */
-    public function markFailed(): void
+    public function markFailed(array $from = ['pending', 'awaiting_review']): bool
     {
-        DB::transaction(function (): void {
+        $failed = DB::transaction(function () use ($from): bool {
             // Under a row lock, and only from a state that still holds a use:
             // a gateway re-delivers its "failed" event, and every repeat used
             // to hand the coupon use back again — a capped coupon gained one
             // extra use per replay.
             $fresh = self::query()->lockForUpdate()->find($this->id);
 
-            if ($fresh === null || ! in_array($fresh->status, ['pending', 'awaiting_review'], true)) {
-                return;
+            if ($fresh === null || ! in_array($fresh->status, array_intersect($from, ['pending', 'awaiting_review']), true)) {
+                return false;
             }
 
             $fresh->update(['status' => 'failed']);
             $fresh->coupon?->releaseUse();
+
+            return true;
         });
 
         $this->refresh();
+
+        return $failed;
     }
 
     /**

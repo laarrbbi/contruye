@@ -7,6 +7,7 @@ use App\Models\Module;
 use App\Models\Review;
 use App\Services\PaymentMethods;
 use App\Support\SpaStrings;
+use Carbon\CarbonImmutable;
 
 /*
  * The public pages as search engines and link previews read them, without
@@ -144,11 +145,14 @@ it('describes the course for search engines with its real price, today', functio
         // No review, no rating: never a placeholder score.
         ->and($graph['Course'])->not->toHaveKey('aggregateRating');
 
-    // A running promotion is the price, until the day it ends.
-    Campaign::factory()->create(['course_id' => $course->id, 'percent_off' => 20, 'ends_at' => now()->addDays(3)]);
+    // A running promotion is the price, until the day it ends in Madrid: one that
+    // ends at 00:30 on 1 January there is still the price that day.
+    $this->travelTo(CarbonImmutable::parse('2026-12-20 10:00:00', 'UTC'));
+    Campaign::factory()->create(['course_id' => $course->id, 'percent_off' => 20, 'starts_at' => now()->subDay(), 'ends_at' => '2026-12-31 23:30:00']);
     $offer = seoGraph($this->get('/')->getContent())['Course']['offers'][0];
     expect($offer['price'])->toBe(392)
-        ->and($offer['priceValidUntil'])->toBe(now()->addDays(3)->toDateString());
+        ->and($offer['priceValidUntil'])->toBe('2027-01-01');
+    $this->travelBack();
 
     // A rating appears with the first approved review, and only approved ones count.
     Review::factory()->approved()->create(['course_id' => $course->id, 'rating' => 4]);

@@ -88,6 +88,23 @@ sudo cp /var/www/construye/deploy/supervisor/construye-scheduler.conf /etc/super
 sudo supervisorctl reread && sudo supervisorctl update
 ```
 
+**When a background job fails.** A mail that fails (a payment confirmation, an invoice, a reset
+link) is tried again after 10 s, 1 min, then every 5 min, five times in all; a Stripe payment event
+keeps trying for six hours, because Stripe has already been answered and will not send it again.
+Each carries that policy itself, however the worker is started. A job that still fails is logged
+at `error` («A background job failed…», with its class and error), counted on the admin dashboard
+(«Tareas en segundo plano fallidas») and kept in the `failed_jobs` table. Once the cause is fixed
+(the database is back, the mail settings are right):
+
+```bash
+cd /var/www/construye/api
+sudo -u www-data php artisan queue:failed          # what failed, when, and why
+sudo -u www-data php artisan queue:retry all       # run them again (or one id at a time)
+sudo -u www-data php artisan queue:forget <id>     # drop one that must not run again
+```
+
+A payment event can run again safely: it opens access, and sends its mail, only once.
+
 Outbound connections. If the host or its firewall filters outgoing traffic, allow:
 
 | To | Port | For | If blocked |

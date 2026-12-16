@@ -6,8 +6,10 @@ use App\Models\Course;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
+use Stripe\ApiRequestor;
 use Stripe\Event;
 use Stripe\Exception\SignatureVerificationException;
+use Stripe\HttpClient\CurlClient;
 use Stripe\StripeClient;
 use Stripe\Webhook;
 
@@ -27,6 +29,13 @@ class StripeService
     public static function fromConfig(): self
     {
         $secret = (string) config('services.stripe.secret');
+
+        // Every Stripe call of the process goes through this client: the SDK's
+        // own waits up to 30 s to connect and 80 to answer, holding a worker.
+        // No retry: a session is created once (a retry needs an idempotency key).
+        ApiRequestor::setHttpClient((new CurlClient)
+            ->setConnectTimeout((int) config('services.stripe.connect_timeout'))
+            ->setTimeout((int) config('services.stripe.timeout')));
 
         return new self(
             // The SDK throws on an empty-string key, which turned an

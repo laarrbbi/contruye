@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Mail\Concerns\RetriesDelivery;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -9,7 +10,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 
 class ResetPasswordNotification extends ResetPassword implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, RetriesDelivery;
 
     /**
      * The SPA URL the user must visit to choose a new password.

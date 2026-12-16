@@ -3,6 +3,7 @@ import { isAxiosError } from 'axios'
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form'
 import type { OrderMethod } from '@/api/admin'
 import { intlLocale } from '@/lib/utils'
+import { BUSINESS_TIMEZONE, businessDay } from '@/lib/businessDate'
 
 /**
  * Maps a Laravel 422 validation error onto react-hook-form fields.
@@ -44,12 +45,12 @@ export function applyServerErrors<T extends FieldValues>(
   return fallbackMessage
 }
 
-/** Formats an ISO date (or date-time) string for display in the current locale. */
+/** A day (or the day an instant falls on, in Madrid) in the reader's language. */
 export function formatDate(iso: string | null | undefined, locale: string): string {
   if (!iso) return '—'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleDateString(intlLocale(locale))
+  return date.toLocaleDateString(intlLocale(locale), { timeZone: BUSINESS_TIMEZONE })
 }
 
 /**
@@ -68,11 +69,11 @@ export function formatDateTime(
   return new Intl.DateTimeFormat(intlLocale(locale), options).format(date)
 }
 
-/** Extracts the YYYY-MM-DD part of an ISO string for <input type="date">. */
-export function toDateInputValue(iso: string | null | undefined): string {
-  if (!iso) return ''
-  return iso.slice(0, 10)
-}
+/**
+ * The day an instant falls on in Madrid, for <input type="date">: the UTC day
+ * of a piece published at 00:30 there was the day before, and a save moved it.
+ */
+export const toDateInputValue = businessDay
 
 export { useDebouncedValue } from '@/hooks/useDebouncedValue'
 

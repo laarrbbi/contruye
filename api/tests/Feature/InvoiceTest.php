@@ -387,6 +387,56 @@ it('dates an invoice by the Madrid calendar, not UTC', function () {
     $this->travelBack();
 });
 
+it('prints the day the order was paid in Madrid, not the UTC day (C89)', function (string $paidAtUtc, string $madridDay) {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $order = paidModulesOrder(User::factory()->create());
+    $order->forceFill(['paid_at' => CarbonImmutable::parse($paidAtUtc, 'UTC')])->save();
+    completeSellerSettings();
+    $this->travelTo(CarbonImmutable::parse('2027-01-02 10:00:00', 'UTC'));
+
+    $data = $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertCreated()
+        ->json('data');
+
+    expect($data['payment_date'])->toBe($madridDay)
+        ->and(Invoice::query()->sole()->payment_date->toDateString())->toBe($madridDay);
+
+    $this->travelBack();
+})->with([
+    // 00:30 on 1 January in Madrid (UTC+1): the UTC day is the year before.
+    'winter, new year' => ['2026-12-31 23:30:00', '2027-01-01'],
+    // 01:30 in Madrid in summer (UTC+2).
+    'summer' => ['2026-07-14 23:30:00', '2026-07-15'],
+    // Midday: both calendars agree.
+    'midday' => ['2026-12-15 11:00:00', '2026-12-15'],
+]);
+
+it('names Financials, the extra, by its title: it has no module number (C137)', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $student = User::factory()->create();
+    $course = Course::factory()->create(['status' => 'published', 'price_eur' => 490, 'title_es' => 'CONSTRUYE']);
+    $financials = Module::factory()->create([
+        'course_id' => $course->id, 'order' => 13, 'number' => Module::FINANCIALS_NUMBER, 'kind' => Module::KIND_FINANCIALS,
+        'title_es' => 'Financials — extra: la plantilla financiera profesional', 'price_eur' => 290,
+    ]);
+    $order = Order::factory()->create([
+        'user_id' => $student->id, 'course_id' => $course->id, 'amount' => 290, 'discount_percent' => 0,
+        'currency' => 'EUR', 'method' => 'stripe', 'scope' => 'modules', 'status' => 'paid', 'paid_at' => now(),
+    ]);
+    $order->orderModules()->create(['module_id' => $financials->id, 'unit_price' => 290]);
+    completeSellerSettings();
+
+    $lines = $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertCreated()
+        ->json('data.lines');
+
+    expect(array_column($lines, 'designation'))->toBe([
+        'Curso online — CONSTRUYE — Financials — extra: la plantilla financiera profesional (acceso de por vida)',
+    ]);
+});
+
 it('freezes the seller block into the invoice at issuance', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $order = paidModulesOrder(User::factory()->create());

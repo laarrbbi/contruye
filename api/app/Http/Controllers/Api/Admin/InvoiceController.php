@@ -11,6 +11,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Services\InvoiceBuilder;
 use App\Services\InvoicePdf;
+use App\Support\BusinessCalendar;
 use App\Support\Like;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -127,7 +128,9 @@ class InvoiceController extends Controller
                 'total_gross_c' => $computed['total_gross_c'],
                 'currency' => $order->currency,
                 'payment_method_label' => InvoiceBuilder::paymentMethodLabel($order->method),
-                'payment_date' => $order->paid_at?->toDateString(),
+                // The day it was paid in Madrid, as the issue date: a payment at
+                // 00:30 there is that day's, not the UTC day before.
+                'payment_date' => BusinessCalendar::dayOf($order->paid_at),
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $request->user()->id,
             ]);

@@ -6,7 +6,10 @@ use App\Models\Enrollment;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\StripeService;
+use Stripe\ApiRequestor;
 use Stripe\Exception\ApiConnectionException;
+use Stripe\HttpClient\CurlClient;
+use Stripe\StripeClient;
 
 it('requires authentication', function () {
     $this->postJson('/api/checkout', ['course_id' => 1, 'method' => 'stripe'])
@@ -107,6 +110,8 @@ it('returns payment instructions for manual methods without a checkout url', fun
         ->assertJsonPath('data.payment_instructions.currency', 'EUR')
         ->assertJsonPath('data.payment_instructions.iban', 'ES91 2100 0418 4502 0005 1332')
         ->assertJsonPath('data.payment_instructions.holder', '[DEMO] Construye Academy S.L.')
+        // The days the buyer has to send the receipt before the order closes (C86).
+        ->assertJsonPath('data.payment_instructions.receipt_days', 7)
         ->assertJsonPath('data.payment_instructions.bizum_phone', '612345678');
 
     // The reference the buyer writes on the transfer is what matches it to the order.
@@ -297,4 +302,28 @@ it('fails the order cleanly when the network itself fails on the way to Stripe',
         ->assertJsonPath('message', __('The payment provider is unavailable. Please try again later.'));
 
     expect(Order::query()->sole()->status)->toBe('failed');
+});
+
+it('gives up on a Stripe that does not answer, instead of holding the worker for 80 s (C88)', function () {
+    StripeService::fromConfig();
+    $client = ApiRequestor::httpClient();
+    expect($client)->toBeInstanceOf(CurlClient::class)
+        ->and($client->getConnectTimeout())->toBe(5)
+        ->and($client->getTimeout())->toBe(12);
+
+    // A server that takes the connection and never answers: the call ends at
+    // the timeout set, here one second, with a connection error the checkout
+    // turns into a failed order and a 502.
+    config(['services.stripe.timeout' => 1]);
+    StripeService::fromConfig();
+    $silent = stream_socket_server('tcp://127.0.0.1:0');
+    $address = stream_socket_get_name($silent, false);
+    $stripe = new StripeClient(['api_key' => 'sk_test_silent', 'api_base' => "http://{$address}"]);
+
+    $started = microtime(true);
+    expect(fn () => $stripe->checkout->sessions->create(['mode' => 'payment']))->toThrow(ApiConnectionException::class);
+    expect(microtime(true) - $started)->toBeGreaterThan(0.9)->toBeLessThan(4);
+
+    fclose($silent);
+    ApiRequestor::setHttpClient(null);
 });

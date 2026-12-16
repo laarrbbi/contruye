@@ -295,6 +295,10 @@
       "uploadAnother": "Send another receipt",
       "rejectedTitle": "Payment rejected",
       "rejectedHint": "Fix the problem described and send a receipt again.",
+      "deadline_one": "Send the receipt within {{count}} day; after that the order is closed, but you can still send it and we will review it.",
+      "deadline_other": "Send the receipt within {{count}} days; after that the order is closed, but you can still send it and we will review it.",
+      "expiredTitle": "Order closed: the receipt did not arrive",
+      "expiredHint": "If you have already paid, send the receipt and we will review it.",
       "paidTitle": "Payment confirmed!",
       "paidHint": "Your access is now active.",
       "startCourse": "Start the course",
@@ -544,6 +548,7 @@
         "percentOff": "Discount (%)",
         "maxUses": "Maximum uses (optional)",
         "expiresAt": "Expiry date (optional)",
+        "expiresHint": "The code is valid until the end of that day, Madrid time.",
         "percentRange": "Between 1 and 100"
       }
     },
@@ -578,7 +583,9 @@
       "paidOfTotal": "{{paid}} paid / {{total}}",
       "overdue": "{{count}} waiting for more than {{hours}} h",
       "disputed": "Disputed payments",
-      "disputedHint": "Answer in Stripe"
+      "disputedHint": "Answer in Stripe",
+      "failedJobs": "Failed background jobs",
+      "failedJobsHint": "A Stripe payment or an e-mail that could not be processed. Whoever runs the server can check and rerun them."
     },
     "orders": {
       "title": "Orders",
@@ -635,7 +642,7 @@
         "approveTitle": "Approve this payment?",
         "approveBody": "{{name}} will be given access and sent a confirmation email.",
         "grantTitle": "Grant access manually?",
-        "grantBody": "{{name}} will be enrolled immediately (e.g. cash payment)."
+        "grantBody": "{{name}} gets access immediately and the order will read as paid by “{{method}}”, the payment method chosen, on the invoice too. Use it when that payment reached you outside the platform. If the payment was in cash, record it in their file with “Record a cash payment”."
       },
       "waitingHours": "for {{count}} h",
       "waitingDays": "for {{count}} d"
@@ -1047,7 +1054,7 @@
       "bodyHint": "Markdown works: **bold**, lists with «-», links.",
       "published": "Published",
       "publishedAt": "Date",
-      "publishedAtHint": "Shows from that date. Empty: today, when published.",
+      "publishedAtHint": "Shows from 0:00 on that date, Madrid time. Empty: today, when published.",
       "image": "Picture",
       "imageHint": "JPG, PNG or WebP, up to 4 MB.",
       "imageUpload": "Upload a picture",

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Banknote, Check, CircleCheck } from 'lucide-react'
-import { useAdminCourse, useAdminCourses, useCashOrder, type CashOrderPayload } from '@/api/admin'
+import { priceChangedQuote, useAdminCourse, useAdminCourses, useCashOrder, type CashOrderPayload, type CashQuote } from '@/api/admin'
 import { moduleNumber } from '@/lib/modules'
 import { apiErrorMessage } from '@/api/orders'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,8 @@ import { cn, formatPrice } from '@/lib/utils'
 /**
  * Cash paid at the office: the admin picks what the student bought, the
  * server prices it with checkout's rules, the admin confirms the amount they
- * collected. Never a price typed by hand.
+ * collected. Never a price typed by hand, and never one the admin did not see:
+ * if it changed before the confirmation, the new amount is shown to confirm.
  */
 export function CashPaymentSection({ studentId }: { studentId: number }) {
   const { t, i18n } = useTranslation()
@@ -18,6 +19,8 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
   const [courseId, setCourseId] = useState<number | null>(null)
   const [scope, setScope] = useState<'full' | 'modules'>('full')
   const [moduleIds, setModuleIds] = useState<number[]>([])
+  // The amount shown to the admin: the one their confirmation records.
+  const [quote, setQuote] = useState<CashQuote | null>(null)
 
   const { data: courses } = useAdminCourses()
   const { data: course } = useAdminCourse(courseId ?? 0)
@@ -32,6 +35,7 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
   const resetQuote = () => {
     preview.reset()
     record.reset()
+    setQuote(null)
   }
 
   const payload: CashOrderPayload | null =
@@ -143,10 +147,10 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
         </ul>
       )}
 
-      {preview.data && (
-        <p className="rounded-md bg-muted p-3 text-sm">
+      {quote && (
+        <p className="rounded-md bg-muted p-3 text-sm" aria-live="polite">
           {t('admin.cash.toCollect')}{' '}
-          <span className="font-bold tabular-nums">{formatPrice(preview.data.total, 'EUR', i18n.language)}</span>
+          <span className="font-bold tabular-nums">{formatPrice(quote.total, 'EUR', i18n.language)}</span>
         </p>
       )}
 
@@ -156,12 +160,28 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
         <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
           {t('common.cancel')}
         </Button>
-        {preview.data ? (
-          <Button size="sm" disabled={!payload || record.isPending} onClick={() => payload && record.mutate(payload)}>
-            {t('admin.cash.confirm', { amount: formatPrice(preview.data.total, 'EUR', i18n.language) })}
+        {quote ? (
+          <Button
+            size="sm"
+            disabled={!payload || record.isPending}
+            onClick={() =>
+              payload &&
+              record.mutate(
+                { ...payload, expected_total: quote.total },
+                // The price changed since it was shown: show the new one, to confirm again.
+                { onError: (error) => setQuote((shown) => priceChangedQuote(error) ?? shown) },
+              )
+            }
+          >
+            {t('admin.cash.confirm', { amount: formatPrice(quote.total, 'EUR', i18n.language) })}
           </Button>
         ) : (
-          <Button size="sm" variant="outline" disabled={!payload || preview.isPending} onClick={() => payload && preview.mutate(payload)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!payload || preview.isPending}
+            onClick={() => payload && preview.mutate(payload, { onSuccess: setQuote })}
+          >
             {t('admin.cash.price')}
           </Button>
         )}

@@ -12,7 +12,7 @@
             @foreach ($posts as $post)
                 <li class="space-y-2">
                     @if ($date($post))
-                        <p class="text-sm text-muted-foreground"><time datetime="{{ $post->published_at->toDateString() }}">{{ $date($post) }}</time></p>
+                        <p class="text-sm text-muted-foreground"><time datetime="{{ \App\Support\BusinessCalendar::dayOf($post->published_at) }}">{{ $date($post) }}</time></p>
                     @endif
                     {{-- dir="auto": a piece not yet translated reads in Spanish, in its own direction. --}}
                     <h2 dir="auto" class="text-xl font-bold"><a href="{{ $postPath($post) }}">{{ $post->localizedTitle($locale) }}</a></h2>

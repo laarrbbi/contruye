@@ -3,6 +3,7 @@
 use App\Models\Course;
 use App\Models\NewsPost;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -162,4 +163,49 @@ it('serves the news to search engines: the list, each piece, and the sitemap', f
     expect($this->get('/')->getContent())
         ->toContain('href="/noticias"')
         ->toContain('href="/calculadora-precio-solar"');
+});
+
+it('dates a piece by the Madrid calendar, and a save keeps the day it has (C87)', function () {
+    config(['seo.spa_index' => base_path('../web/index.html')]);
+    $admin = User::factory()->create(['role' => 'admin']);
+    $piece = ['title_es' => 'Ayudas 2027', 'body_es' => 'Texto.', 'is_published' => true];
+
+    // Dated the 20th: shown from 00:00 that day in Madrid, 23:00 UTC the day before.
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 10:00:00', 'UTC'));
+    $id = $this->actingAs($admin)->postJson('/api/admin/news', $piece + ['published_at' => '2026-12-20'])
+        ->assertCreated()
+        ->assertJsonPath('data.published_at', '2026-12-19T23:00:00+00:00')
+        ->json('data.id');
+    $this->travelTo(CarbonImmutable::parse('2026-12-19 22:59:00', 'UTC'));
+    $this->getJson('/api/news/ayudas-2027')->assertNotFound();
+    $this->travelTo(CarbonImmutable::parse('2026-12-19 23:00:00', 'UTC'));
+    $this->getJson('/api/news/ayudas-2027')->assertOk();
+
+    // Published with no date at 00:30 on the 17th in Madrid: the form shows the
+    // 17th, and saving the 17th again keeps the moment it was published.
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 23:30:00', 'UTC'));
+    $this->actingAs($admin)->putJson("/api/admin/news/{$id}", $piece + ['published_at' => null])
+        ->assertJsonPath('data.published_at', '2026-12-19T23:00:00+00:00');
+    $other = $this->actingAs($admin)->postJson('/api/admin/news', ['title_es' => 'Otra', 'body_es' => 'Texto.', 'is_published' => true])
+        ->assertJsonPath('data.published_at', '2026-12-16T23:30:00+00:00')
+        ->json('data.id');
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 09:00:00', 'UTC'));
+    $this->actingAs($admin)->putJson("/api/admin/news/{$other}", ['title_es' => 'Otra', 'body_es' => 'Texto.', 'is_published' => true, 'published_at' => '2026-12-17'])
+        ->assertJsonPath('data.published_at', '2026-12-16T23:30:00+00:00');
+    // Another day moves it to that day's start.
+    $this->actingAs($admin)->putJson("/api/admin/news/{$other}", ['title_es' => 'Otra', 'body_es' => 'Texto.', 'is_published' => true, 'published_at' => '2026-12-15'])
+        ->assertJsonPath('data.published_at', '2026-12-14T23:00:00+00:00');
+    $this->actingAs($admin)->putJson("/api/admin/news/{$other}", ['title_es' => 'Otra', 'body_es' => 'Texto.', 'is_published' => true, 'published_at' => '2026-12-17T10:00'])
+        ->assertJsonValidationErrors('published_at');
+
+    // The pages for search engines print the day it is in Madrid.
+    NewsPost::query()->whereKey($other)->update(['published_at' => '2026-12-16 23:30:00']);
+    Course::factory()->create(['slug' => config('seo.main_course'), 'status' => 'published']);
+    foreach (['/noticias', '/noticias/otra'] as $page) {
+        expect($this->get($page)->assertOk()->getContent())
+            ->toContain('<time datetime="2026-12-17">17 de diciembre de 2026</time>')
+            ->not->toContain('16 de diciembre de 2026');
+    }
+
+    $this->travelBack();
 });

@@ -4,6 +4,7 @@ import { FileDown } from 'lucide-react'
 import { useOrders } from '@/api/orders'
 import { Button } from '@/components/ui/button'
 import { intlLocale } from '@/lib/utils'
+import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
 import { AccountPanel } from './AccountPanel'
 
 /** Every invoice issued to the student, newest first, each as its PDF. */
@@ -11,7 +12,8 @@ export function InvoicesSection() {
   const { t, i18n } = useTranslation()
   const { data: orders, isLoading } = useOrders()
   const locale = intlLocale(i18n.language)
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
+  // An invoice's date is its day in Madrid, wherever it is read.
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: BUSINESS_TIMEZONE })
   // Invoices are in cents and show them: an invoice is exact to the cent.
   const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' })
 

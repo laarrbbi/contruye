@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { cn, intlLocale } from '@/lib/utils'
+import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
 
 const SUGGESTIONS = ['one', 'two', 'three'] as const
 
@@ -98,7 +99,8 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
     input.current?.focus()
   }
 
-  const renews = status.credits ? new Date(status.credits.resets_at).toLocaleDateString(intlLocale(i18n.language), { day: 'numeric', month: 'long' }) : null
+  // The credits renew on the 1st in Madrid: read elsewhere, that instant can fall on the 31st.
+  const renews = status.credits ? new Date(status.credits.resets_at).toLocaleDateString(intlLocale(i18n.language), { day: 'numeric', month: 'long', timeZone: BUSINESS_TIMEZONE }) : null
 
   return (
     <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-6">

@@ -295,6 +295,10 @@
       "uploadAnother": "Enviar otro justificante",
       "rejectedTitle": "Pago rechazado",
       "rejectedHint": "Corrige el problema indicado y vuelve a enviar un justificante.",
+      "deadline_one": "Envía el justificante en el plazo de {{count}} día; pasado ese plazo el pedido se cierra, pero podrás enviarlo igualmente y lo revisaremos.",
+      "deadline_other": "Envía el justificante en el plazo de {{count}} días; pasado ese plazo el pedido se cierra, pero podrás enviarlo igualmente y lo revisaremos.",
+      "expiredTitle": "Pedido cerrado: no llegó el justificante",
+      "expiredHint": "Si ya has pagado, envía el justificante y lo revisaremos.",
       "paidTitle": "¡Pago validado!",
       "paidHint": "Tu acceso ya está activo.",
       "startCourse": "Empezar el curso",
@@ -544,6 +548,7 @@
         "percentOff": "Descuento (%)",
         "maxUses": "Número máximo de usos (opcional)",
         "expiresAt": "Fecha de caducidad (opcional)",
+        "expiresHint": "El código vale hasta el final de ese día, hora de Madrid.",
         "percentRange": "Entre 1 y 100"
       }
     },
@@ -578,7 +583,9 @@
       "paidOfTotal": "{{paid}} pagados / {{total}}",
       "overdue": "{{count}} esperando más de {{hours}} h",
       "disputed": "Pagos en disputa",
-      "disputedHint": "Responde en Stripe"
+      "disputedHint": "Responde en Stripe",
+      "failedJobs": "Tareas en segundo plano fallidas",
+      "failedJobsHint": "Un pago de Stripe o un correo que no se pudo procesar. Quien mantiene el servidor puede revisarlas y relanzarlas."
     },
     "orders": {
       "title": "Pedidos",
@@ -635,7 +642,7 @@
         "approveTitle": "¿Aprobar este pago?",
         "approveBody": "Se dará acceso a {{name}} y se le enviará un correo de confirmación.",
         "grantTitle": "¿Dar acceso manualmente?",
-        "grantBody": "{{name}} quedará inscrito de inmediato (por ejemplo, pago en efectivo)."
+        "grantBody": "{{name}} tendrá acceso de inmediato y el pedido constará como pagado con «{{method}}», la forma de pago elegida, también en la factura. Úsalo cuando ese pago te haya llegado fuera de la plataforma. Si el pago fue en efectivo, regístralo en su ficha con «Registrar un pago en efectivo»."
       },
       "waitingHours": "desde hace {{count}} h",
       "waitingDays": "desde hace {{count}} d"
@@ -1047,7 +1054,7 @@
       "bodyHint": "Admite Markdown: **negrita**, listas con «-», enlaces.",
       "published": "Publicada",
       "publishedAt": "Fecha",
-      "publishedAtHint": "Se muestra desde esa fecha. Vacía: la de hoy al publicar.",
+      "publishedAtHint": "Se muestra desde las 0:00 de esa fecha, hora de Madrid. Vacía: la de hoy al publicar.",
       "image": "Imagen",
       "imageHint": "JPG, PNG o WebP, hasta 4 MB.",
       "imageUpload": "Subir una imagen",

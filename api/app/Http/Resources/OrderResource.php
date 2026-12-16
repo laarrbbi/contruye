@@ -77,6 +77,8 @@ class OrderResource extends JsonResource
             'iban' => config('services.manual_payment.iban'),
             'holder' => config('services.manual_payment.holder'),
             'bizum_phone' => config('services.manual_payment.bizum_phone'),
+            // Without a receipt in this many days the order closes (orders:expire-unpaid).
+            'receipt_days' => Order::UNPAID_MANUAL_DAYS,
         ];
     }
 }

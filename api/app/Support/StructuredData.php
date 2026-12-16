@@ -93,7 +93,7 @@ final class StructuredData
                 'url' => $url,
             ];
             if ($campaign !== null) {
-                $offer['priceValidUntil'] = $campaign->ends_at->toDateString();
+                $offer['priceValidUntil'] = BusinessCalendar::dayOf($campaign->ends_at);
             }
             $offers[] = $offer;
         }

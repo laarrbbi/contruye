@@ -165,7 +165,8 @@ function CouponFormDialog({
 
           <div className="space-y-2">
             <Label htmlFor="coupon-expires">{t('admin.coupons.form.expiresAt')}</Label>
-            <Input id="coupon-expires" type="date" dir="ltr" {...register('expires_at')} />
+            <Input id="coupon-expires" type="date" dir="ltr" aria-describedby="coupon-expires-hint" {...register('expires_at')} />
+            <p id="coupon-expires-hint" className="text-xs text-muted-foreground">{t('admin.coupons.form.expiresHint')}</p>
             {errors.expires_at && <p className="text-sm text-destructive">{errors.expires_at.message}</p>}
           </div>
 

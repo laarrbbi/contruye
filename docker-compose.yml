@@ -141,7 +141,7 @@ services:
     # The same user as php: the worker writes the same logs.
     user: "${UID:-1000}:${GID:-1000}"
     working_dir: /var/www/api
-    command: php artisan queue:work --tries=3 --sleep=3
+    command: php artisan queue:work --tries=5 --backoff=10,60,300 --sleep=3
     volumes:
       - ./api:/var/www/api
       - ./web:/var/www/web:ro

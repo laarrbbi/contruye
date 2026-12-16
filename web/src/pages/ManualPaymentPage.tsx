@@ -248,6 +248,17 @@ export function ManualPaymentPage() {
           </div>
         )}
 
+        {/* Closed by orders:expire-unpaid: no receipt in time. One sent now is still reviewed. */}
+        {rejected && !order.admin_note && (
+          <div className="flex items-start gap-3 rounded-lg border border-destructive/50 bg-destructive/5 p-4">
+            <CircleAlert className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+            <div className="space-y-1">
+              <p className="font-semibold text-destructive">{t('checkout.manual.expiredTitle')}</p>
+              <p className="text-sm text-muted-foreground">{t('checkout.manual.expiredHint')}</p>
+            </div>
+          </div>
+        )}
+
         {/* Awaiting-review banner */}
         {awaitingReview && (
           <div className="flex items-start gap-3 rounded-lg border border-success/50 bg-success/5 p-4">
@@ -264,6 +275,11 @@ export function ManualPaymentPage() {
           <Card>
             <CardContent className="p-5">
               <p className="mb-2 text-sm text-muted-foreground">{t('checkout.manual.subtitle')}</p>
+              {order.status === 'pending' && (
+                <p className="mb-2 text-sm text-muted-foreground">
+                  {t('checkout.manual.deadline', { count: instructions.receipt_days })}
+                </p>
+              )}
 
               <div className="mb-1 flex items-center justify-between gap-3 py-2">
                 <div>

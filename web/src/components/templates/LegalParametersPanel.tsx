@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Landmark } from 'lucide-react'
 import type { LegalParametersView } from '@/api/templates'
 import { cn, formatPercent, intlLocale } from '@/lib/utils'
+import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
 
 /**
  * The legal parameters the template calculates with, read only: the same for
@@ -21,7 +22,7 @@ export function LegalParametersPanel({
   const locale = i18n.language
   const region = community ? legal.regions.find((r) => r.name === community) : undefined
   const reviewed = legal.reviewed_at
-    ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long' }).format(new Date(legal.reviewed_at))
+    ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long', timeZone: BUSINESS_TIMEZONE }).format(new Date(legal.reviewed_at))
     : null
 
   return (

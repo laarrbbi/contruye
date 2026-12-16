@@ -35,12 +35,20 @@ class InvoiceBuilder
 
         if ($order->scope === 'modules' && $order->orderModules->isNotEmpty()) {
             $lines = $order->orderModules->map(fn ($orderModule) => [
-                'designation' => sprintf(
-                    'Curso online — %s — Módulo %d: %s (acceso de por vida)',
-                    $order->course->localizedTitle('es'),
-                    $orderModule->module?->number ?? $orderModule->module?->order ?? 0,
-                    $orderModule->module?->localizedTitle('es') ?? '',
-                ),
+                // Financials, the extra, has no module number in the course: it is
+                // named by its title alone.
+                'designation' => $orderModule->module?->isFinancials()
+                    ? sprintf(
+                        'Curso online — %s — %s (acceso de por vida)',
+                        $order->course->localizedTitle('es'),
+                        $orderModule->module->localizedTitle('es'),
+                    )
+                    : sprintf(
+                        'Curso online — %s — Módulo %d: %s (acceso de por vida)',
+                        $order->course->localizedTitle('es'),
+                        $orderModule->module?->number ?? $orderModule->module?->order ?? 0,
+                        $orderModule->module?->localizedTitle('es') ?? '',
+                    ),
                 'unit_gross_c' => (int) $orderModule->unit_price * 100,
             ])->all();
         } else {

@@ -53,6 +53,8 @@ class StatsController extends Controller
                 ->count(),
             // Payments the buyer's bank disputes: Stripe waits for the owner's answer.
             'orders_disputed' => Order::whereNotNull('disputed_at')->count(),
+            // Background jobs (a payment event, a mail) that used up their tries.
+            'failed_jobs' => DB::table(config('queue.failed.table'))->count(),
             'enrollments_total' => Enrollment::count(),
             'enrollments_this_month' => Enrollment::where('created_at', '>=', $monthStart)->count(),
             'students_total' => User::where('role', 'student')->count(),

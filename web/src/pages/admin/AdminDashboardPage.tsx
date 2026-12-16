@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { BadgeCheck, CircleDollarSign, GraduationCap, Inbox, ShieldAlert, TrendingUp, Users } from 'lucide-react'
+import { BadgeCheck, CircleDollarSign, GraduationCap, Inbox, ServerCrash, ShieldAlert, TrendingUp, Users } from 'lucide-react'
 import { useAdminStats } from '@/api/admin'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -129,6 +129,16 @@ export function AdminDashboardPage() {
               accent
             />
           </Link>
+        )}
+        {/* A payment event or a mail that used up its tries: shown only while one is there. */}
+        {stats.failed_jobs > 0 && (
+          <StatCard
+            icon={ServerCrash}
+            label={t('admin.dashboard.failedJobs')}
+            value={String(stats.failed_jobs)}
+            hint={t('admin.dashboard.failedJobsHint')}
+            accent
+          />
         )}
       </div>
 

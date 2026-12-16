@@ -5,7 +5,7 @@
     <article lang="{{ $lang }}" dir="{{ in_array($lang, config('locales.rtl', []), true) ? 'rtl' : 'ltr' }}" class="space-y-5">
         <header class="space-y-3">
             @if ($date)
-                <p class="text-sm text-muted-foreground"><time datetime="{{ $post->published_at->toDateString() }}">{{ $date }}</time></p>
+                <p class="text-sm text-muted-foreground"><time datetime="{{ \App\Support\BusinessCalendar::dayOf($post->published_at) }}">{{ $date }}</time></p>
             @endif
             <h1 class="text-3xl font-extrabold text-primary">{{ $title }}</h1>
             @if ($post->localizedSummary($locale))

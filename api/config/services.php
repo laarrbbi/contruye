@@ -56,6 +56,10 @@ return [
         'enabled' => (bool) env('STRIPE_ENABLED', true),
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        // Seconds. A slow Stripe must not hold a PHP worker for the SDK's 30 s to
+        // connect and 80 to answer: a checkout fails (502) and can be tried again.
+        'connect_timeout' => 5,
+        'timeout' => 12,
     ],
 
     // A lesson film served as a file when Bunny Stream is not configured: the Vercel preview.

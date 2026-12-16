@@ -22,7 +22,7 @@ class CouponController extends Controller
 
     public function store(StoreCouponRequest $request): JsonResponse
     {
-        $coupon = Coupon::create($request->validated());
+        $coupon = Coupon::create($request->coupon());
         $coupon->refresh(); // pick up DB defaults (uses)
 
         AuditLog::record($request->user(), 'coupon.created', $coupon, [
@@ -38,7 +38,7 @@ class CouponController extends Controller
     public function update(UpdateCouponRequest $request, Coupon $coupon): CouponResource
     {
         $before = $coupon->only(['code', 'percent_off', 'max_uses', 'expires_at']);
-        $coupon->update($request->validated());
+        $coupon->update($request->coupon());
 
         // A discount is money: a change to one must be attributable.
         AuditLog::record($request->user(), 'coupon.updated', $coupon, [

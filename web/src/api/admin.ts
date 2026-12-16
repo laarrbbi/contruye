@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import type { ProvinceRef } from './provinces'
 import { api, API_URL } from './client'
 
@@ -565,7 +566,9 @@ export interface CashQuote {
 /**
  * POST /admin/students/{id}/cash-orders. Priced by the server with the same
  * rules as checkout: `preview` returns the amount to collect, `record` books
- * the paid order and enrolls the student.
+ * the paid order and enrolls the student at the amount the admin confirmed
+ * (`expected_total`). If the price changed in between, nothing is booked: the
+ * server answers 409 with the new quote (`priceChangedQuote`).
  */
 export function useCashOrder(studentId: number) {
   const qc = useQueryClient()
@@ -576,7 +579,7 @@ export function useCashOrder(studentId: number) {
     },
   })
   const record = useMutation({
-    mutationFn: async (payload: CashOrderPayload) => {
+    mutationFn: async (payload: CashOrderPayload & { expected_total: number }) => {
       const { data } = await api.post(`/admin/students/${studentId}/cash-orders`, { ...payload, confirm: true })
       return data.data as AdminOrder
     },
@@ -588,6 +591,12 @@ export function useCashOrder(studentId: number) {
     },
   })
   return { preview, record }
+}
+
+/** The new quote of a cash order refused because its price changed (409), or null. */
+export function priceChangedQuote(error: unknown): CashQuote | null {
+  if (!isAxiosError(error) || error.response?.status !== 409) return null
+  return (error.response.data as { data?: { quote?: CashQuote } } | undefined)?.data?.quote ?? null
 }
 
 // ---------------------------------------------------------------------------
@@ -749,6 +758,8 @@ export interface AdminStats {
   orders_awaiting_review_overdue: number
   /** Payments the buyer's bank disputes, waiting for the owner's answer in Stripe. */
   orders_disputed: number
+  /** Background jobs (a payment event, a mail) that used up their tries. */
+  failed_jobs: number
   enrollments_total: number
   enrollments_this_month: number
   students_total: number

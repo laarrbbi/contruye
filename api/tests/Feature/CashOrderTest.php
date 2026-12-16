@@ -2,6 +2,7 @@
 
 use App\Mail\PaymentConfirmedMail;
 use App\Models\AuditLog;
+use App\Models\Campaign;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Order;
@@ -43,6 +44,7 @@ it('records a paid cash order, enrolls the student and tells them', function () 
             'scope' => 'modules',
             'module_ids' => [$modules[0], $modules[1]],
             'confirm' => true,
+            'expected_total' => 93,
         ])
         ->assertCreated()
         ->assertJsonPath('data.method', 'cash')
@@ -70,7 +72,7 @@ it('applies checkout\'s rules: nothing sold twice', function () {
 
     $this->actingAs(User::factory()->admin()->create())
         ->postJson("/api/admin/students/{$student->id}/cash-orders", [
-            'course_id' => $course->id, 'scope' => 'full', 'confirm' => true,
+            'course_id' => $course->id, 'scope' => 'full', 'confirm' => true, 'expected_total' => 490,
         ])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('course_id');
@@ -81,7 +83,7 @@ it('applies checkout\'s rules: nothing sold twice', function () {
 it('is for admins, and for students only', function () {
     $student = User::factory()->create();
     $course = paidModulesOrder(User::factory()->create())->course;
-    $payload = ['course_id' => $course->id, 'scope' => 'full', 'confirm' => true];
+    $payload = ['course_id' => $course->id, 'scope' => 'full', 'confirm' => true, 'expected_total' => 490];
 
     $this->actingAs($student)->postJson("/api/admin/students/{$student->id}/cash-orders", $payload)->assertForbidden();
 
@@ -104,7 +106,7 @@ it('shows a per-module buyer as one course, measured over what they own', functi
 
     $this->actingAs($admin)->postJson("/api/admin/students/{$student->id}/cash-orders", [
         'course_id' => $course->id, 'scope' => 'modules',
-        'module_ids' => [$modules[0]->id, $modules[1]->id], 'confirm' => true,
+        'module_ids' => [$modules[0]->id, $modules[1]->id], 'confirm' => true, 'expected_total' => 93,
     ])->assertCreated();
 
     $enrollments = $this->actingAs($admin)->getJson("/api/admin/students/{$student->id}")
@@ -118,4 +120,35 @@ it('shows a per-module buyer as one course, measured over what they own', functi
         ->and($enrollments[0]['owned_modules_count'])->toBe(2)
         ->and($enrollments[0]['total_modules_count'])->toBe(3)
         ->and($enrollments[0]['total_lessons'])->toBe(4);
+});
+
+it('records only the amount the admin confirmed: a price that changed comes back to confirm (C110)', function () {
+    $student = User::factory()->create();
+    $course = paidModulesOrder(User::factory()->create())->course; // full access 490 €
+    $admin = User::factory()->admin()->create();
+    $url = "/api/admin/students/{$student->id}/cash-orders";
+    $full = ['course_id' => $course->id, 'scope' => 'full'];
+
+    // Shown 392 € while a 20 % campaign ran...
+    $campaign = Campaign::factory()->create(['course_id' => $course->id, 'percent_off' => 20]);
+    $this->actingAs($admin)->postJson($url, $full + ['confirm' => false])->assertJsonPath('data.quote.total', 392);
+
+    // ... which ended before the admin confirmed: nothing is recorded, and the
+    // new amount comes back, in the site's way of writing it.
+    $campaign->update(['ends_at' => now()->subMinute()]);
+    $this->actingAs($admin)->withHeader('Accept-Language', 'es')->postJson($url, $full + ['confirm' => true, 'expected_total' => 392])
+        ->assertStatus(409)
+        ->assertJsonPath('data.quote.total', 490)
+        ->assertJsonPath('message', "El importe ha cambiado desde que se calculó: ahora es de 490\u{a0}€. Compruébalo con el alumno y confirma de nuevo.");
+    expect(Order::query()->where('user_id', $student->id)->exists())->toBeFalse()
+        ->and(Enrollment::query()->where('user_id', $student->id)->exists())->toBeFalse();
+    Mail::assertNothingQueued();
+
+    // Confirming needs the amount confirmed.
+    $this->actingAs($admin)->postJson($url, $full + ['confirm' => true])->assertJsonValidationErrors('expected_total');
+
+    // Confirmed at the new amount: recorded at that amount.
+    $this->actingAs($admin)->postJson($url, $full + ['confirm' => true, 'expected_total' => 490])
+        ->assertCreated()
+        ->assertJsonPath('data.amount', 490);
 });
