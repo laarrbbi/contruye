@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { BadgeCheck, CircleDollarSign, GraduationCap, Inbox, TrendingUp, Users } from 'lucide-react'
+import { BadgeCheck, CircleDollarSign, GraduationCap, Inbox, ShieldAlert, TrendingUp, Users } from 'lucide-react'
 import { useAdminStats } from '@/api/admin'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -115,6 +115,21 @@ export function AdminDashboardPage() {
             hint={t('admin.dashboard.allClear')}
           />
         )}
+        {/* A disputed payment has a deadline in Stripe: shown only while one is open. */}
+        {stats.orders_disputed > 0 && (
+          <Link
+            to="/admin/orders?status=disputed"
+            className="rounded-xl outline-none ring-primary focus-visible:ring-2"
+          >
+            <StatCard
+              icon={ShieldAlert}
+              label={t('admin.dashboard.disputed')}
+              value={String(stats.orders_disputed)}
+              hint={t('admin.dashboard.disputedHint')}
+              accent
+            />
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
@@ -156,6 +171,11 @@ export function AdminDashboardPage() {
                       </TableCell>
                       <TableCell>
                         <OrderStatusBadge status={order.status} />
+                        {order.disputed_at && (
+                          <span className="mt-1 block text-xs font-semibold text-destructive">
+                            {t('admin.status.disputed')}
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-muted-foreground">
                         {formatDate(order.created_at, i18n.language)}

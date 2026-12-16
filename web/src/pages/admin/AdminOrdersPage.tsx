@@ -1,19 +1,33 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Check, ChevronLeft, ChevronRight, Download, FileDown, FilePlus2, FileText, Mail, Search, X } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileDown,
+  FilePlus2,
+  FileText,
+  Mail,
+  Search,
+  ShieldAlert,
+  Undo2,
+  X,
+} from 'lucide-react'
 import {
   adminOrdersExportUrl,
   useAdminOrder,
   useAdminOrders,
   useApproveOrder,
   useGrantOrder,
+  useRefundOrder,
   useRejectOrder,
   useSendInvoice,
   type AdminOrder,
   type AdminOrderFilters,
   type OrderMethod,
-  type OrderStatus,
+  type OrderStatusFilter,
 } from '@/api/admin'
 import { apiErrorMessage } from '@/api/orders'
 import { Button } from '@/components/ui/button'
@@ -40,12 +54,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { formatPrice } from '@/lib/utils'
+import { formatPrice, intlLocale } from '@/lib/utils'
 import { formatDate, useDebouncedValue, useMethodLabel } from './lib'
 import { InvoiceFormDialog, type InvoiceFormTarget } from './InvoiceFormDialog'
 import { OrderStatusBadge, ReceiptWaiting } from './orderMeta'
 
-const STATUSES: OrderStatus[] = ['pending', 'awaiting_review', 'paid', 'failed', 'refunded']
+// «En disputa» is not a status but filters like one: the dashboard's disputes tile lands on it.
+const STATUSES: OrderStatusFilter[] = ['pending', 'awaiting_review', 'paid', 'failed', 'refunded', 'disputed']
+
+/** Cents as euros with their cents: a partial refund is rarely a round figure. */
+function formatCents(cents: number, locale: string) {
+  return new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'EUR' }).format(cents / 100)
+}
 const METHODS: OrderMethod[] = ['stripe', 'manual_transfer', 'manual_bizum', 'cash']
 
 const ALL = 'all'
@@ -64,6 +84,7 @@ function OrderDetailDialog({
   const { data: order, isLoading } = useAdminOrder(orderId)
 
   const [invoiceTarget, setInvoiceTarget] = useState<InvoiceFormTarget | null>(null)
+  const [refundTarget, setRefundTarget] = useState<AdminOrder | null>(null)
   const sendInvoice = useSendInvoice()
   const [sendState, setSendState] = useState<'sent' | 'error' | null>(null)
 
@@ -133,7 +154,31 @@ function OrderDetailDialog({
                   <dd>{formatDate(order.paid_at, i18n.language)}</dd>
                 </div>
               )}
+              {order.refunded_at && (
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t('admin.orders.detail.refundedAt')}</dt>
+                  <dd>{formatDate(order.refunded_at, i18n.language)}</dd>
+                </div>
+              )}
+              {order.status === 'paid' && order.refunded_c > 0 && (
+                <div className="col-span-2">
+                  <dt className="text-xs text-muted-foreground">{t('admin.orders.detail.partlyRefunded')}</dt>
+                  <dd className="tabular-nums">
+                    {t('admin.orders.detail.refundedOf', {
+                      refunded: formatCents(order.refunded_c, i18n.language),
+                      amount: formatCents(order.amount * 100, i18n.language),
+                    })}
+                  </dd>
+                </div>
+              )}
             </dl>
+
+            {order.disputed_at && (
+              <div className="flex gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-destructive">
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>{t('admin.orders.detail.disputed', { date: formatDate(order.disputed_at, i18n.language) })}</p>
+              </div>
+            )}
 
             {order.scope === 'modules' && order.modules && order.modules.length > 0 && (
               <div>
@@ -167,12 +212,16 @@ function OrderDetailDialog({
               </Button>
             )}
 
-            {/* Factura: promised "on request" on the sales page — issued here. */}
-            {order.status === 'paid' && (
+            {/* Factura: promised "on request" on the sales page — issued here. A
+                refunded order keeps the one it had, which now needs correcting. */}
+            {(order.status === 'paid' || (order.status === 'refunded' && order.invoice)) && (
               <div className="rounded-lg border bg-secondary/30 p-3">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {t('admin.invoices.orderSection.title')}
                 </p>
+                {order.status === 'refunded' && (
+                  <p className="mb-2 text-xs text-destructive">{t('admin.invoices.orderSection.rectify')}</p>
+                )}
                 {order.invoice ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -229,13 +278,108 @@ function OrderDetailDialog({
                 )}
               </div>
             )}
+
+            {order.status === 'paid' && (
+              <div className="flex justify-end">
+                <Button variant="outline" size="sm" onClick={() => setRefundTarget(order)}>
+                  <Undo2 className="h-4 w-4" />
+                  {t('admin.orders.actions.refund')}
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
     </Dialog>
 
     <InvoiceFormDialog target={invoiceTarget} onClose={() => setInvoiceTarget(null)} />
+    <RefundDialog order={refundTarget} onOpenChange={(open) => !open && setRefundTarget(null)} />
     </>
+  )
+}
+
+/**
+ * Record a refund given by hand. A card payment is refunded in Stripe, whose
+ * webhook closes the order by itself: for one, the dialog says so first.
+ */
+function RefundDialog({
+  order,
+  onOpenChange,
+}: {
+  order: AdminOrder | null
+  onOpenChange: (open: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const refund = useRefundOrder()
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const close = () => {
+    setReason('')
+    setError(null)
+    onOpenChange(false)
+  }
+
+  const submit = () => {
+    const trimmed = reason.trim()
+    if (!trimmed) {
+      setError(t('validation.required'))
+      return
+    }
+    if (!order) return
+    refund.mutate(
+      { id: order.id, reason: trimmed },
+      {
+        onSuccess: close,
+        onError: (err) => setError(apiErrorMessage(err) ?? t('common.error')),
+      },
+    )
+  }
+
+  return (
+    <Dialog
+      open={order !== null}
+      onOpenChange={(next) => {
+        if (refund.isPending) return
+        if (!next) close()
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('admin.orders.refund.title')}</DialogTitle>
+          <DialogDescription>
+            {order?.method === 'stripe' ? t('admin.orders.refund.subtitleStripe') : t('admin.orders.refund.subtitle')}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-2">
+          <Label htmlFor="refund-reason">{t('admin.orders.refund.reason')}</Label>
+          <Textarea
+            id="refund-reason"
+            rows={3}
+            maxLength={1000}
+            value={reason}
+            onChange={(event) => {
+              setReason(event.target.value)
+              setError(null)
+            }}
+            placeholder={t('admin.orders.refund.placeholder')}
+          />
+          {error && <p className="text-sm text-destructive">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={close} disabled={refund.isPending}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={submit}
+            disabled={refund.isPending}
+          >
+            {refund.isPending ? t('common.loading') : t('admin.orders.refund.submit')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -326,9 +470,9 @@ export function AdminOrdersPage() {
   const [search, setSearch] = useState('')
   // ?status=awaiting_review: the dashboard's "to review" tile lands here.
   const [searchParams] = useSearchParams()
-  const [status, setStatus] = useState<OrderStatus | typeof ALL>(() => {
+  const [status, setStatus] = useState<OrderStatusFilter | typeof ALL>(() => {
     const fromUrl = searchParams.get('status')
-    return STATUSES.includes(fromUrl as OrderStatus) ? (fromUrl as OrderStatus) : ALL
+    return STATUSES.includes(fromUrl as OrderStatusFilter) ? (fromUrl as OrderStatusFilter) : ALL
   })
   const [method, setMethod] = useState<OrderMethod | typeof ALL>(ALL)
   const [page, setPage] = useState(1)
@@ -396,7 +540,7 @@ export function AdminOrdersPage() {
         <Select
           value={status}
           onValueChange={(value) => {
-            setStatus(value as OrderStatus | typeof ALL)
+            setStatus(value as OrderStatusFilter | typeof ALL)
             resetPage()
           }}
         >
@@ -485,6 +629,11 @@ export function AdminOrdersPage() {
                       <OrderStatusBadge status={order.status} />
                       {order.status === 'awaiting_review' && order.receipt_uploaded_at && (
                         <ReceiptWaiting since={order.receipt_uploaded_at} className="mt-1" />
+                      )}
+                      {order.disputed_at && (
+                        <span className="mt-1 block text-xs font-semibold text-destructive">
+                          {t('admin.status.disputed')}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">

@@ -17,6 +17,8 @@
     "Only orders awaiting review can be approved.": "Одобрить можно только заказы, ожидающие проверки.",
     "Only orders awaiting review can be rejected.": "Отклонить можно только заказы, ожидающие проверки.",
     "This order has already been paid.": "Этот заказ уже оплачен.",
+    "Only paid orders can be refunded.": "Вернуть деньги можно только за оплаченный заказ.",
+    "This order was refunded.": "Деньги за этот заказ возвращены.",
     "Welcome to Construye Academy": "Добро пожаловать в Construye Academy",
     "Your Construye Academy account has been created. You can browse the program and start with the free preview lessons right away.": "Ваша учётная запись Construye Academy создана. Вы можете ознакомиться с программой и сразу начать с бесплатных ознакомительных уроков.",
     "Discover the program": "Посмотреть программу",

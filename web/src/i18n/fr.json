@@ -544,7 +544,8 @@
       "awaiting_review": "À vérifier",
       "paid": "Payée",
       "failed": "Échouée",
-      "refunded": "Remboursée"
+      "refunded": "Remboursée",
+      "disputed": "Contestée"
     },
     "method": {
       "stripe": "Carte (Stripe)",
@@ -567,7 +568,9 @@
       "noOrders": "Aucune commande pour l'instant.",
       "byMethod": "Par moyen de paiement",
       "paidOfTotal": "{{paid}} payées / {{total}}",
-      "overdue": "{{count}} en attente depuis plus de {{hours}} h"
+      "overdue": "{{count}} en attente depuis plus de {{hours}} h",
+      "disputed": "Paiements contestés",
+      "disputedHint": "Répondez dans Stripe"
     },
     "orders": {
       "title": "Commandes",
@@ -592,6 +595,10 @@
         "discount": "Réduction",
         "createdAt": "Créée le",
         "paidAt": "Payée le",
+        "refundedAt": "Remboursée le",
+        "partlyRefunded": "Remboursée en partie",
+        "refundedOf": "{{refunded}} sur {{amount}}",
+        "disputed": "La banque de l'acheteur conteste ce paiement depuis le {{date}}. Répondez dans Stripe avant le délai indiqué ; l'élève garde l'accès jusqu'à la décision.",
         "modules": "Modules achetés",
         "adminNote": "Note interne"
       },
@@ -599,6 +606,7 @@
         "approve": "Approuver",
         "reject": "Refuser",
         "grant": "Donner l'accès",
+        "refund": "Enregistrer un remboursement",
         "viewReceipt": "Voir le justificatif"
       },
       "reject": {
@@ -606,6 +614,14 @@
         "subtitle": "Le motif sera envoyé à l'élève par e-mail.",
         "reason": "Motif du refus",
         "placeholder": "Ex. : justificatif illisible, montant incorrect, libellé manquant…"
+      },
+      "refund": {
+        "title": "Enregistrer un remboursement",
+        "subtitle": "Pour l'argent déjà rendu (virement, Bizum ou espèces) : la commande est remboursée et l'élève perd l'accès qu'elle ouvrait. Aucun argent n'est déplacé.",
+        "subtitleStripe": "Un paiement par carte se rembourse dans Stripe, et la commande se ferme d'elle-même. Enregistrez-le ici seulement si elle ne s'est pas fermée : cela ne rend pas l'argent.",
+        "reason": "Comment l'argent a été rendu",
+        "placeholder": "Ex. : virement du 3 janvier sur le compte de l'élève",
+        "submit": "Enregistrer le remboursement"
       },
       "confirm": {
         "approveTitle": "Approuver ce paiement ?",
@@ -776,7 +792,8 @@
       },
       "orderSection": {
         "title": "Facture",
-        "create": "Émettre la facture"
+        "create": "Émettre la facture",
+        "rectify": "Commande remboursée : sa facture doit être corrigée par une facture rectificative (factura rectificativa ; voyez avec votre conseiller)."
       },
       "form": {
         "createTitle": "Émettre la facture",

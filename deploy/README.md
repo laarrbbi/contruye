@@ -171,9 +171,14 @@ Blank keys with the switch left on fail the deploy on purpose, because blank is 
 
 Webhook URL to register with Stripe: `https://example.es/api/webhooks/stripe`, with the events
 `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-`checkout.session.async_payment_failed` and `checkout.session.expired`. An order opens the course
-only once Stripe says its session is paid: a card at once, a SEPA debit days later (the second
-event); the third and the fourth fail the order and give its coupon use back.
+`checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`,
+`charge.dispute.created` and `charge.dispute.closed`. An order opens the course only once Stripe
+says its session is paid: a card at once, a SEPA debit days later (the second event); the third
+and the fourth fail the order and give its coupon use back. A full refund, or a dispute the seller
+loses, refunds the order and closes the access it opened (a partial refund is recorded and closes
+nothing); an open dispute shows on the admin dashboard until it is decided. A refund given by hand
+(transfer, Bizum, cash) is recorded in the order: «Registrar un reembolso». An invoice already
+issued for a refunded order needs a factura rectificativa, which the app does not issue.
 
 ## 4. Backups
 

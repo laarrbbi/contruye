@@ -132,3 +132,26 @@ it('counts one sample per active enrolment and ignores lapsed ones', function ()
 
     expect($response->json('data.completion_rate'))->toBe(50);
 });
+
+it('counts a paid order refunded in part net of the refund, and never below nothing', function () {
+    $admin = User::factory()->admin()->create();
+    $course = Course::factory()->create();
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 12:00:00', 'UTC'));
+
+    Order::factory()->paid()->create([
+        'course_id' => $course->id, 'amount' => 199, 'currency' => 'EUR', 'method' => 'stripe',
+        'paid_at' => now()->subHour(), 'refunded_c' => 5060,
+    ]);
+    // A refund recorded above the amount (a row fixed by hand, a gateway
+    // mistake): the order adds nothing, and the dashboard still answers. The
+    // columns are unsigned, and MySQL refuses an unsigned subtraction below
+    // zero: the whole dashboard used to fail.
+    Order::factory()->paid()->create([
+        'course_id' => $course->id, 'amount' => 100, 'currency' => 'EUR', 'method' => 'stripe',
+        'paid_at' => now()->subHour(), 'refunded_c' => 20000,
+    ]);
+
+    $this->actingAs($admin)->getJson('/api/admin/stats')
+        ->assertOk()
+        ->assertJsonPath('data.revenue_this_month.EUR', 148);
+});

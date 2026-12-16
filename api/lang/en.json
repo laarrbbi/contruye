@@ -19,6 +19,8 @@
     "Only orders awaiting review can be approved.": "Only orders awaiting review can be approved.",
     "Only orders awaiting review can be rejected.": "Only orders awaiting review can be rejected.",
     "This order has already been paid.": "This order has already been paid.",
+    "Only paid orders can be refunded.": "Only paid orders can be refunded.",
+    "This order was refunded.": "This order was refunded.",
     "Welcome to Construye Academy": "Welcome to Construye Academy",
     "Your Construye Academy account has been created. You can browse the program and start with the free preview lessons right away.": "Your Construye Academy account has been created. You can browse the program and start with the free preview lessons right away.",
     "Discover the program": "Discover the program",

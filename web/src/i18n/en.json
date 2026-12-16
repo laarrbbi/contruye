@@ -544,7 +544,8 @@
       "awaiting_review": "To review",
       "paid": "Paid",
       "failed": "Failed",
-      "refunded": "Refunded"
+      "refunded": "Refunded",
+      "disputed": "Disputed"
     },
     "method": {
       "stripe": "Card (Stripe)",
@@ -567,7 +568,9 @@
       "noOrders": "No orders yet.",
       "byMethod": "By payment method",
       "paidOfTotal": "{{paid}} paid / {{total}}",
-      "overdue": "{{count}} waiting for more than {{hours}} h"
+      "overdue": "{{count}} waiting for more than {{hours}} h",
+      "disputed": "Disputed payments",
+      "disputedHint": "Answer in Stripe"
     },
     "orders": {
       "title": "Orders",
@@ -592,6 +595,10 @@
         "discount": "Discount",
         "createdAt": "Created on",
         "paidAt": "Paid on",
+        "refundedAt": "Refunded on",
+        "partlyRefunded": "Partly refunded",
+        "refundedOf": "{{refunded}} of {{amount}}",
+        "disputed": "The buyer's bank has disputed this payment since {{date}}. Answer in Stripe before the deadline it gives; the student keeps access until it is decided.",
         "modules": "Modules bought",
         "adminNote": "Internal note"
       },
@@ -599,6 +606,7 @@
         "approve": "Approve",
         "reject": "Reject",
         "grant": "Grant access",
+        "refund": "Record a refund",
         "viewReceipt": "View the receipt"
       },
       "reject": {
@@ -606,6 +614,14 @@
         "subtitle": "The reason will be emailed to the student.",
         "reason": "Reason for rejection",
         "placeholder": "E.g.: unreadable receipt, wrong amount, missing reference…"
+      },
+      "refund": {
+        "title": "Record a refund",
+        "subtitle": "For money you have already given back (transfer, Bizum or cash): the order is refunded and the student loses the access it opened. It moves no money.",
+        "subtitleStripe": "A card payment is refunded in Stripe, and the order closes by itself. Record it here only if it did not close: this does not give the money back.",
+        "reason": "How the money was given back",
+        "placeholder": "E.g. transfer of 3 January to the student's account",
+        "submit": "Record the refund"
       },
       "confirm": {
         "approveTitle": "Approve this payment?",
@@ -776,7 +792,8 @@
       },
       "orderSection": {
         "title": "Invoice",
-        "create": "Issue the invoice"
+        "create": "Issue the invoice",
+        "rectify": "Refunded order: its invoice needs a corrective invoice (factura rectificativa; ask your adviser)."
       },
       "form": {
         "createTitle": "Issue the invoice",

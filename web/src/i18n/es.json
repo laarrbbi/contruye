@@ -544,7 +544,8 @@
       "awaiting_review": "Por revisar",
       "paid": "Pagado",
       "failed": "Fallido",
-      "refunded": "Reembolsado"
+      "refunded": "Reembolsado",
+      "disputed": "En disputa"
     },
     "method": {
       "stripe": "Tarjeta (Stripe)",
@@ -567,7 +568,9 @@
       "noOrders": "Todavía no hay pedidos.",
       "byMethod": "Por forma de pago",
       "paidOfTotal": "{{paid}} pagados / {{total}}",
-      "overdue": "{{count}} esperando más de {{hours}} h"
+      "overdue": "{{count}} esperando más de {{hours}} h",
+      "disputed": "Pagos en disputa",
+      "disputedHint": "Responde en Stripe"
     },
     "orders": {
       "title": "Pedidos",
@@ -592,6 +595,10 @@
         "discount": "Descuento",
         "createdAt": "Creado el",
         "paidAt": "Pagado el",
+        "refundedAt": "Reembolsado el",
+        "partlyRefunded": "Reembolsado en parte",
+        "refundedOf": "{{refunded}} de {{amount}}",
+        "disputed": "El banco del comprador disputa este pago desde el {{date}}. Responde en Stripe antes del plazo que indica; el alumno conserva el acceso hasta que se resuelva.",
         "modules": "Módulos comprados",
         "adminNote": "Nota interna"
       },
@@ -599,6 +606,7 @@
         "approve": "Aprobar",
         "reject": "Rechazar",
         "grant": "Dar acceso",
+        "refund": "Registrar un reembolso",
         "viewReceipt": "Ver el justificante"
       },
       "reject": {
@@ -606,6 +614,14 @@
         "subtitle": "El motivo se enviará al alumno por correo.",
         "reason": "Motivo del rechazo",
         "placeholder": "Ej.: justificante ilegible, importe incorrecto, falta el concepto…"
+      },
+      "refund": {
+        "title": "Registrar un reembolso",
+        "subtitle": "Para el dinero que ya devolviste (transferencia, Bizum o efectivo): el pedido queda reembolsado y el alumno pierde el acceso que abrió. No mueve dinero.",
+        "subtitleStripe": "Un pago con tarjeta se reembolsa en Stripe, y el pedido se cierra solo. Regístralo aquí solo si no se cerró: esto no devuelve el dinero.",
+        "reason": "Cómo se devolvió el dinero",
+        "placeholder": "Ej.: transferencia del 3 de enero a la cuenta del alumno",
+        "submit": "Registrar el reembolso"
       },
       "confirm": {
         "approveTitle": "¿Aprobar este pago?",
@@ -776,7 +792,8 @@
       },
       "orderSection": {
         "title": "Factura",
-        "create": "Expedir la factura"
+        "create": "Expedir la factura",
+        "rectify": "Pedido reembolsado: su factura necesita una factura rectificativa (consúltalo con tu asesor)."
       },
       "form": {
         "createTitle": "Expedir la factura",

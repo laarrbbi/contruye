@@ -261,6 +261,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'admin'])->group(function ()
     Route::post('orders/{order}/approve', [AdminOrderController::class, 'approve'])->whereNumber('order');
     Route::post('orders/{order}/reject', [AdminOrderController::class, 'reject'])->whereNumber('order');
     Route::post('orders/{order}/grant', [AdminOrderController::class, 'grant'])->whereNumber('order');
+    Route::post('orders/{order}/refund', [AdminOrderController::class, 'refund'])->whereNumber('order');
 
     // Invoicing: seller settings + issued invoices (factura on demand)
     Route::get('invoicing/settings', [AdminInvoicingSettingsController::class, 'show']);

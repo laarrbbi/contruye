@@ -3,9 +3,11 @@
 namespace App\Jobs;
 
 use App\Mail\PaymentConfirmedMail;
+use App\Models\AuditLog;
 use App\Models\Order;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,7 @@ use Illuminate\Support\Facades\Mail;
  * run multiple times for the same event: enrollment is granted through
  * Order::markPaidAndEnroll(), which is idempotent, and the confirmation mail is only queued when that call actually transitions the
  * order to paid — in the same transaction, so a retry after a failed queue
- * write still sends it.
+ * write still sends it. Refunds and disputes are idempotent the same way.
  */
 class ProcessPaymentEvent implements ShouldQueue
 {
@@ -51,6 +53,11 @@ class ProcessPaymentEvent implements ShouldQueue
             'checkout.session.async_payment_succeeded' => $this->markPaid($object),
             'checkout.session.async_payment_failed',
             'checkout.session.expired' => $this->markFailed($object),
+            // The money went back, in full or in part (`data.object` is the charge).
+            'charge.refunded' => $this->refund($object),
+            // The buyer's bank disputes the payment (`data.object` is the dispute).
+            'charge.dispute.created' => $this->dispute($object),
+            'charge.dispute.closed' => $this->closeDispute($object),
             default => Log::info('Ignoring unhandled payment webhook event', [
                 'provider' => $this->provider,
                 'type' => $type,
@@ -73,6 +80,10 @@ class ProcessPaymentEvent implements ShouldQueue
 
             return;
         }
+
+        // A refund or a dispute names the payment by its PaymentIntent, which
+        // the session carries once the buyer has paid or authorised a debit.
+        $this->recordPaymentIntent($order, $object);
 
         // Only money Stripe has collected opens the course. A session paid with
         // a method that settles later completes "unpaid": its course opened on
@@ -108,6 +119,155 @@ class ProcessPaymentEvent implements ShouldQueue
                 Mail::to($order->user)->queue(new PaymentConfirmedMail($order));
             }
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $session
+     */
+    private function recordPaymentIntent(Order $order, array $session): void
+    {
+        $intent = $session['payment_intent'] ?? null;
+
+        if (! is_string($intent) || $intent === '' || $order->stripe_payment_intent !== null) {
+            return;
+        }
+
+        try {
+            Order::query()->whereKey($order->id)->whereNull('stripe_payment_intent')
+                ->update(['stripe_payment_intent' => $intent]);
+        } catch (UniqueConstraintViolationException) {
+            // One PaymentIntent pays one session: another order holding it is
+            // a fault to look at, never a reason to take it from that order.
+            Log::error('Payment webhook names a PaymentIntent another order holds', [
+                'provider' => $this->provider,
+                'order_id' => $order->id,
+                'payment_intent' => $intent,
+            ]);
+        }
+
+        $order->refresh();
+    }
+
+    /**
+     * `charge.refunded`: a full refund refunds the order and closes its
+     * access; a partial one is recorded and leaves the access open.
+     *
+     * @param  array<string, mixed>  $charge
+     */
+    private function refund(array $charge): void
+    {
+        $order = $this->orderPaidWith($charge);
+        $refunded = $charge['amount_refunded'] ?? null;
+
+        if ($order === null || ! is_int($refunded)) {
+            return;
+        }
+
+        // `refunded` is Stripe's word that the charge was refunded in full.
+        if (($charge['refunded'] ?? false) === true) {
+            if ($order->markRefunded($refunded)) {
+                AuditLog::record(null, 'order.refunded', $order, [
+                    'source' => $this->provider,
+                    'refunded_c' => $refunded,
+                    'charge' => $charge['id'] ?? null,
+                ]);
+            }
+
+            return;
+        }
+
+        if ($order->recordPartialRefund($refunded)) {
+            AuditLog::record(null, 'order.partially_refunded', $order, [
+                'source' => $this->provider,
+                'refunded_c' => $refunded,
+                'charge' => $charge['id'] ?? null,
+            ]);
+        }
+    }
+
+    /**
+     * `charge.dispute.created`: the order is flagged for the admin. The access
+     * stays open until the dispute is decided.
+     *
+     * @param  array<string, mixed>  $dispute
+     */
+    private function dispute(array $dispute): void
+    {
+        $order = $this->orderPaidWith($dispute);
+
+        if ($order !== null && $order->markDisputed()) {
+            AuditLog::record(null, 'order.disputed', $order, [
+                'source' => $this->provider,
+                'dispute' => $dispute['id'] ?? null,
+                'reason' => $dispute['reason'] ?? null,
+                'amount_c' => $dispute['amount'] ?? null,
+            ]);
+        }
+    }
+
+    /**
+     * `charge.dispute.closed`: lost, the bank gave the money back to the buyer
+     * and the order is refunded like any other. Any other ending (won, an
+     * inquiry closed, a dispute prevented) leaves the money with the seller;
+     * a refund that went with it arrives as its own `charge.refunded`. Either
+     * way the dispute is no longer open: the audit log keeps how it ended.
+     *
+     * @param  array<string, mixed>  $dispute
+     */
+    private function closeDispute(array $dispute): void
+    {
+        $order = $this->orderPaidWith($dispute);
+
+        if ($order === null) {
+            return;
+        }
+
+        $status = $dispute['status'] ?? null;
+        $amount = $dispute['amount'] ?? null;
+
+        DB::transaction(function () use ($order, $dispute, $status, $amount): void {
+            $refunded = $status === 'lost'
+                && $order->markRefunded(is_int($amount) ? $amount : $order->amount * 100);
+
+            if ($order->clearDispute() || $refunded) {
+                AuditLog::record(null, $refunded ? 'order.refunded' : 'order.dispute_closed', $order, [
+                    'source' => $this->provider,
+                    'dispute' => $dispute['id'] ?? null,
+                    'status' => $status,
+                    'refunded_c' => $refunded ? $order->refunded_c : null,
+                ]);
+            }
+        });
+    }
+
+    /**
+     * The order a charge or a dispute belongs to: the one whose checkout the
+     * PaymentIntent paid. Nothing else identifies it: an event for a payment
+     * no order holds changes nothing.
+     *
+     * @param  array<string, mixed>  $object
+     */
+    private function orderPaidWith(array $object): ?Order
+    {
+        $intent = $object['payment_intent'] ?? null;
+
+        $order = is_string($intent) && $intent !== ''
+            ? Order::query()
+                ->where('stripe_payment_intent', $intent)
+                ->where('method', $this->provider)
+                ->first()
+            : null;
+
+        if ($order === null) {
+            Log::warning('Payment webhook names a payment no order holds', [
+                'provider' => $this->provider,
+                'type' => $this->payload['type'] ?? null,
+                'object_id' => $object['id'] ?? null,
+                'payment_intent' => is_string($intent) ? $intent : null,
+            ]);
+        }
+
+        return $order;
     }
 
     /** The gateway that signed this event must be the one the order was placed with. */

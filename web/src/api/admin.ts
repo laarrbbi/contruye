@@ -442,6 +442,8 @@ export interface AdminOrder {
   modules?: AdminOrderModule[]
   status: OrderStatus
   stripe_session_id: string | null
+  /** The Stripe payment a refund or a dispute names. */
+  stripe_payment_intent: string | null
   admin_note: string | null
   has_receipt: boolean
   /** When the buyer sent the transfer / Bizum receipt (ISO 8601). */
@@ -450,11 +452,19 @@ export interface AdminOrder {
   /** Present on the detail endpoint; null until the admin issues one. */
   invoice?: { id: number; number: string; issued_at: string; pdf_url: string } | null
   paid_at: string | null
+  /** Cents given back: the whole amount once refunded, part of it on a paid order. */
+  refunded_c: number
+  refunded_at: string | null
+  /** Set while the buyer's bank disputes the payment. */
+  disputed_at: string | null
   created_at: string
 }
 
+/** The orders list filters by status, or by an open dispute, which is not one. */
+export type OrderStatusFilter = OrderStatus | 'disputed'
+
 export interface AdminOrderFilters {
-  status?: OrderStatus | ''
+  status?: OrderStatusFilter | ''
   method?: OrderMethod | ''
   search?: string
   page?: number
@@ -519,6 +529,13 @@ export function useGrantOrder() {
 export function useRejectOrder() {
   return useOrderAction(({ id, reason }: { id: number; reason: string }) =>
     api.post(`/admin/orders/${id}/reject`, { reason }),
+  )
+}
+
+/** Record a refund given by hand: the order is refunded and closes its access. It moves no money. */
+export function useRefundOrder() {
+  return useOrderAction(({ id, reason }: { id: number; reason: string }) =>
+    api.post(`/admin/orders/${id}/refund`, { reason }),
   )
 }
 
@@ -724,6 +741,8 @@ export interface AdminStats {
   orders_awaiting_review: number
   /** Receipts sent more than RECEIPT_REVIEW_HOURS ago and still unreviewed. */
   orders_awaiting_review_overdue: number
+  /** Payments the buyer's bank disputes, waiting for the owner's answer in Stripe. */
+  orders_disputed: number
   enrollments_total: number
   enrollments_this_month: number
   students_total: number

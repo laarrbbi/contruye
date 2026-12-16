@@ -53,6 +53,7 @@ class AdminOrderResource extends JsonResource
                 ])->values()),
             'status' => $this->status,
             'stripe_session_id' => $this->stripe_session_id,
+            'stripe_payment_intent' => $this->stripe_payment_intent,
             'admin_note' => $this->admin_note,
             'has_receipt' => $this->receipt_path !== null,
             'receipt_uploaded_at' => $this->receipt_uploaded_at?->toIso8601String(),
@@ -66,6 +67,12 @@ class AdminOrderResource extends JsonResource
                 'pdf_url' => url("/api/admin/invoices/{$this->invoice->id}/pdf"),
             ]),
             'paid_at' => $this->paid_at?->toISOString(),
+            // Cents given back: the whole amount once refunded, part of it on
+            // a paid order refunded in part.
+            'refunded_c' => (int) $this->refunded_c,
+            'refunded_at' => $this->refunded_at?->toISOString(),
+            // Set while the buyer's bank disputes the payment.
+            'disputed_at' => $this->disputed_at?->toISOString(),
             'created_at' => $this->created_at?->toISOString(),
         ];
     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\RefundOrderRequest;
 use App\Http\Requests\RejectOrderRequest;
 use App\Http\Resources\AdminOrderResource;
 use App\Mail\PaymentConfirmedMail;
@@ -82,7 +83,11 @@ class OrderController extends Controller
 
         $status = $request->query('status');
 
-        if ($status) {
+        // «En disputa» is not a status: an order the buyer's bank disputes,
+        // until the dispute is closed.
+        if ($status === 'disputed') {
+            $query->whereNotNull('disputed_at');
+        } elseif ($status) {
             $query->where('status', $status);
         }
 
@@ -183,6 +188,13 @@ class OrderController extends Controller
             ], 422);
         }
 
+        // Its money went back: access is given again with a new order.
+        if ($order->status === 'refunded') {
+            return response()->json([
+                'message' => __('This order was refunded.'),
+            ], 422);
+        }
+
         // The transition, its audit entry and the queued mail commit together:
         // a failed queue write used to leave the order paid with no mail, and
         // a second click was refused because the order was no longer pending.
@@ -194,5 +206,31 @@ class OrderController extends Controller
         });
 
         return AdminOrderResource::make($order->load(['user', 'course']));
+    }
+
+    /**
+     * Record a refund given by hand (a transfer, a Bizum, cash) and close the
+     * access the order opened. A card payment is refunded in Stripe, whose
+     * webhook closes the order by itself; this records it when it does not.
+     * It moves no money.
+     */
+    public function refund(RefundOrderRequest $request, Order $order): AdminOrderResource|JsonResponse
+    {
+        if ($order->status !== 'paid') {
+            return response()->json([
+                'message' => __('Only paid orders can be refunded.'),
+            ], 422);
+        }
+
+        $reason = $request->validated('reason');
+
+        DB::transaction(function () use ($request, $order, $reason): void {
+            if ($order->markRefunded($order->amount * 100)) {
+                $order->update(['admin_note' => $reason]);
+                AuditLog::record($request->user(), 'order.refunded', $order, ['source' => 'admin', 'reason' => $reason]);
+            }
+        });
+
+        return AdminOrderResource::make($order->load(['user', 'course', 'orderModules.module', 'invoice']));
     }
 }

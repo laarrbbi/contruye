@@ -19,10 +19,14 @@ class StatsController extends Controller
         // The month boundary is the business calendar's, not UTC's.
         $monthStart = now()->setTimezone(config('app.business_timezone'))->startOfMonth();
 
+        // In cents, net of what was given back from orders refunded in part
+        // (one refunded in full is no longer paid). Signed, and never below
+        // zero for an order: MySQL refuses an unsigned subtraction that goes
+        // negative, and one odd row would take the whole dashboard down.
         $revenueThisMonth = Order::query()
             ->where('status', 'paid')
             ->where('paid_at', '>=', $monthStart)
-            ->selectRaw('currency, SUM(amount) as total')
+            ->selectRaw('currency, SUM(GREATEST(CAST(amount AS SIGNED) * 100 - CAST(refunded_c AS SIGNED), 0)) as total')
             ->groupBy('currency')
             ->pluck('total', 'currency');
 
@@ -37,7 +41,7 @@ class StatsController extends Controller
 
         return response()->json(['data' => [
             'revenue_this_month' => [
-                'EUR' => (int) ($revenueThisMonth['EUR'] ?? 0),
+                'EUR' => (int) round(((int) ($revenueThisMonth['EUR'] ?? 0)) / 100),
             ],
             // Always a JSON object keyed by method — an empty collection
             // would serialize as [] and change type on a fresh install.
@@ -47,6 +51,8 @@ class StatsController extends Controller
             'orders_awaiting_review_overdue' => Order::where('status', 'awaiting_review')
                 ->where('receipt_uploaded_at', '<=', now()->subHours(Order::RECEIPT_REVIEW_HOURS))
                 ->count(),
+            // Payments the buyer's bank disputes: Stripe waits for the owner's answer.
+            'orders_disputed' => Order::whereNotNull('disputed_at')->count(),
             'enrollments_total' => Enrollment::count(),
             'enrollments_this_month' => Enrollment::where('created_at', '>=', $monthStart)->count(),
             'students_total' => User::where('role', 'student')->count(),

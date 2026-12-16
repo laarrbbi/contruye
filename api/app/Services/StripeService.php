@@ -72,6 +72,9 @@ class StripeService
                 ],
             ]],
             'metadata' => ['order_id' => (string) $order->id],
+            // The payment the owner sees, and refunds, in the Stripe Dashboard
+            // names its order too.
+            'payment_intent_data' => ['metadata' => ['order_id' => (string) $order->id]],
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
         ]);

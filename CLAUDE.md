@@ -81,6 +81,10 @@ makes that work lives in `docker/mysql-test/`.
   invoices), `PaymentMethods` and `StripeService`.
 - `api/app/Http/Controllers/Api/Concerns/AuthorizesCourseAccess.php` is the access gate. Every
   route that serves course material goes through it.
+- An order opens access only through `Order::markPaidAndEnroll` (Stripe once the session is paid,
+  an admin's approval or grant) and closes it only through `Order::markRefunded` (a Stripe full
+  refund or lost dispute, or the admin's «Registrar un reembolso»); an access another paid order
+  of the buyer also paid for passes to that order. `ProcessPaymentEvent` lists the Stripe events.
 - `web/src/i18n/` — `es.json` is authored; `en`, `fr`, `ar`, `ru` and `uk.json` are translations,
   each with its own plural forms (Russian/Ukrainian one/few/many, Arabic zero…many). Course
   *material* lives in the database with a column per locale (`_es`, `_ru`…) and falls back to

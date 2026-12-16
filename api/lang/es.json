@@ -17,6 +17,8 @@
     "Only orders awaiting review can be approved.": "Solo se pueden aprobar los pedidos pendientes de revisión.",
     "Only orders awaiting review can be rejected.": "Solo se pueden rechazar los pedidos pendientes de revisión.",
     "This order has already been paid.": "Este pedido ya está pagado.",
+    "Only paid orders can be refunded.": "Solo se pueden reembolsar los pedidos pagados.",
+    "This order was refunded.": "Este pedido fue reembolsado.",
     "Welcome to Construye Academy": "Bienvenido a Construye Academy",
     "Your Construye Academy account has been created. You can browse the program and start with the free preview lessons right away.": "Hemos creado tu cuenta de Construye Academy. Ya puedes consultar el programa y empezar con las lecciones de vista previa gratuita.",
     "Discover the program": "Descubrir el programa",

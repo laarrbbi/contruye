@@ -17,6 +17,8 @@
     "Only orders awaiting review can be approved.": "لا يمكن الموافقة إلا على الطلبات قيد المراجعة.",
     "Only orders awaiting review can be rejected.": "لا يمكن رفض إلا الطلبات قيد المراجعة.",
     "This order has already been paid.": "تم دفع هذا الطلب بالفعل.",
+    "Only paid orders can be refunded.": "لا يمكن استرداد إلا الطلبات المدفوعة.",
+    "This order was refunded.": "تم استرداد مبلغ هذا الطلب.",
     "Welcome to Construye Academy": "مرحباً بك في Construye Academy",
     "Your Construye Academy account has been created. You can browse the program and start with the free preview lessons right away.": "تم إنشاء حسابك في Construye Academy. يمكنك تصفح البرنامج والبدء فوراً بالدروس المتاحة بمعاينة مجانية.",
     "Discover the program": "اكتشف البرنامج",
