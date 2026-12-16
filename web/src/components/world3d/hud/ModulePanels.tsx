@@ -85,7 +85,7 @@ export function ModuleStartPanel({
     <>
       <div className="w3d-enter w3d-fade-bottom min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-4 sm:px-5">
         <Eyebrow>
-          {t('world3d.moduleOf', { number: world.module.order, total })}
+          {t('world3d.moduleOf', { number: world.module.number, total })}
           {works && ` · ${works}`}
         </Eyebrow>
         <h2 id="w3d-step-title" tabIndex={-1} className="mt-1 text-[1.35rem] font-bold leading-tight text-plume outline-none">
@@ -195,11 +195,11 @@ export function ModuleEndPanel({
       <div className="w3d-enter min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
         <div>
           <Eyebrow>
-            {t('world3d.moduleOf', { number: world.module.order, total })}
+            {t('world3d.moduleOf', { number: world.module.number, total })}
             {works && ` · ${works}`}
           </Eyebrow>
           <h2 id="w3d-step-title" tabIndex={-1} className="mt-1 text-[1.35rem] font-bold leading-tight text-plume outline-none">
-            {seen < world.steps.length ? t('world3d.moduleEndTitle', { number: world.module.order }) : t('world3d.moduleDoneTitle', { number: world.module.order })}
+            {seen < world.steps.length ? t('world3d.moduleEndTitle', { number: world.module.number }) : t('world3d.moduleDoneTitle', { number: world.module.number })}
           </h2>
           {seen < world.steps.length && <p className="mt-1.5 text-sm font-medium text-foreground/70">{t('world3d.seenSteps', { seen, total: world.steps.length })}</p>}
           <Outcome phase={phase} />
@@ -270,7 +270,7 @@ export function ModuleEndPanel({
           <section className="rounded-xl bg-plume p-4 text-white">
             <p className="text-xs font-bold uppercase tracking-wider text-or">{t('world3d.nextModule')}</p>
             <p className="mt-1 text-base font-bold leading-snug">
-              {t('world3d.module', { number: next.order })} · {next.phase?.name ?? next.title}
+              {t('world3d.module', { number: next.number })} · {next.phase?.name ?? next.title}
             </p>
             {next.phase && <p className="mt-1 text-sm text-white/75">{next.phase.outcome}</p>}
           </section>
@@ -280,13 +280,13 @@ export function ModuleEndPanel({
         {world.module.quiz_id && (
           <Link to={`/learn/${slug}/quizzes/${world.module.quiz_id}`} className={PRIMARY}>
             <GraduationCap className="h-4 w-4" aria-hidden />
-            {t('world3d.takeQuiz', { number: world.module.order })}
+            {t('world3d.takeQuiz', { number: world.module.number })}
           </Link>
         )}
         {next && (
           <button type="button" onClick={() => onSelectModule(next.id)} className={world.module.quiz_id ? SECONDARY : PRIMARY}>
             {next.is_locked && <Lock className="h-4 w-4" aria-hidden />}
-            {t('world3d.seeModule', { number: next.order })}
+            {t('world3d.seeModule', { number: next.number })}
             <ArrowRight className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
           </button>
         )}
@@ -322,7 +322,7 @@ export function ModuleSoonPanel({
   return (
     <div className="w3d-enter min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
       <div>
-        <Eyebrow>{t('world3d.moduleOf', { number: module.order, total })}</Eyebrow>
+        <Eyebrow>{t('world3d.moduleOf', { number: module.number, total })}</Eyebrow>
         <h2 id="w3d-step-title" tabIndex={-1} className="mt-1 text-[1.3rem] font-bold leading-tight text-plume outline-none">
           {module.title}
         </h2>
@@ -341,7 +341,7 @@ export function ModuleSoonPanel({
         )}
         {firstScripted && firstScripted.id !== module.id && (
           <button type="button" onClick={() => onSelectModule(firstScripted.id)} className={module.is_locked ? SECONDARY : PRIMARY}>
-            {t('world3d.backToModule', { number: firstScripted.order })}
+            {t('world3d.backToModule', { number: firstScripted.number })}
           </button>
         )}
         <button type="button" onClick={onTour} className={SECONDARY}>

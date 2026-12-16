@@ -9,6 +9,8 @@ export interface LearnAttachment {
 export interface LearnLesson {
   id: number
   order: number
+  /** Its number in the instructor's package («1.3», «F.2»); null for a lesson the admin made. */
+  number: string | null
   title: string
   duration_seconds: number
   is_free_preview: boolean
@@ -99,7 +101,10 @@ export type ModuleKind = 'phase' | 'financials'
 
 export interface LearnModule {
   id: number
+  /** Where it is shown in the list. */
   order: number
+  /** Its number in the instructor's package (1–12, 13 for Financials): what its files, templates and Anexo A rows belong to. Null for a module the admin made. */
+  number: number | null
   /** A phase of the promotion (numbered), or the Financials section. */
   kind: ModuleKind
   title: string
@@ -299,9 +304,9 @@ export interface CourseFile {
   is_locked: boolean
 }
 
-/** The instructor's templates that belong to a phase module (its number). */
-export function moduleFiles(data: LearnData, order: number): CourseFile[] {
-  return data.course.files.filter((file) => file.access === 'module' && file.module === order)
+/** The instructor's templates that belong to a phase module, by its number in the package (none for a module the admin made). */
+export function moduleFiles(data: LearnData, number: number | null): CourseFile[] {
+  return number === null ? [] : data.course.files.filter((file) => file.access === 'module' && file.module === number)
 }
 
 export function courseFileUrl(slug: string, key: string) {

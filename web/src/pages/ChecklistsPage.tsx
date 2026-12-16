@@ -4,6 +4,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { isAxiosError } from 'axios'
 import { ArrowLeft, ClipboardList, Lock } from 'lucide-react'
 import { useChecklists } from '@/api/checklists'
+import { moduleNumber } from '@/lib/modules'
 import { ModuleChecklist } from '@/components/player/ModuleChecklist'
 import { ProtectedArea } from '@/components/protection/ProtectedArea'
 import { Button } from '@/components/ui/button'
@@ -99,7 +100,7 @@ export function ChecklistsPage() {
           {data.modules.map((module) => (
             <article key={module.id} className="space-y-2">
               <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-                {t('player.moduleLabel', { number: module.order })} — <bdi>{module.title}</bdi>
+                {t('player.moduleLabel', { number: moduleNumber(module) })} — <bdi>{module.title}</bdi>
               </h2>
 
               {module.is_locked ? (

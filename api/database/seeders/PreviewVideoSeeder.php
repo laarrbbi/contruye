@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Lesson;
+use App\Support\Course\CourseSource;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
 
@@ -20,9 +21,11 @@ class PreviewVideoSeeder extends Seeder
     {
         $placed = 0;
         foreach (self::films() as $film) {
-            $lesson = Lesson::query()
-                ->whereHas('module', fn ($q) => $q->where('kind', 'phase')->where('order', $film['module']))
-                ->where('title_es', $film['title'])
+            // The lesson of its number in its module of the package, wherever they are shown.
+            $number = CourseSource::lessonNumber($film['title']);
+            $lesson = $number === null ? null : Lesson::query()
+                ->whereHas('module', fn ($q) => $q->where('kind', 'phase')->where('number', $film['module']))
+                ->where('number', $number)
                 ->first();
 
             if ($lesson === null) {

@@ -9,7 +9,7 @@ import { LessonPreviewDialog } from '@/components/course/LessonPreviewDialog'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { isDemo } from '@/lib/demo'
 import { paymentMethodList } from '@/lib/payments'
-import { phaseModules } from '@/lib/modules'
+import { moduleNumber, phaseModules } from '@/lib/modules'
 import { cn, formatPrice } from '@/lib/utils'
 import type { HeroCta } from '@/components/landing/kit/cta'
 import { BoutonOr, Mots } from '@/components/landing/kit/pieces'
@@ -197,7 +197,7 @@ export function Programme({ course, cta, purchaseLink, checkoutPath }: Programme
                             {module.kind === 'financials' ? (
                               <bdi>{module.title}</bdi>
                             ) : (
-                              <IsolatedValue i18nKey="course.moduleHeading" name="title" value={module.title} values={{ number: module.order }} />
+                              <IsolatedValue i18nKey="course.moduleHeading" name="title" value={module.title} values={{ number: moduleNumber(module) }} />
                             )}
                           </span>
                           {canBuy && (

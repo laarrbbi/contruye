@@ -62,6 +62,7 @@ import {
   type AdminModule,
   type LessonPayload,
 } from '@/api/admin'
+import { apiErrorMessage } from '@/api/orders'
 import { applyServerErrors } from './lib'
 import { ModulePartnersDialog } from './ModulePartnersDialog'
 
@@ -426,15 +427,21 @@ function LessonFormDialog({
 
 function SortableLessonRow({
   lesson,
+  movable,
   onEdit,
   onDelete,
 }: {
   lesson: AdminLesson
+  /** False in a module of the instructor's package: its lessons' order is the package's. */
+  movable: boolean
   onEdit: () => void
   onDelete: () => void
 }) {
   const { t, i18n } = useTranslation()
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: lesson.id })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: lesson.id,
+    disabled: !movable,
+  })
 
   const title = (i18n.language === 'en' && lesson.title_en) || lesson.title_es
   const attachmentsCount = lesson.attachments?.length ?? 0
@@ -448,15 +455,17 @@ function SortableLessonRow({
         isDragging && 'z-10 opacity-70 shadow-md',
       )}
     >
-      <button
-        type="button"
-        className="relative cursor-grab touch-none rounded p-1 text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-secondary active:cursor-grabbing"
-        aria-label={t('admin.content.dragToReorder')}
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical className="h-4 w-4" />
-      </button>
+      {movable && (
+        <button
+          type="button"
+          className="relative cursor-grab touch-none rounded p-1 text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-secondary active:cursor-grabbing"
+          aria-label={t('admin.content.dragToReorder')}
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      )}
 
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 text-sm font-medium">{title}</p>
@@ -482,15 +491,18 @@ function SortableLessonRow({
       <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={t('admin.common.edit')} onClick={onEdit}>
         <Pencil className="h-4 w-4" />
       </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-9 w-9 shrink-0"
-        aria-label={t('common.delete')}
-        onClick={onDelete}
-      >
-        <Trash2 className="h-4 w-4 text-destructive" />
-      </Button>
+      {/* A lesson of the instructor's package is not deleted here: it comes, and goes, with a package. */}
+      {lesson.number === null && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0"
+          aria-label={t('common.delete')}
+          onClick={onDelete}
+        >
+          <Trash2 className="h-4 w-4 text-destructive" />
+        </Button>
+      )}
     </li>
   )
 }
@@ -498,6 +510,7 @@ function SortableLessonRow({
 function SortableModuleCard({
   module,
   index,
+  movable,
   onEdit,
   onDelete,
   onAddLesson,
@@ -508,6 +521,8 @@ function SortableModuleCard({
 }: {
   module: AdminModule
   index: number
+  /** False in the instructor's package's course: its modules' order is the package's. */
+  movable: boolean
   onEdit: () => void
   onDelete: () => void
   onAddLesson: () => void
@@ -517,7 +532,12 @@ function SortableModuleCard({
   onReorderLessons: (lessonIds: number[]) => void
 }) {
   const { t, i18n } = useTranslation()
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: module.id })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: module.id,
+    disabled: !movable,
+  })
+  // A module of the instructor's package: its lessons are the package's, in the package's order.
+  const fromPackage = module.number !== null
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -553,15 +573,17 @@ function SortableModuleCard({
       className={cn(isDragging && 'z-10 opacity-70 shadow-lg')}
     >
       <CardHeader className="flex-row items-center gap-2 space-y-0 p-4">
-        <button
-          type="button"
-          className="relative cursor-grab touch-none rounded p-1 text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-secondary active:cursor-grabbing"
-          aria-label={t('admin.content.dragToReorder')}
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical className="h-5 w-5" />
-        </button>
+        {movable && (
+          <button
+            type="button"
+            className="relative cursor-grab touch-none rounded p-1 text-muted-foreground before:absolute before:-inset-2 before:content-[''] hover:bg-secondary active:cursor-grabbing"
+            aria-label={t('admin.content.dragToReorder')}
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="h-5 w-5" />
+          </button>
+        )}
         <div className="min-w-0 flex-1">
           <h2 className="line-clamp-2 font-semibold">
             <span className="text-muted-foreground">{index + 1}.</span> {title}
@@ -581,9 +603,11 @@ function SortableModuleCard({
         <Button variant="ghost" size="icon" aria-label={t('admin.common.edit')} onClick={onEdit}>
           <Pencil className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon" aria-label={t('common.delete')} onClick={onDelete}>
-          <Trash2 className="h-4 w-4 text-destructive" />
-        </Button>
+        {!fromPackage && (
+          <Button variant="ghost" size="icon" aria-label={t('common.delete')} onClick={onDelete}>
+            <Trash2 className="h-4 w-4 text-destructive" />
+          </Button>
+        )}
       </CardHeader>
       <CardContent className="p-4 pt-0">
         {module.lessons.length === 0 ? (
@@ -598,6 +622,7 @@ function SortableModuleCard({
                   <SortableLessonRow
                     key={lesson.id}
                     lesson={lesson}
+                    movable={!fromPackage}
                     onEdit={() => onEditLesson(lesson)}
                     onDelete={() => onDeleteLesson(lesson)}
                   />
@@ -607,10 +632,12 @@ function SortableModuleCard({
           </DndContext>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={onAddLesson}>
-            <Plus className="h-4 w-4" />
-            {t('admin.content.addLesson')}
-          </Button>
+          {!fromPackage && (
+            <Button variant="outline" size="sm" onClick={onAddLesson}>
+              <Plus className="h-4 w-4" />
+              {t('admin.content.addLesson')}
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={onManagePartners}>
             <Handshake className="h-4 w-4" />
             {t('admin.content.partners.manage')}
@@ -651,6 +678,11 @@ export function AdminCourseContentPage() {
   }>({ open: false, moduleId: null, lesson: null })
   const [moduleToDelete, setModuleToDelete] = useState<AdminModule | null>(null)
   const [lessonToDelete, setLessonToDelete] = useState<AdminLesson | null>(null)
+  // What the server answered when it refused: a reorder (the list goes back) or a deletion
+  // (the dialog stays open, saying why).
+  const [reorderError, setReorderError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const refusal = (error: unknown) => apiErrorMessage(error) ?? t('common.error')
 
   const moduleSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -664,7 +696,10 @@ export function AdminCourseContentPage() {
     const oldIndex = ids.indexOf(Number(active.id))
     const newIndex = ids.indexOf(Number(over.id))
     if (oldIndex < 0 || newIndex < 0) return
-    reorderModules.mutate(arrayMove(ids, oldIndex, newIndex))
+    setReorderError(null)
+    reorderModules.mutate(arrayMove(ids, oldIndex, newIndex), {
+      onError: (error) => setReorderError(refusal(error)),
+    })
   }
 
   if (isLoading) {
@@ -693,25 +728,36 @@ export function AdminCourseContentPage() {
               {t(`admin.courses.status.${course.status}`)}
             </Badge>
           </div>
-          <Button onClick={() => setModuleDialog({ open: true, module: null })}>
-            <Plus className="h-4 w-4" />
-            {t('admin.content.addModule')}
-          </Button>
+          {!course.from_package && (
+            <Button onClick={() => setModuleDialog({ open: true, module: null })}>
+              <Plus className="h-4 w-4" />
+              {t('admin.content.addModule')}
+            </Button>
+          )}
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">{t('admin.content.subtitle')}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t(course.from_package ? 'admin.content.packageSubtitle' : 'admin.content.subtitle')}
+        </p>
+        {reorderError && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            {reorderError}
+          </p>
+        )}
       </div>
 
       {course.modules.length === 0 ? (
         <div className="rounded-lg border border-dashed py-16 text-center text-muted-foreground">
           <p>{t('admin.content.noModules')}</p>
-          <Button
-            variant="outline"
-            className="mt-4"
-            onClick={() => setModuleDialog({ open: true, module: null })}
-          >
-            <Plus className="h-4 w-4" />
-            {t('admin.content.addModule')}
-          </Button>
+          {!course.from_package && (
+            <Button
+              variant="outline"
+              className="mt-4"
+              onClick={() => setModuleDialog({ open: true, module: null })}
+            >
+              <Plus className="h-4 w-4" />
+              {t('admin.content.addModule')}
+            </Button>
+          )}
         </div>
       ) : (
         <DndContext sensors={moduleSensors} collisionDetection={closestCenter} onDragEnd={handleModuleDragEnd}>
@@ -722,12 +768,25 @@ export function AdminCourseContentPage() {
                   key={module.id}
                   module={module}
                   index={index}
+                  movable={!course.from_package}
                   onEdit={() => setModuleDialog({ open: true, module })}
-                  onDelete={() => setModuleToDelete(module)}
+                  onDelete={() => {
+                    setDeleteError(null)
+                    setModuleToDelete(module)
+                  }}
                   onAddLesson={() => setLessonDialog({ open: true, moduleId: module.id, lesson: null })}
                   onEditLesson={(lesson) => setLessonDialog({ open: true, moduleId: module.id, lesson })}
-                  onDeleteLesson={(lesson) => setLessonToDelete(lesson)}
-                  onReorderLessons={(lessonIds) => reorderLessons.mutate({ moduleId: module.id, lessonIds })}
+                  onDeleteLesson={(lesson) => {
+                    setDeleteError(null)
+                    setLessonToDelete(lesson)
+                  }}
+                  onReorderLessons={(lessonIds) => {
+                    setReorderError(null)
+                    reorderLessons.mutate(
+                      { moduleId: module.id, lessonIds },
+                      { onError: (error) => setReorderError(refusal(error)) },
+                    )
+                  }}
                   onManagePartners={() => setPartnersDialog({ open: true, module })}
                 />
               ))}
@@ -768,15 +827,23 @@ export function AdminCourseContentPage() {
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-destructive">
+              {deleteError}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleteModule.isPending}>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteModule.isPending}
+              disabled={deleteModule.isPending || deleteError !== null}
               onClick={(event) => {
                 event.preventDefault()
                 if (!moduleToDelete) return
-                deleteModule.mutate(moduleToDelete.id, { onSettled: () => setModuleToDelete(null) })
+                deleteModule.mutate(moduleToDelete.id, {
+                  onSuccess: () => setModuleToDelete(null),
+                  onError: (error) => setDeleteError(refusal(error)),
+                })
               }}
             >
               {deleteModule.isPending ? t('common.loading') : t('common.delete')}
@@ -795,15 +862,23 @@ export function AdminCourseContentPage() {
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-destructive">
+              {deleteError}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleteLesson.isPending}>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteLesson.isPending}
+              disabled={deleteLesson.isPending || deleteError !== null}
               onClick={(event) => {
                 event.preventDefault()
                 if (!lessonToDelete) return
-                deleteLesson.mutate(lessonToDelete.id, { onSettled: () => setLessonToDelete(null) })
+                deleteLesson.mutate(lessonToDelete.id, {
+                  onSuccess: () => setLessonToDelete(null),
+                  onError: (error) => setDeleteError(refusal(error)),
+                })
               }}
             >
               {deleteLesson.isPending ? t('common.loading') : t('common.delete')}

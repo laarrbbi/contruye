@@ -51,7 +51,7 @@ class ReflexSheetController extends Controller
         $pdf = Pdf::loadView('pdf.reflex-sheet', [
             'title' => $lesson->localizedTitle(),
             'courseTitle' => $course->localizedTitle(),
-            'moduleOrder' => $module->order,
+            'moduleOrder' => $module->number ?? $module->order,
             'intro' => $lesson->localizedContent(),
             'steps' => $lesson->localizedKeyPoints(),
             'tips' => $tips,

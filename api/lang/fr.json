@@ -64,7 +64,6 @@
     "The line items of this order are no longer available; this order cannot be invoiced automatically.": "Les lignes de cette commande ne sont plus disponibles ; elle ne peut pas être facturée automatiquement.",
     "An invoice already exists for this order.": "Une facture existe déjà pour cette commande.",
     "Invoice sent to :email.": "Facture envoyée à :email.",
-    "This module has been sold and cannot be deleted. Remove it from the programme instead.": "Ce module a déjà été vendu et ne peut pas être supprimé. Retirez-le plutôt du programme.",
     "Task limit reached for this module.": "Nombre maximal de tâches atteint pour ce module.",
     "No invoice has been issued for this order.": "Aucune facture n'a été émise pour cette commande.",
     "Your Construye Academy invoice :number": "Votre facture Construye Academy :number",
@@ -121,5 +120,15 @@
     "The assistant answers the course's students.": "L'assistant répond aux élèves du cours.",
     "The assistant is resting until tomorrow. Try again then.": "L'assistant se repose jusqu'à demain. Réessayez à ce moment-là.",
     "The assistant is not open yet.": "L'assistant n'est pas encore ouvert.",
-    "The assistant is not available right now.": "L'assistant n'est pas disponible pour le moment."
+    "The assistant is not available right now.": "L'assistant n'est pas disponible pour le moment.",
+    "This course's modules come from the instructor's package: a new module comes with a new package.": "Les modules de ce cours viennent du paquet du formateur : un nouveau module arrive avec un nouveau paquet.",
+    "This module comes from the instructor's package and cannot be deleted.": "Ce module vient du paquet du formateur et ne peut pas être supprimé.",
+    "This is the instructor's package's course: it cannot be deleted. Unpublish it instead.": "C'est le cours du paquet du formateur : il ne peut pas être supprimé. Dépubliez-le plutôt.",
+    "This module has been sold or has students' work in it: it cannot be deleted.": "Ce module a déjà été vendu ou contient le travail d'élèves : il ne peut pas être supprimé.",
+    "The order of this course's modules is the instructor's package's.": "L'ordre des modules de ce cours est celui du paquet du formateur.",
+    "This module's lessons come from the instructor's package: a new lesson comes with a new package.": "Les leçons de ce module viennent du paquet du formateur : une nouvelle leçon arrive avec un nouveau paquet.",
+    "This lesson comes from the instructor's package and cannot be deleted.": "Cette leçon vient du paquet du formateur et ne peut pas être supprimée.",
+    "Students have worked in this lesson: it cannot be deleted.": "Des élèves ont travaillé dans cette leçon : elle ne peut pas être supprimée.",
+    "The order of this module's lessons is the instructor's package's.": "L'ordre des leçons de ce module est celui du paquet du formateur.",
+    "This course's address is fixed: the sales page and the instructor's package use it.": "L'adresse de ce cours est fixe : la page de vente et le paquet du formateur l'utilisent."
 }

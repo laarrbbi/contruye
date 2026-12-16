@@ -52,6 +52,8 @@ class ChecklistController extends Controller
                 return [
                     'id' => $module->id,
                     'order' => $module->order,
+                    // Its number in the package («Módulo 3»); none for a module the admin made.
+                    'number' => $module->number,
                     'title' => $module->localizedTitle(),
                     'is_locked' => ! $accessible,
                     'items_count' => $items->count(),

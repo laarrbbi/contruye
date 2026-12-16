@@ -15,6 +15,7 @@ class Lesson extends Model
     protected $fillable = [
         'module_id',
         'order',
+        'number',
         'title_es',
         'title_en',
 
@@ -92,6 +93,15 @@ class Lesson extends Model
     public function module(): BelongsTo
     {
         return $this->belongsTo(Module::class);
+    }
+
+    /**
+     * The lesson is one of the instructor's package: `number` is its «1.3»
+     * there, which no admin action changes.
+     */
+    public function isFromPackage(): bool
+    {
+        return $this->number !== null;
     }
 
     public function progress(): HasMany

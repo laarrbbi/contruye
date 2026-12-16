@@ -20,6 +20,9 @@ class AdminModuleResource extends JsonResource
             'id' => $this->id,
             'course_id' => $this->course_id,
             'order' => $this->order,
+            // Its number in the instructor's package: the package owns such a module's
+            // place and lessons, so the admin can neither move nor delete them.
+            'number' => $this->number,
             'title_es' => $this->title_es,
             'title_en' => $this->title_en,
             'description_es' => $this->description_es,

@@ -64,7 +64,6 @@
     "The line items of this order are no longer available; this order cannot be invoiced automatically.": "بنود هذا الطلب لم تعد متاحة؛ لا يمكن إصدار فاتورته تلقائياً.",
     "An invoice already exists for this order.": "توجد فاتورة لهذا الطلب بالفعل.",
     "Invoice sent to :email.": "تم إرسال الفاتورة إلى :email.",
-    "This module has been sold and cannot be deleted. Remove it from the programme instead.": "تم بيع هذه الوحدة ولا يمكن حذفها. أزلها من البرنامج بدلاً من ذلك.",
     "Task limit reached for this module.": "تم بلوغ الحد الأقصى للمهام في هذه الوحدة.",
     "No invoice has been issued for this order.": "لم تصدر أي فاتورة لهذا الطلب.",
     "Your Construye Academy invoice :number": "فاتورتك من Construye Academy رقم :number",
@@ -121,5 +120,15 @@
     "The assistant answers the course's students.": "يجيب المساعد على طلاب الدورة.",
     "The assistant is resting until tomorrow. Try again then.": "المساعد في استراحة حتى الغد. حاول مجددًا حينها.",
     "The assistant is not open yet.": "المساعد غير متاح بعد.",
-    "The assistant is not available right now.": "المساعد غير متاح حاليًا."
+    "The assistant is not available right now.": "المساعد غير متاح حاليًا.",
+    "This course's modules come from the instructor's package: a new module comes with a new package.": "وحدات هذه الدورة تأتي من حزمة المدرّب: الوحدة الجديدة تأتي مع حزمة جديدة.",
+    "This module comes from the instructor's package and cannot be deleted.": "هذه الوحدة من حزمة المدرّب ولا يمكن حذفها.",
+    "This is the instructor's package's course: it cannot be deleted. Unpublish it instead.": "هذه دورة حزمة المدرّب: لا يمكن حذفها. ألغِ نشرها بدلاً من ذلك.",
+    "This module has been sold or has students' work in it: it cannot be deleted.": "تم بيع هذه الوحدة أو فيها عمل للطلاب: لا يمكن حذفها.",
+    "The order of this course's modules is the instructor's package's.": "ترتيب وحدات هذه الدورة هو ترتيب حزمة المدرّب.",
+    "This module's lessons come from the instructor's package: a new lesson comes with a new package.": "دروس هذه الوحدة تأتي من حزمة المدرّب: الدرس الجديد يأتي مع حزمة جديدة.",
+    "This lesson comes from the instructor's package and cannot be deleted.": "هذا الدرس من حزمة المدرّب ولا يمكن حذفه.",
+    "Students have worked in this lesson: it cannot be deleted.": "عمل طلاب في هذا الدرس: لا يمكن حذفه.",
+    "The order of this module's lessons is the instructor's package's.": "ترتيب دروس هذه الوحدة هو ترتيب حزمة المدرّب.",
+    "This course's address is fixed: the sales page and the instructor's package use it.": "عنوان هذه الدورة ثابت: تستخدمه صفحة البيع وحزمة المدرّب."
 }

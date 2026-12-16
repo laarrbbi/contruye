@@ -18,6 +18,8 @@ export interface CustomTaskRow {
 export interface ModuleChecklistData {
   id: number
   order: number
+  /** Its number in the instructor's package; null for a module the admin made. */
+  number: number | null
   title: string
   is_locked: boolean
   items_count: number

@@ -423,7 +423,7 @@ export function World3DPage() {
       return () => window.clearTimeout(id)
     }
     // The end of Module 6 is the building going up: it gets the time to be watched.
-    const wait = overview.data.modules[tour - 1]?.order === 6 ? TOUR_WAIT.works : TOUR_WAIT.other
+    const wait = overview.data.modules[tour - 1]?.number === 6 ? TOUR_WAIT.works : TOUR_WAIT.other
     const id = window.setTimeout(() => setTour((v) => (v === null ? null : v + 1)), wait)
     return () => window.clearTimeout(id)
   }, [tour, overview.data])
@@ -586,7 +586,7 @@ export function World3DPage() {
   const backTo = backLesson ? `/learn/${slug}/lessons/${backLesson.id}` : `/learn/${slug}`
   const backLabel = backLesson ? t('world3d.backToLesson', { number: backLesson.number }) : t('world3d.backToCourse')
   const tourModule = tour !== null && tour > 0 ? (modules[tour - 1] ?? null) : null
-  const nextModule = moduleRow ? (modules.find((m) => m.order === moduleRow.order + 1) ?? null) : null
+  const nextModule = moduleRow ? (modules.find((m) => m.number === moduleRow.number + 1) ?? null) : null
   const memoryNow = useMemo(() => (index < 0 && moduleRow ? readMemory(user?.id, slug, moduleRow.id, trackKey) : null), [index, moduleRow, trackKey, slug, user?.id])
   const trackName = trackKey ? t(`world3d.tracks.${trackKey}.name`) : null
   // At a script's end, the way to the module's other works.
@@ -602,7 +602,7 @@ export function World3DPage() {
           slug={slug ?? ''}
           module={moduleRow}
           total={modules.length}
-          scripted={modules.filter((m) => m.steps > 0).map((m) => m.order)}
+          scripted={modules.filter((m) => m.steps > 0).map((m) => m.number)}
           firstScripted={firstScripted}
           onSelectModule={selectModule}
           onTour={startTour}
@@ -775,14 +775,14 @@ export function World3DPage() {
         {tour !== null
           ? t('world3d.tourAt', { index: tour, total: modules.length })
           : t('world3d.moduleOf', {
-              number: moduleRow.order,
+              number: moduleRow.number,
               total: modules.length,
             })}
       </p>
       {tour !== null ? (
         <>
           <h1 key={tour} className="w3d-enter mt-0.5 text-lg font-bold leading-snug">
-            {tourModule ? `${t('world3d.module', { number: tourModule.order })} · ${tourModule.title}` : t('world3d.tourStart')}
+            {tourModule ? `${t('world3d.module', { number: tourModule.number })} · ${tourModule.title}` : t('world3d.tourStart')}
           </h1>
           {tourModule?.phase && <p className="mt-1 text-[0.82rem] leading-snug text-foreground/70">{tourModule.phase.outcome}</p>}
           <span aria-hidden className="mt-3 block h-1.5 overflow-hidden rounded-full bg-foreground/10">
@@ -969,7 +969,7 @@ export function World3DPage() {
             )}
             {overview.data && (
               <div className={cn(world.data && tour === null && total > 0 && 'mt-3 border-t border-foreground/[0.08] pt-3')}>
-                <ModuleStrip overview={overview.data} currentOrder={tour !== null ? (tourModule?.order ?? 0) : (moduleRow?.order ?? 0)} onSelect={selectModule} />
+                <ModuleStrip overview={overview.data} currentNumber={tour !== null ? (tourModule?.number ?? 0) : (moduleRow?.number ?? 0)} onSelect={selectModule} />
               </div>
             )}
           </div>
@@ -992,12 +992,12 @@ export function World3DPage() {
                             total: modules.length,
                           })
                         : t('world3d.moduleOf', {
-                            number: moduleRow.order,
+                            number: moduleRow.number,
                             total: modules.length,
                           }))}
                   </p>
                   <p className="truncate text-[0.95rem] font-bold leading-tight">
-                    {tour !== null ? (tourModule ? `${tourModule.order} · ${tourModule.phase?.name ?? tourModule.title}` : t('world3d.tourStart')) : (moduleRow?.phase?.name ?? moduleRow?.title)}
+                    {tour !== null ? (tourModule ? `${tourModule.number} · ${tourModule.phase?.name ?? tourModule.title}` : t('world3d.tourStart')) : (moduleRow?.phase?.name ?? moduleRow?.title)}
                   </p>
                 </div>
                 {overview.data && (
@@ -1054,7 +1054,7 @@ export function World3DPage() {
                         {step?.lesson?.title ??
                           (moduleRow
                             ? t('world3d.moduleOf', {
-                                number: moduleRow.order,
+                                number: moduleRow.number,
                                 total: modules.length,
                               })
                             : '')}
@@ -1064,7 +1064,7 @@ export function World3DPage() {
                           ? step.title
                           : index >= total && world.data
                             ? t('world3d.moduleDoneTitle', {
-                                number: moduleRow?.order,
+                                number: moduleRow?.number,
                               })
                             : world.data
                               ? t('world3d.peekStart', { count: total })
@@ -1132,7 +1132,7 @@ export function World3DPage() {
               <DialogTitle className="pe-8 text-base font-bold">{t('world3d.modulesTitle', { count: modules.length })}</DialogTitle>
               <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain">
                 <TourButton touring={tour !== null} onClick={startTour} wide />
-                {overview.data && <ModuleList overview={overview.data} currentOrder={moduleRow?.order ?? 0} onSelect={selectModule} />}
+                {overview.data && <ModuleList overview={overview.data} currentNumber={moduleRow?.number ?? 0} onSelect={selectModule} />}
               </div>
             </DialogContent>
           </Dialog>

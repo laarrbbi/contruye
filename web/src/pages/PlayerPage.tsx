@@ -383,7 +383,7 @@ export function PlayerPage() {
           lessonId={currentLesson.id}
           module={currentModule}
           resources={lessonText.resources}
-          files={currentModule.kind === 'phase' ? moduleFiles(data, currentModule.order) : []}
+          files={currentModule.kind === 'phase' ? moduleFiles(data, currentModule.number) : []}
         />
       )}
 

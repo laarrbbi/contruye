@@ -461,12 +461,14 @@
         "descriptionEn": "Descripción (inglés)",
         "slug": "Slug",
         "slugHint": "Déjalo vacío para generarlo automáticamente",
+        "slugPackage": "Es la dirección del curso del paquete: no se cambia, porque las actualizaciones del paquete encuentran el curso por ella.",
         "priceEur": "Precio (EUR, IVA incluido)",
         "status": "Estado"
       }
     },
     "content": {
       "subtitle": "Arrastra y suelta para reordenar los módulos y las lecciones.",
+      "packageSubtitle": "Los módulos y las lecciones de este curso son los del paquete del profesor: aquí no se mueven, no se borran y no se añaden. Un cambio de estructura llega con un paquete nuevo.",
       "back": "Volver a los cursos",
       "addModule": "Añadir un módulo",
       "editModule": "Editar el módulo",

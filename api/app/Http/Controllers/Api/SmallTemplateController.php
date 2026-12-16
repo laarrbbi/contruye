@@ -46,7 +46,8 @@ class SmallTemplateController extends Controller
     {
         $user = $request->user();
         $this->authorizeCourseAccess($user, $course);
-        $modules = $course->includedModules()->get()->keyBy('order');
+        // A template belongs to the module of its number in the package, wherever the course shows it.
+        $modules = $course->includedModules()->whereNotNull('number')->get()->keyBy('number');
         $catalog = TemplateCatalog::fromConfig();
         $keys = [
             ...array_map('strval', array_keys($catalog->small())),
@@ -147,7 +148,7 @@ class SmallTemplateController extends Controller
         $template = TemplateCatalog::fromConfig()->calculator($key);
         abort_if($template === null, 404);
 
-        $module = $course->includedModules()->where('order', $template['module_order'])->first();
+        $module = $course->includedModules()->where('number', $template['module_order'])->first();
         abort_if($module === null, 404);
 
         $this->authorizeModuleAccess($user, $module);

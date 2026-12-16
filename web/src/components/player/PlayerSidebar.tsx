@@ -311,7 +311,7 @@ export function PlayerSidebar({ data, location, onNavigate }: PlayerSidebarProps
             slug={slug}
             location={location}
             onNavigate={onNavigate}
-            hasFiles={module.kind === 'phase' && moduleFiles(data, module.order).length > 0}
+            hasFiles={module.kind === 'phase' && moduleFiles(data, module.number).length > 0}
           />
         ))}
 

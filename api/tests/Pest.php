@@ -95,8 +95,8 @@ function directoryCourse(): Course
 {
     $course = Course::factory()->create(['status' => 'published', 'price_eur' => 490]);
     foreach ([1, 6] as $order) {
-        $module = Module::factory()->create(['course_id' => $course->id, 'order' => $order, 'kind' => 'phase', 'price_eur' => 49]);
-        Lesson::factory()->create(['module_id' => $module->id, 'order' => 1]);
+        $module = Module::factory()->create(['course_id' => $course->id, 'order' => $order, 'number' => $order, 'kind' => 'phase', 'price_eur' => 49]);
+        Lesson::factory()->create(['module_id' => $module->id, 'order' => 1, 'number' => "{$order}.1"]);
     }
 
     return $course->fresh();

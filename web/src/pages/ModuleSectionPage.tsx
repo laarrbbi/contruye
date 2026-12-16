@@ -39,7 +39,7 @@ export function ModuleSectionPage() {
 
   if (isLoading || !data || !slug) return <PlayerSkeleton />
   if (!module || !MODULE_SECTIONS.includes(section as ModuleSection) || module.is_locked) return <Navigate to={`/learn/${slug}`} replace />
-  const files = module.kind === 'phase' ? moduleFiles(data, module.order) : []
+  const files = module.kind === 'phase' ? moduleFiles(data, module.number) : []
   const professional = module.professional_templates ?? []
   if (section === 'plantilla' && !module.template && files.length === 0 && professional.length === 0) return <Navigate to={`/learn/${slug}`} replace />
 
@@ -112,7 +112,7 @@ export function ModuleSectionPage() {
               ))}
             </article>
           )}
-          {module.kind === 'phase' && <ProvinceGuidePanel slug={slug} phase={module.order} showAnnexLink={data.course.full_access} />}
+          {module.kind === 'phase' && module.number !== null && <ProvinceGuidePanel slug={slug} phase={module.number} showAnnexLink={data.course.full_access} />}
           {/* The partners the academy recommends for this module (admin, «Colaboradores»). */}
           {module.partners.length > 0 && (
             <div className="space-y-3">

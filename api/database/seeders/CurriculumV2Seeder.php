@@ -11,6 +11,9 @@ use App\Services\PricingService;
 use App\Support\ContentValidation;
 use App\Support\Course\CourseSource;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Installs the course from the instructor's package (curso/, version 5):
@@ -23,6 +26,15 @@ use Illuminate\Database\Seeder;
  * Rules honoured here:
  * - Every text is stored as delivered, Markdown included (CourseSource says
  *   how a file is cut; CourseContentTest proves nothing is lost).
+ * - A module is found by its number in the package (modules.number) and a
+ *   lesson by its «1.3» (lessons.number), never by where the admin shows it.
+ * - Nothing installed is deleted. When the package's modules or lessons are
+ *   not the installed ones (one added, dropped or renumbered), the run stops
+ *   before anything is written and names the difference: a new structure is a
+ *   migration to write with the students' records in mind. A module or lesson
+ *   the admin made (it has no number) is left as it is.
+ * - One transaction: a run that stops leaves the course as it was.
+ * - Whether the course is on sale is the owner's: set once, at install.
  * - English fields stay empty: the EN translation is a separate human pass,
  *   and the localized* accessors fall back to Spanish meanwhile.
  * - Passages containing "pendiente de validar…" would still be flagged for
@@ -36,6 +48,7 @@ class CurriculumV2Seeder extends Seeder
     {
         $source = CourseSource::fromConfig();
         $modules = $source->modules();
+        self::checkNumbers($modules);
         $intro = $source->read('1_contenido/modulos/00_introduccion.md');
 
         // "## Promoción de viviendas de renta libre en España" and the
@@ -43,42 +56,137 @@ class CurriculumV2Seeder extends Seeder
         preg_match('/^## (.+)$/m', $intro, $title);
         preg_match('/^> \*\*Qué es este curso\*\*\n> (.+)$/mu', $intro, $what);
 
-        $course = Course::query()->firstOrCreate(
-            ['slug' => 'promocion-inmobiliaria-espana'],
-            [
-                'title_es' => $title[1],
-                // No English yet: a human translation is a separate pass.
-                'title_en' => null,
-                // Whole euros, IVA included. Placeholders until the owner
-                // sets the launch prices.
-                'price_eur' => 499,
-                'module_discount_tiers' => PricingService::DEFAULT_TIERS,
-                'status' => 'published',
-            ],
-        );
+        DB::transaction(function () use ($source, $modules, $title, $what) {
+            $course = Course::query()->where('slug', CourseSource::COURSE_SLUG)->lockForUpdate()->first();
 
-        $course->update([
-            'title_es' => $title[1],
-            'description_es' => $what[1],
-            'status' => 'published',
-        ]);
+            if ($course === null && Course::query()->whereHas('modules', fn ($q) => $q->whereNotNull('number'))->exists()) {
+                throw new RuntimeException('Another course holds the package\'s modules: the package\'s course is «'
+                    .CourseSource::COURSE_SLUG.'». Nothing was changed.');
+            }
 
-        $this->seedDocuments($course, $source);
+            $installed = $course === null ? new Collection : $course->modules()->with('lessons')->get();
+            $fromPackage = $installed->whereNotNull('number')->keyBy('number');
 
-        // Enrollments and orders reference modules, so the structure is only
-        // (re)built when it is not already the one in the package.
-        if ($course->modules()->count() === count($modules)) {
-            $this->refreshTexts($course, $modules);
+            if ($installed->isNotEmpty() && $fromPackage->isEmpty()) {
+                throw new RuntimeException('The course «'.CourseSource::COURSE_SLUG.'» has modules that do not come from the package: '
+                    .'nothing was changed.');
+            }
+            if ($fromPackage->isNotEmpty()) {
+                self::assertSameStructure($fromPackage, $modules);
+            }
+
+            if ($course === null) {
+                $course = Course::query()->create([
+                    'slug' => CourseSource::COURSE_SLUG,
+                    'title_es' => $title[1],
+                    // No English yet: a human translation is a separate pass.
+                    'title_en' => null,
+                    'description_es' => $what[1],
+                    // Whole euros, IVA included. Placeholders until the owner
+                    // sets the launch prices.
+                    'price_eur' => 499,
+                    'module_discount_tiers' => PricingService::DEFAULT_TIERS,
+                    'status' => 'published',
+                ]);
+            } else {
+                $course->update(['title_es' => $title[1], 'description_es' => $what[1]]);
+            }
+
+            $this->seedDocuments($course, $source);
+
+            if ($fromPackage->isEmpty()) {
+                $this->install($course, $modules);
+            } else {
+                $this->refreshTexts($fromPackage, $modules);
+                $this->leftAlone($installed);
+            }
+
             $this->seedQuizzes($course, $source);
+        });
+    }
 
-            return;
+    /**
+     * Every lesson of the package has a number of its own, under its module's
+     * («1.3» in Module 1, «F.2» in Financials), and no two modules share one:
+     * what installed rows are found by.
+     *
+     * @param  list<array<string, mixed>>  $modules
+     */
+    public static function checkNumbers(array $modules): void
+    {
+        $seen = [];
+        foreach ($modules as $data) {
+            if (isset($seen[$data['number']])) {
+                throw new RuntimeException("Two modules of the package are number {$data['number']}.");
+            }
+            $seen[$data['number']] = true;
+
+            $prefix = $data['kind'] === Module::KIND_FINANCIALS ? 'F' : (string) $data['number'];
+            $numbers = [];
+            foreach ($data['lessons'] as $lesson) {
+                $number = CourseSource::lessonNumber($lesson['title']);
+                if ($number === null || ! str_starts_with($number, "{$prefix}.") || in_array($number, $numbers, true)) {
+                    throw new RuntimeException("{$data['file']}: «{$lesson['title']}» is not a lesson of its module with a number of its own.");
+                }
+                $numbers[] = $number;
+            }
+        }
+    }
+
+    /**
+     * The installed modules and lessons from the package are the package's,
+     * number for number, or nothing is written.
+     *
+     * @param  Collection<int, Module>  $installed  keyed by number
+     * @param  list<array<string, mixed>>  $modules
+     */
+    private static function assertSameStructure(Collection $installed, array $modules): void
+    {
+        $differences = [];
+
+        foreach ($modules as $data) {
+            $module = $installed->get($data['number']);
+            if ($module === null) {
+                $differences[] = "Module {$data['number']} of the package is not installed.";
+
+                continue;
+            }
+            if ($module->kind !== $data['kind']) {
+                $differences[] = "Module {$data['number']} is installed as «{$module->kind}», the package has «{$data['kind']}».";
+            }
+
+            $package = array_map(fn (array $lesson) => CourseSource::lessonNumber($lesson['title']), $data['lessons']);
+            $present = $module->lessons->whereNotNull('number')->pluck('number')->all();
+            $missing = array_values(array_diff($package, $present));
+            $extra = array_values(array_diff($present, $package));
+            if ($missing !== []) {
+                $differences[] = "Module {$data['number']}: lessons ".implode(', ', $missing).' of the package are not installed.';
+            }
+            if ($extra !== []) {
+                $differences[] = "Module {$data['number']}: lessons ".implode(', ', $extra).' are installed but no longer in the package.';
+            }
         }
 
-        $course->modules()->delete();
+        $gone = $installed->keys()->diff(array_column($modules, 'number'));
+        foreach ($gone as $number) {
+            $differences[] = "Module {$number} is installed but no longer in the package.";
+        }
 
+        if ($differences !== []) {
+            throw new RuntimeException("The package's modules and lessons are not the installed course's, so nothing was changed:\n- "
+                .implode("\n- ", $differences));
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $modules
+     */
+    private function install(Course $course, array $modules): void
+    {
         foreach ($modules as $index => $data) {
             $module = $course->modules()->create([
                 'order' => $index + 1,
+                'number' => $data['number'],
                 'kind' => $data['kind'],
                 'title_es' => $data['title'],
                 'title_en' => null,
@@ -100,50 +208,38 @@ class CurriculumV2Seeder extends Seeder
             foreach ($data['lessons'] as $lessonIndex => $lesson) {
                 $module->lessons()->create([
                     'order' => $lessonIndex + 1,
+                    'number' => CourseSource::lessonNumber($lesson['title']),
                     'title_es' => $lesson['title'],
                     'title_en' => null,
                     'content_es' => $lesson['content'],
                     'content_en' => null,
                     // The first two lessons of module 1 are open to everyone,
                     // as the course's plan has it.
-                    'is_free_preview' => $index === 0 && $lessonIndex < 2,
+                    'is_free_preview' => $data['number'] === 1 && $lessonIndex < 2,
                     'is_reflex_sheet' => false,
                     'duration_seconds' => 0,
                 ]);
             }
         }
 
-        $this->seedQuizzes($course, $source);
-
         $this->command?->info('Curriculum installed: '.count($modules).' modules, '
             .array_sum(array_map(fn (array $m) => count($m['lessons']), $modules)).' lessons.');
     }
 
     /**
-     * The package's Spanish texts over an installed course, module by module
-     * and lesson by lesson in their order. A module whose shape changed (its
-     * kind or its number of lessons) is left alone and named: rebuilding it
-     * would orphan the progress on its lessons. Translations are
+     * The package's Spanish texts over an installed course, each module and
+     * lesson into the row of its number. Its free preview, video, attachments
+     * and everyone's progress stay with that row. Translations are
      * CourseTranslationSeeder's, which runs after this one.
      *
+     * @param  Collection<int, Module>  $installed  keyed by number
      * @param  list<array<string, mixed>>  $modules
      */
-    private function refreshTexts(Course $course, array $modules): void
+    private function refreshTexts(Collection $installed, array $modules): void
     {
-        $installed = $course->modules()->orderBy('order')
-            ->with(['lessons' => fn ($q) => $q->orderBy('order')])
-            ->get()->values();
-        $refreshed = 0;
-
-        foreach ($modules as $index => $data) {
-            $module = $installed[$index];
-
-            if ($module->kind !== $data['kind'] || $module->lessons->count() !== count($data['lessons'])) {
-                $this->command?->warn("Module {$module->order} no longer has the package's shape: its texts are left as they are.");
-
-                continue;
-            }
-
+        foreach ($modules as $data) {
+            /** @var Module $module */
+            $module = $installed->get($data['number']);
             $module->update(['title_es' => $data['title'], 'description_es' => $data['description']]);
 
             // The module's own texts: overview first, then the closing sections.
@@ -164,13 +260,33 @@ class CurriculumV2Seeder extends Seeder
                 }
             }
 
-            foreach ($data['lessons'] as $position => $lesson) {
-                $module->lessons[$position]->update(['title_es' => $lesson['title'], 'content_es' => $lesson['content']]);
+            $lessons = $module->lessons->whereNotNull('number')->keyBy('number');
+            foreach ($data['lessons'] as $lesson) {
+                $lessons->get(CourseSource::lessonNumber($lesson['title']))
+                    ->update(['title_es' => $lesson['title'], 'content_es' => $lesson['content']]);
             }
-            $refreshed++;
         }
 
-        $this->command?->info("Curriculum already installed — Spanish texts brought up to the package in {$refreshed} modules.");
+        $this->command?->info('Curriculum already installed — Spanish texts brought up to the package in '.count($modules).' modules.');
+    }
+
+    /**
+     * What the admin made beside the package is theirs: named, not touched.
+     *
+     * @param  Collection<int, Module>  $installed
+     */
+    private function leftAlone(Collection $installed): void
+    {
+        foreach ($installed as $module) {
+            if ($module->number === null) {
+                $this->command?->warn("Module «{$module->title_es}» is not the package's: left as it is.");
+
+                continue;
+            }
+            foreach ($module->lessons->whereNull('number') as $lesson) {
+                $this->command?->warn("Lesson «{$lesson->title_es}» of Module {$module->number} is not the package's: left as it is.");
+            }
+        }
     }
 
     private function block(Module $module, string $type, int $order, string $body): void
@@ -205,17 +321,17 @@ class CurriculumV2Seeder extends Seeder
     }
 
     /**
-     * One quiz per module (matched on the module file it belongs to) and the
-     * final exam. Refreshed in place, so attempts keep their quiz.
+     * One quiz per module (the module of its number) and the final exam.
+     * Refreshed in place, so attempts keep their quiz.
      */
     private function seedQuizzes(Course $course, CourseSource $source): void
     {
         $quizzes = $source->quizzes();
-        $modules = $course->modules()->orderBy('order')->get()->values();
+        $modules = $course->modules()->whereNotNull('number')->get()->keyBy('number');
 
-        foreach ($source->modules() as $index => $data) {
+        foreach ($source->modules() as $data) {
             $quiz = $quizzes[$data['section']] ?? null;
-            $module = $modules[$index] ?? null;
+            $module = $modules->get($data['number']);
 
             if ($quiz === null || $module === null) {
                 continue;

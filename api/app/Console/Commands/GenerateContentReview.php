@@ -85,7 +85,7 @@ class GenerateContentReview extends Command
             $attachedCategories = $module->partners->pluck('category')->all();
             foreach ($module->contentBlocks->where('type', 'partner_slot') as $slot) {
                 if (! in_array($slot->partner_category, $attachedCategories, true)) {
-                    $emptySlots[] = "Fase {$module->order} — {$module->title_es}: se necesita «{$slot->partner_category}»";
+                    $emptySlots[] = 'Fase '.($module->number ?? $module->order)." — {$module->title_es}: se necesita «{$slot->partner_category}»";
                 }
             }
 
@@ -94,7 +94,7 @@ class GenerateContentReview extends Command
             }
 
             $pendingCount += count($moduleEntries);
-            $lines[] = "## Fase {$module->order} — {$module->title_es}";
+            $lines[] = '## Fase '.($module->number ?? $module->order)." — {$module->title_es}";
             $lines[] = '';
 
             foreach ($moduleEntries as $entry) {

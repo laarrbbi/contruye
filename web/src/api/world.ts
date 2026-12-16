@@ -22,6 +22,8 @@ export interface WorldTrackRef {
 export interface WorldOverviewModule {
   id: number
   order: number
+  /** Its number in the instructor's package: the 3D world has the package's modules only. */
+  number: number
   title: string
   is_locked: boolean
   end: string[]
@@ -103,7 +105,7 @@ export interface WorldStep {
 }
 
 export interface WorldModule {
-  module: { id: number; order: number; title: string; description_html: string | null; quiz_id: number | null }
+  module: { id: number; order: number; number: number; title: string; description_html: string | null; quiz_id: number | null }
   /** The works this script is told on, when they are not the course's own building: where they stand, and how they are looked at before the first step and after the last. */
   track: { key: string; place: PlaceKey; views: { start: string; end: string } } | null
   /** The student's province, for «en tu provincia». */

@@ -22,6 +22,8 @@ export interface AdminCourse {
   lessons_count: number
   enrollments_count: number
   created_at: string
+  /** The instructor's package's course: its address, and its modules' and lessons' places, are the package's. */
+  from_package: boolean
 }
 
 export interface AdminAttachment {
@@ -32,6 +34,8 @@ export interface AdminAttachment {
 export interface AdminLesson {
   id: number
   order: number
+  /** Its number in the instructor's package («1.3»); null for a lesson the admin made. */
+  number: string | null
   title_es: string
   title_en: string | null
   bunny_video_id: string | null
@@ -50,6 +54,8 @@ export interface AdminLesson {
 export interface AdminModule {
   id: number
   order: number
+  /** Its number in the instructor's package (1–12, 13 Financials); null for a module the admin made. */
+  number: number | null
   title_es: string
   title_en: string | null
   description_es?: string | null

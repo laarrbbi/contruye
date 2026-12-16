@@ -73,19 +73,21 @@ class CourseWorldController extends Controller
         $config = config('course_world');
         $phases = CourseTables::phases($course);
 
-        $modules = $course->modules()->where('kind', '!=', Module::KIND_FINANCIALS)->orderBy('order')->get()
+        // The town is the package's: each module's script, ending and phase are those of its number there.
+        $modules = $course->modules()->where('kind', '!=', Module::KIND_FINANCIALS)->whereNotNull('number')->orderBy('order')->get()
             ->map(fn (Module $module) => [
                 'id' => $module->id,
                 'order' => $module->order,
+                'number' => $module->number,
                 'title' => $module->localizedTitle(),
                 'is_locked' => ! $accessible->contains($module->id),
-                'end' => $config['modules'][$module->order]['end'] ?? [],
-                'dusk' => (float) ($config['modules'][$module->order]['dusk'] ?? 0),
-                'steps' => count($config['steps'][$module->order] ?? []),
+                'end' => $config['modules'][$module->number]['end'] ?? [],
+                'dusk' => (float) ($config['modules'][$module->number]['dusk'] ?? 0),
+                'steps' => count($config['steps'][$module->number] ?? []),
                 // Its other sequences: which works they are on and how long, never a word of them.
-                'tracks' => collect($config['tracks'] ?? [])->filter(fn (array $track) => $track['module'] === $module->order)
+                'tracks' => collect($config['tracks'] ?? [])->filter(fn (array $track) => $track['module'] === $module->number)
                     ->map(fn (array $track, string $key) => ['key' => $key, 'place' => $track['place'], 'steps' => count($track['steps'])])->values(),
-                'phase' => $phases[$module->order] ?? null,
+                'phase' => $phases[$module->number] ?? null,
             ]);
 
         return response()->json(['data' => [
@@ -101,7 +103,7 @@ class CourseWorldController extends Controller
         abort_if($module->course_id !== $course->id, 404);
         $this->authorizeModuleAccess($user, $module);
 
-        $script = config('course_world.steps')[$module->order] ?? [];
+        $script = $module->number === null ? [] : (config('course_world.steps')[$module->number] ?? []);
         abort_if($script === [], 404);
 
         return $this->script($user, $course, $module, $script, null);
@@ -116,7 +118,7 @@ class CourseWorldController extends Controller
         $this->authorizeModuleAccess($user, $module);
 
         $entry = config('course_world.tracks', [])[$track] ?? null;
-        abort_if($entry === null || $entry['module'] !== $module->order, 404);
+        abort_if($entry === null || $module->number === null || $entry['module'] !== $module->number, 404);
 
         return $this->script($user, $course, $module, $entry['steps'], ['key' => $track, ...$entry]);
     }
@@ -130,23 +132,25 @@ class CourseWorldController extends Controller
     private function script(User $user, Course $course, Module $module, array $script, ?array $track): JsonResponse
     {
         $config = config('course_world');
-        $lessons = $module->lessons()->orderBy('order')->get()->keyBy(fn (Lesson $l) => LessonResources::number($l));
+        // A step names its lesson by its number in the package.
+        $lessons = $module->lessons()->whereNotNull('number')->get()->keyBy('number');
         $items = ChecklistItem::query()->where('module_id', $module->id)->orderBy('order')->get()->values();
         $checked = $user->checkedChecklistItems()->where('checklist_items.module_id', $module->id)->pluck('checklist_items.id')->all();
         $parameters = LegalParameter::query()->pluck('value', 'code');
         $region = $this->region($user);
-        // The module before this one. `max`, not a descending order: the relation is already ordered by `order`, upwards.
-        $previous = $course->modules()->where('kind', '!=', Module::KIND_FINANCIALS)->where('order', '<', $module->order)->max('order');
+        // The phase before this one in the package, where the plot was left. `max`, not a descending
+        // order: the relation is already ordered by `order`, upwards.
+        $previous = $course->modules()->where('kind', '!=', Module::KIND_FINANCIALS)->where('number', '<', $module->number)->max('number');
         $where = CourseTables::whereToGo($module);
         $offices = $user->province_id === null ? null
-            : ProvinceGuide::query()->where('province_id', $user->province_id)->first()?->phaseRows($module->order);
+            : ProvinceGuide::query()->where('province_id', $user->province_id)->first()?->phaseRows($module->number);
         $stamp = fn (?string $html) => ContentFingerprint::stamp($html, $user);
 
         $steps = [];
         foreach ($script as $i => $step) {
             $lesson = $lessons[$step['lesson']] ?? null;
             $steps[] = [
-                'key' => "{$module->order}.".($track === null ? '' : "{$track['key']}.").($i + 1),
+                'key' => "{$module->number}.".($track === null ? '' : "{$track['key']}.").($i + 1),
                 'lesson' => $lesson === null ? null : [
                     'id' => $lesson->id,
                     'number' => $step['lesson'],
@@ -202,6 +206,7 @@ class CourseWorldController extends Controller
             'module' => [
                 'id' => $module->id,
                 'order' => $module->order,
+                'number' => $module->number,
                 'title' => $module->localizedTitle(),
                 // «Objetivo», «Duración», «Resultado», as the module opens.
                 'description_html' => $stamp(Markdown::toHtml($module->localizedDescription(), lineBreaks: true, glossary: true)),
@@ -212,13 +217,13 @@ class CourseWorldController extends Controller
             'track' => $track === null ? null : ['key' => $track['key'], 'place' => $track['place'], 'views' => $track['views']],
             'start' => $track === null ? $start : [...$start, ...$track['start']],
             'start_dusk' => (float) ($previous === null ? 0 : ($config['modules'][$previous]['dusk'] ?? 0)),
-            'end' => $track === null ? ($config['modules'][$module->order]['end'] ?? []) : [...$start, ...$track['end']],
+            'end' => $track === null ? ($config['modules'][$module->number]['end'] ?? []) : [...$start, ...$track['end']],
             'region' => $region === null ? null : ['name' => $region->name, 'itp' => (float) $region->itp, 'ajd' => (float) $region->ajd],
             // The course is written in Spanish; the 3D script's translations come with the course's (traducciones/).
             'content_locale' => 'es',
             'steps' => $steps,
             // The module's words for what its works name; an object, also when it names nothing.
-            'terms' => (object) ($config['terms'][$module->order] ?? []),
+            'terms' => (object) ($config['terms'][$module->number] ?? []),
             'checklist_total' => $items->count(),
             // Every item of the module with the student's tick, the ones no step names included.
             'checklist' => $items->map(fn (ChecklistItem $item) => ['id' => $item->id, 'checked' => in_array($item->id, $checked, true)])->values(),

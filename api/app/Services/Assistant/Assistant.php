@@ -372,7 +372,7 @@ final class Assistant
     private function turn(string $question, string $locale, Scope $scope, Course $course, array $docs): string
     {
         $orders = $course->modules()->whereIn('id', $scope->modules)->orderBy('order')->get()
-            ->map(fn ($m) => $m->isFinancials() ? 'Financials' : (string) $m->order)->implode(', ');
+            ->map(fn ($m) => $m->isFinancials() ? 'Financials' : (string) ($m->number ?? $m->order))->implode(', ');
         $language = self::LANGUAGES[$locale] ?? 'español';
         // The province the student gave: the offices of Anexo A found for the question are those of it.
         $province = $scope->province === null ? null : Province::query()->find($scope->province)?->localizedName($locale);

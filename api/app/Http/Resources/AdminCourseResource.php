@@ -27,6 +27,9 @@ class AdminCourseResource extends JsonResource
             'description_en' => $this->description_en,
             'price_eur' => $this->price_eur,
             'status' => $this->status,
+            // Installed from the instructor's package: its modules, lessons, their order
+            // and its slug are the package's, not the admin's to change.
+            'from_package' => $this->isFromPackage(),
             'cover_image' => $this->cover_image,
             'modules_count' => $this->whenCounted('modules'),
             'lessons_count' => $this->whenCounted('lessons'),

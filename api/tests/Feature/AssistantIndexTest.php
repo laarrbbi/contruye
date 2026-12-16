@@ -24,8 +24,8 @@ use App\Support\Course\CourseSource;
 function indexedCourse(): array
 {
     $course = Course::factory()->create(['status' => 'published']);
-    $one = Module::factory()->for($course)->create(['order' => 1, 'kind' => 'phase']);
-    $two = Module::factory()->for($course)->create(['order' => 2, 'kind' => 'phase']);
+    $one = Module::factory()->for($course)->create(['order' => 1, 'number' => 1, 'kind' => 'phase']);
+    $two = Module::factory()->for($course)->create(['order' => 2, 'number' => 2, 'kind' => 'phase']);
 
     return [$course->fresh(), $one, $two];
 }
@@ -101,7 +101,7 @@ it('gives the templates only to the owners of their module', function () {
 
 it('gives the professional template, with the package example, only to the owners of the extra', function () {
     [$course] = indexedCourse();
-    $financials = Module::factory()->for($course)->create(['order' => 13, 'kind' => 'financials']);
+    $financials = Module::factory()->for($course)->create(['order' => 13, 'number' => Module::FINANCIALS_NUMBER, 'kind' => 'financials']);
     app(Indexer::class)->rebuild();
 
     $pieces = AssistantChunk::query()->where('source_type', 'template')->where('module_id', $financials->id)->orderBy('id')->get();

@@ -461,12 +461,14 @@
         "descriptionEn": "Description (English)",
         "slug": "Slug",
         "slugHint": "Leave empty to generate it automatically",
+        "slugPackage": "This is the address of the package's course: it does not change, because package updates find the course by it.",
         "priceEur": "Price (EUR, VAT included)",
         "status": "Status"
       }
     },
     "content": {
       "subtitle": "Drag and drop to reorder modules and lessons.",
+      "packageSubtitle": "This course's modules and lessons are the instructor's package's: they are not moved, deleted or added here. A change of structure comes with a new package.",
       "back": "Back to courses",
       "addModule": "Add a module",
       "editModule": "Edit the module",

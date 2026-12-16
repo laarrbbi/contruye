@@ -228,8 +228,14 @@ desde la base de datos y lo compara línea a línea.
 provincia del Anexo A):
 sobre un curso instalado, los textos en español se ponen al día en su sitio (módulo a módulo,
 lección a lección) y las checklists se casan por su texto, así que el progreso y las casillas
-marcadas se conservan. Un módulo que cambia de forma (otro número de lecciones) se deja como está
-y se avisa. `traducciones/` se pone al día con el español (`app:check-translations` lo exige).
+marcadas se conservan. Cada módulo se reconoce por su número en el paquete (`modules.number`: 1 a
+12, y 13 Financials) y cada lección por el suyo («1.3», `lessons.number`), no por el lugar en que se
+muestra. Si la estructura del paquete no es la del curso instalado (un módulo o una lección que
+falta o sobra), el seeder no escribe nada y dice qué difiere: ese cambio necesita una migración que
+conserve el progreso. Ningún seeder borra, y cada uno escribe todo o nada (una transacción). En el
+administrador, los módulos y las lecciones del paquete no se mueven, no se borran y no se añaden, y
+la dirección del curso no cambia. `traducciones/` se pone al día con el español
+(`app:check-translations` lo exige).
 
 | Del paquete | En la plataforma |
 |---|---|

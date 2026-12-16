@@ -26,6 +26,9 @@ use RuntimeException;
  */
 final class CourseSource
 {
+    /** The slug of the course the package installs, by which the seeders find it again. */
+    public const COURSE_SLUG = 'promocion-inmobiliaria-espana';
+
     public function __construct(private readonly string $root) {}
 
     public static function fromConfig(): self
@@ -73,7 +76,8 @@ final class CourseSource
     }
 
     /**
-     * The 12 modules and Financials, parsed, in the order of the index.
+     * The 12 modules and Financials, parsed, in the order of the index; each
+     * with its `number` in the package (1–12, Financials 13).
      *
      * @return list<array<string, mixed>>
      */
@@ -92,6 +96,12 @@ final class CourseSource
             }
 
             $parsed = self::parseModule($this->read('1_contenido/'.$entry['archivo']));
+            // Its number in the package, the file's NN (Financials is 13): what
+            // modules.number stores. A phase's heading says the same.
+            if ($parsed['number'] !== null && $parsed['number'] !== $number) {
+                throw new RuntimeException("{$entry['archivo']} is headed «MÓDULO {$parsed['number']}», its file says {$number}.");
+            }
+            $parsed['number'] = $number;
             $parsed['file'] = $entry['archivo'];
             $parsed['section'] = basename($entry['archivo'], '.md');
             $modules[] = $parsed;
@@ -300,6 +310,16 @@ final class CourseSource
         $lower = mb_strtolower($text);
 
         return mb_strtoupper(mb_substr($lower, 0, 1)).mb_substr($lower, 1);
+    }
+
+    /**
+     * "Lección 1.3 — Due diligence…" → "1.3" ("F.2" in Financials): a lesson's
+     * number in the package, what lessons.number stores. Null for a heading
+     * that is not a numbered lesson's.
+     */
+    public static function lessonNumber(string $heading): ?string
+    {
+        return preg_match('/^Lección\s+(\d+|F)\.(\d+)\b/u', $heading, $m) === 1 ? "{$m[1]}.{$m[2]}" : null;
     }
 
     /**

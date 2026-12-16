@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Banknote, Check, CircleCheck } from 'lucide-react'
 import { useAdminCourse, useAdminCourses, useCashOrder, type CashOrderPayload } from '@/api/admin'
+import { moduleNumber } from '@/lib/modules'
 import { apiErrorMessage } from '@/api/orders'
 import { Button } from '@/components/ui/button'
 import { cn, formatPrice } from '@/lib/utils'
@@ -134,7 +135,7 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
                     >
                       {checked && <Check className="h-3 w-3" />}
                     </span>
-                    {module.order}. {module.title_es}
+                    {moduleNumber(module)}. {module.title_es}
                   </button>
                 </li>
               )

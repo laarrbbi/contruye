@@ -3,6 +3,7 @@
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Module;
+use App\Support\Course\CourseSource;
 use Database\Seeders\PreviewVideoSeeder;
 
 /*
@@ -15,12 +16,12 @@ it('puts each film of the package on the lesson its heading names, with its leng
     $modules = [];
     $lessons = [];
     foreach (PreviewVideoSeeder::films() as $film) {
-        $modules[$film['module']] ??= Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => $film['module']]);
-        $lessons[$film['title']] = Lesson::factory()->create(['module_id' => $modules[$film['module']]->id, 'order' => count($lessons) + 1, 'title_es' => $film['title'], 'bunny_video_id' => null, 'duration_seconds' => 0]);
+        $modules[$film['module']] ??= Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => $film['module'], 'number' => $film['module']]);
+        $lessons[$film['title']] = Lesson::factory()->create(['module_id' => $modules[$film['module']]->id, 'order' => count($lessons) + 1, 'number' => CourseSource::lessonNumber($film['title']), 'title_es' => $film['title'], 'bunny_video_id' => null, 'duration_seconds' => 0]);
     }
     // Module 3 has no film yet.
-    $third = Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => 3]);
-    $untouched = Lesson::factory()->create(['module_id' => $third->id, 'order' => 1, 'title_es' => 'Lección 3.1 — Otra', 'bunny_video_id' => null]);
+    $third = Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => 3, 'number' => 3]);
+    $untouched = Lesson::factory()->create(['module_id' => $third->id, 'order' => 1, 'number' => '3.1', 'title_es' => 'Lección 3.1 — Otra', 'bunny_video_id' => null]);
 
     (new PreviewVideoSeeder)->run();
 

@@ -31,9 +31,10 @@ translation seeders, in that order, which bring an installed course up to it in 
 exception so far is package 5.1: the instructor's corrections of 19/11/2026 came as messages and
 Word documents, and at the owner's request we applied them, with the owner's wording notes, in
 `curso/1_contenido/` (each change, its source and what is left to confirm:
-`curso/1_contenido/CAMBIOS.md`; constitution II, amendment 2026-11-20). A lesson cannot be added
-without losing progress (CurriculumV2Seeder leaves a module whose lesson count changed), so new
-text goes inside an existing lesson.
+`curso/1_contenido/CAMBIOS.md`; constitution II, amendment 2026-11-20). A module or lesson cannot
+be added by a package alone: CurriculumV2Seeder writes nothing when the package's structure is not
+the installed course's (it says what differs); that change needs a migration that keeps progress.
+So new text goes inside an existing lesson. No seeder deletes, and each writes all or nothing.
 Templates the instructor sends outside a package go, unchanged, in **`materiales/`** (its
 `LEEME.md` lists each file, where it is offered and its checksum); `CourseFiles` serves them to the
 owners of their module (that module's «Plantilla» page) or, for the extra's material, to its buyers.
@@ -106,6 +107,13 @@ makes that work lives in `docker/mysql-test/`.
 - Course text is Markdown, rendered on the server by `App\Support\Markdown` (raw HTML stripped).
 - Modules have a `kind`: `phase` (numbered "Módulo N") or `financials`. Course-level texts are
   `CourseDocument`s (introduction, resources, annexes); Anexo A is one `ProvinceGuide` per province.
+- A module is its number in the package (`modules.number`: 1–12, 13 for Financials,
+  `Module::FINANCIALS_NUMBER`) and a lesson its «1.3» (`lessons.number`); `order` is only where it
+  is shown. Every gate, template, 3D script, the assistant's index and the seeders find them by
+  number, never by position (`PackageStructureTest`). The package's structure is the instructor's:
+  the admin cannot move, delete or add its modules or lessons, nor change the course's slug (the
+  seeders find the course by it). A course the admin builds keeps the builder, but a module sold or
+  learned in, or a lesson with progress, is not deleted.
 - The company directory (`Company`, `config/directory.php`) maps each company's CNAE code to a kind
   and each kind to the modules it serves. `CompanyDirectoryController` serves it behind the module
   gate; `/admin/companies` decides which companies students see. The data is never committed.

@@ -34,9 +34,9 @@ use Tests\Support\FakeLlm;
 function cascadeCourse(): array
 {
     $course = Course::factory()->create(['status' => 'published']);
-    $one = Module::factory()->for($course)->create(['order' => 1, 'kind' => 'phase']);
-    $two = Module::factory()->for($course)->create(['order' => 2, 'kind' => 'phase']);
-    Lesson::factory()->for($one)->create(['order' => 1, 'title_es' => 'Lección 1.3 — Due diligence',
+    $one = Module::factory()->for($course)->create(['order' => 1, 'number' => 1, 'kind' => 'phase']);
+    $two = Module::factory()->for($course)->create(['order' => 2, 'number' => 2, 'kind' => 'phase']);
+    Lesson::factory()->for($one)->create(['order' => 1, 'number' => '1.3', 'title_es' => 'Lección 1.3 — Due diligence',
         'content_es' => 'La nota simple se pide en el Registro de la Propiedad antes de firmar nada.']);
     app(Indexer::class)->rebuild();
 

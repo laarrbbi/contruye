@@ -20,9 +20,9 @@ function resourcesCourse(): array
 {
     $course = Course::factory()->create(['status' => 'published']);
     $phases = Module::factory()->count(2)
-        ->sequence(fn ($seq) => ['order' => $seq->index + 1])
+        ->sequence(fn ($seq) => ['order' => $seq->index + 1, 'number' => $seq->index + 1])
         ->create(['course_id' => $course->id]);
-    $financials = Module::factory()->create(['course_id' => $course->id, 'order' => 3, 'kind' => 'financials']);
+    $financials = Module::factory()->create(['course_id' => $course->id, 'order' => 3, 'number' => Module::FINANCIALS_NUMBER, 'kind' => 'financials']);
 
     return [$course, $phases[0], $phases[1], $financials];
 }
@@ -136,7 +136,7 @@ it('hands out the professional\'s land database to Module 1\'s owners, as delive
 
 it('hands out the instructor\'s Libro del Edificio to Module 9\'s owners, from materiales/ as delivered', function () {
     [$course, $phase1] = resourcesCourse();
-    $phase9 = Module::factory()->create(['course_id' => $course->id, 'order' => 9, 'kind' => 'phase']);
+    $phase9 = Module::factory()->create(['course_id' => $course->id, 'order' => 9, 'number' => 9, 'kind' => 'phase']);
     $url = "/api/courses/{$course->slug}/files/libro-edificio";
 
     // Byte for byte the file in materiales/ (sent with the corrections of 19/11/2026).

@@ -71,10 +71,10 @@ it('offers a module\'s templates only under a lesson that names one', function (
 function resourcesSetup(): array
 {
     $course = Course::factory()->create(['status' => 'published']);
-    $module = Module::factory()->create(['course_id' => $course->id, 'order' => 1, 'kind' => 'phase']);
-    $lesson = Lesson::factory()->create(['module_id' => $module->id, 'order' => 1, 'title_es' => 'Lección 1.1 — Define el producto y encuentra el solar', 'is_free_preview' => true]);
-    $other = Module::factory()->create(['course_id' => $course->id, 'order' => 2, 'kind' => 'phase']);
-    $plain = Lesson::factory()->create(['module_id' => $module->id, 'order' => 5, 'title_es' => 'Lección 1.9 — Sin recursos', 'is_free_preview' => false]);
+    $module = Module::factory()->create(['course_id' => $course->id, 'order' => 1, 'number' => 1, 'kind' => 'phase']);
+    $lesson = Lesson::factory()->create(['module_id' => $module->id, 'order' => 1, 'number' => '1.1', 'title_es' => 'Lección 1.1 — Define el producto y encuentra el solar', 'is_free_preview' => true]);
+    $other = Module::factory()->create(['course_id' => $course->id, 'order' => 2, 'number' => 2, 'kind' => 'phase']);
+    $plain = Lesson::factory()->create(['module_id' => $module->id, 'order' => 5, 'number' => '1.9', 'title_es' => 'Lección 1.9 — Sin recursos', 'is_free_preview' => false]);
 
     return [$course, $module, $lesson, $other, $plain];
 }

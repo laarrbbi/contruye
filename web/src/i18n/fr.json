@@ -461,12 +461,14 @@
         "descriptionEn": "Description (anglais)",
         "slug": "Slug",
         "slugHint": "Laissez vide pour le générer automatiquement",
+        "slugPackage": "C'est l'adresse du cours du paquet : elle ne change pas, car les mises à jour du paquet retrouvent le cours grâce à elle.",
         "priceEur": "Prix (EUR, TVA incluse)",
         "status": "Statut"
       }
     },
     "content": {
       "subtitle": "Glissez-déposez pour réorganiser les modules et les leçons.",
+      "packageSubtitle": "Les modules et les leçons de ce cours sont ceux du paquet du formateur : ici, on ne les déplace pas, on ne les supprime pas et on n'en ajoute pas. Un changement de structure arrive avec un nouveau paquet.",
       "back": "Retour aux cours",
       "addModule": "Ajouter un module",
       "editModule": "Modifier le module",

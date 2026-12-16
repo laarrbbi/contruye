@@ -17,6 +17,7 @@ class Module extends Model
     protected $fillable = [
         'course_id',
         'order',
+        'number',
         'kind',
         'title_es',
         'title_en',
@@ -45,6 +46,7 @@ class Module extends Model
     {
         return [
             'order' => 'integer',
+            'number' => 'integer',
             'price_eur' => 'integer',
         ];
     }
@@ -85,9 +87,22 @@ class Module extends Model
     /** The professional template: an extra sold on its own, in no plan of the course. */
     public const KIND_FINANCIALS = 'financials';
 
+    /** Financials' number in the package (modulos/13_…); the phases are 1 to 12. */
+    public const FINANCIALS_NUMBER = 13;
+
     public function isFinancials(): bool
     {
         return $this->kind === self::KIND_FINANCIALS;
+    }
+
+    /**
+     * The module is one of the instructor's package (`number` is its place
+     * there, which no admin action changes): its lessons, their order and
+     * its place in the course are the package's.
+     */
+    public function isFromPackage(): bool
+    {
+        return $this->number !== null;
     }
 
     public function lessons(): HasMany

@@ -268,10 +268,10 @@ final class Indexer
      */
     private function templatePieces(Course $course, $modules, array &$pieces): void
     {
-        $byOrder = $modules->reject->isFinancials()->keyBy('order');
+        $byNumber = $modules->reject->isFinancials()->whereNotNull('number')->keyBy('number');
         $financials = $modules->first->isFinancials();
         foreach ($this->templates->cards() as $index => $card) {
-            $module = ($card['financials'] ?? false) ? $financials : $byOrder->get($card['module_order']);
+            $module = ($card['financials'] ?? false) ? $financials : $byNumber->get($card['module_order']);
             if ($module === null) {
                 continue;
             }
@@ -296,7 +296,7 @@ final class Indexer
      */
     private function provincePieces(Course $course, $modules, array $locales, array &$pieces): void
     {
-        $byOrder = $modules->reject->isFinancials()->keyBy('order');
+        $byNumber = $modules->reject->isFinancials()->whereNotNull('number')->keyBy('number');
         foreach (ProvinceGuide::query()->orderBy('province_id')->get() as $guide) {
             foreach ($locales as $locale) {
                 [$data, $language] = $guide->localizedData($locale);
@@ -304,8 +304,8 @@ final class Indexer
                     continue;
                 }
                 $name = trim((string) ($data['prov'] ?? '')).' ('.trim((string) ($data['ccaa'] ?? $guide->ccaa)).')';
-                foreach ($byOrder as $order => $module) {
-                    $rows = array_filter(array_map(fn ($row) => is_array($row) ? implode(': ', array_filter(array_map('trim', array_map('strval', $row)))) : '', $guide->phaseRows((int) $order, $data)));
+                foreach ($byNumber as $number => $module) {
+                    $rows = array_filter(array_map(fn ($row) => is_array($row) ? implode(': ', array_filter(array_map('trim', array_map('strval', $row)))) : '', $guide->phaseRows((int) $number, $data)));
                     if ($rows === []) {
                         continue;
                     }
@@ -340,7 +340,7 @@ final class Indexer
 
     private function moduleLabel(Module $module, string $locale = 'es'): string
     {
-        return $module->isFinancials() ? 'Financials' : (self::MODULE[$locale] ?? 'Módulo').' '.$module->order;
+        return $module->isFinancials() ? 'Financials' : (self::MODULE[$locale] ?? 'Módulo').' '.($module->number ?? $module->order);
     }
 
     /** The page of a module's own text: its laws, or its partners (where to go, the province). */

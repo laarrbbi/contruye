@@ -42,14 +42,14 @@ use Tests\Support\FakeLlm;
 function assistantCourse(): array
 {
     $course = Course::factory()->create(['status' => 'published']);
-    $one = Module::factory()->for($course)->create(['order' => 1]);
-    $two = Module::factory()->for($course)->create(['order' => 2]);
+    $one = Module::factory()->for($course)->create(['order' => 1, 'number' => 1]);
+    $two = Module::factory()->for($course)->create(['order' => 2, 'number' => 2]);
 
-    Lesson::factory()->for($one)->create(['order' => 1, 'title_es' => 'Lección 1.1 — El solar',
+    Lesson::factory()->for($one)->create(['order' => 1, 'number' => '1.1', 'title_es' => 'Lección 1.1 — El solar',
         'content_es' => "La nota simple se pide en el Registro de la Propiedad. Palabra de control: zafiro.\n\nEl precio del solar se negocia con la repercusión."]);
-    Lesson::factory()->for($two)->create(['order' => 1, 'title_es' => 'Lección 2.1 — Costes',
+    Lesson::factory()->for($two)->create(['order' => 1, 'number' => '2.1', 'title_es' => 'Lección 2.1 — Costes',
         'content_es' => 'El coste de construcción por metro cuadrado. Palabra de control: esmeralda.']);
-    Lesson::factory()->freePreview()->for($two)->create(['order' => 2, 'title_es' => 'Lección 2.2 — Avance',
+    Lesson::factory()->freePreview()->for($two)->create(['order' => 2, 'number' => '2.2', 'title_es' => 'Lección 2.2 — Avance',
         'content_es' => 'Un avance gratuito del módulo. Palabra de control: rubí.']);
     CourseDocument::query()->create(['course_id' => $course->id, 'slug' => 'recursos', 'order' => 1, 'access' => 'full',
         'title_es' => 'Recursos', 'body_es' => 'Un documento para quien tiene el curso entero. Palabra de control: ópalo.']);
@@ -649,7 +649,9 @@ it('stops giving a lesson the admin deletes, at once and from the cache too', fu
     [$course, , $two] = assistantCourse();
     $fake = openAssistant();
     $admin = User::factory()->admin()->create();
+    // One the admin made (a lesson of the package cannot be deleted).
     $lesson = Lesson::query()->where('title_es', 'like', 'Lección 2.1%')->firstOrFail();
+    $lesson->update(['number' => null]);
     $question = '¿Cuál es el coste de construcción por metro cuadrado?';
 
     $fake->push(FakeLlm::text('Lo dice la lección [1].'));

@@ -83,6 +83,13 @@ class CourseController extends Controller
             ], 422);
         }
 
+        // Its modules and lessons are the instructor's package's: none goes, one by one or all at once.
+        if ($course->isFromPackage()) {
+            return response()->json([
+                'message' => __('This is the instructor\'s package\'s course: it cannot be deleted. Unpublish it instead.'),
+            ], 422);
+        }
+
         AuditLog::record($request->user(), 'course.deleted', $course, ['slug' => $course->slug]);
 
         $course->delete();

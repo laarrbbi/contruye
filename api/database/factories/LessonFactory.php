@@ -11,11 +11,19 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class LessonFactory extends Factory
 {
+    /** @var array<int, int> the last place given in each module: a batch (`count(3)`) is made before it is saved */
+    private static array $placed = [];
+
     public function definition(): array
     {
         return [
             'module_id' => Module::factory(),
-            'order' => fake()->numberBetween(1, 20),
+            // The next place in its module: a position is unique there.
+            'order' => function (array $attributes) {
+                $module = (int) $attributes['module_id'];
+
+                return self::$placed[$module] = max((int) Lesson::query()->where('module_id', $module)->max('order'), self::$placed[$module] ?? 0) + 1;
+            },
             'title_es' => 'Lección — '.fake()->sentence(4),
             'title_en' => null,
             'bunny_video_id' => fake()->uuid(),

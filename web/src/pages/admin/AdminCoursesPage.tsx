@@ -46,6 +46,7 @@ import {
   type CoursePayload,
   type CourseStatus,
 } from '@/api/admin'
+import { apiErrorMessage } from '@/api/orders'
 import { applyServerErrors, formatDate } from './lib'
 
 interface CourseFormValues {
@@ -201,7 +202,21 @@ function CourseFormDialog({
 
           <div className="space-y-2">
             <Label htmlFor="course-slug">{t('admin.courses.form.slug')}</Label>
-            <Input id="course-slug" dir="ltr" placeholder={t('admin.courses.form.slugHint')} {...register('slug')} />
+            {/* The package's course keeps its address: a package update finds the course by it. */}
+            <Input
+              id="course-slug"
+              dir="ltr"
+              placeholder={t('admin.courses.form.slugHint')}
+              readOnly={course?.from_package}
+              className={course?.from_package ? 'bg-muted text-muted-foreground' : undefined}
+              aria-describedby={course?.from_package ? 'course-slug-package' : undefined}
+              {...register('slug')}
+            />
+            {course?.from_package && (
+              <p id="course-slug-package" className="text-xs text-muted-foreground">
+                {t('admin.courses.form.slugPackage')}
+              </p>
+            )}
             {fieldError(errors.slug?.message)}
           </div>
 
@@ -268,6 +283,8 @@ export function AdminCoursesPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingCourse, setEditingCourse] = useState<AdminCourse | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AdminCourse | null>(null)
+  // The server's reason when it keeps the course (one already sold): the dialog stays open and says it.
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const openCreate = () => {
     setEditingCourse(null)
@@ -282,7 +299,8 @@ export function AdminCoursesPage() {
   const confirmDelete = () => {
     if (!deleteTarget) return
     deleteCourse.mutate(deleteTarget.id, {
-      onSettled: () => setDeleteTarget(null),
+      onSuccess: () => setDeleteTarget(null),
+      onError: (error) => setDeleteError(apiErrorMessage(error) ?? t('common.error')),
     })
   }
 
@@ -368,14 +386,22 @@ export function AdminCoursesPage() {
                           <Pencil className="h-4 w-4" />
                           {t('admin.common.edit')}
                         </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
-                          onClick={() => setDeleteTarget(course)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          {t('common.delete')}
-                        </DropdownMenuItem>
+                        {/* The instructor's package's course is unpublished, never deleted. */}
+                        {!course.from_package && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => {
+                                setDeleteError(null)
+                                setDeleteTarget(course)
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              {t('common.delete')}
+                            </DropdownMenuItem>
+                          </>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -398,11 +424,16 @@ export function AdminCoursesPage() {
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-destructive">
+              {deleteError}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleteCourse.isPending}>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteCourse.isPending}
+              disabled={deleteCourse.isPending || deleteError !== null}
               onClick={(event) => {
                 event.preventDefault()
                 confirmDelete()

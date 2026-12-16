@@ -31,10 +31,11 @@ class CompanyDirectoryController extends Controller
     /** GET /courses/{course}/modules/{module}/companies */
     public function module(Request $request, Course $course, Module $module): JsonResponse
     {
-        abort_unless($module->course_id === $course->id && $module->kind === 'phase', 404);
+        abort_unless($module->course_id === $course->id && $module->kind === 'phase' && $module->number !== null, 404);
         $this->authorizeModuleAccess($request->user(), $module);
 
-        return $this->listing($request, Company::categoriesForPhase($module->order));
+        // The kinds of company a phase calls on, by its number in the package.
+        return $this->listing($request, Company::categoriesForPhase($module->number));
     }
 
     /**
@@ -61,10 +62,10 @@ class CompanyDirectoryController extends Controller
         $this->authorizeCourseAccess($user, $course);
 
         $accessible = $user->isAdmin() ? $course->modules()->pluck('id') : $user->accessibleModuleIds($course);
-        $phases = $course->modules()->where('kind', 'phase')->orderBy('order')->get()
+        $phases = $course->modules()->where('kind', 'phase')->whereNotNull('number')->orderBy('order')->get()
             ->map(fn (Module $module) => [
                 'module_id' => $module->id,
-                'phase' => $module->order,
+                'phase' => $module->number,
                 'title' => $module->localizedTitle(),
                 'is_locked' => ! $accessible->contains($module->id),
             ]);

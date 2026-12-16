@@ -40,7 +40,7 @@ export function ModuleReference({
         {blocks.map((block) => (
           <MarkdownContent key={block.id} html={block.body_html} lang={block.body_locale} />
         ))}
-        {module.kind === 'phase' && <ProvinceGuidePanel slug={slug} phase={module.order} showAnnexLink={showAnnexLink} />}
+        {module.kind === 'phase' && module.number !== null && <ProvinceGuidePanel slug={slug} phase={module.number} showAnnexLink={showAnnexLink} />}
       </div>
     </section>
   )

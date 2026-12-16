@@ -66,7 +66,7 @@ function helpFigures(string $text): array
 function helpStudent(int $order): array
 {
     $course = Course::factory()->create(['status' => 'published', 'slug' => 'promocion-inmobiliaria-espana', 'price_eur' => 490]);
-    $modules = collect(range(1, 8))->mapWithKeys(fn (int $n) => [$n => Module::factory()->create(['course_id' => $course->id, 'order' => $n, 'price_eur' => 49])]);
+    $modules = collect(range(1, 8))->mapWithKeys(fn (int $n) => [$n => Module::factory()->create(['course_id' => $course->id, 'order' => $n, 'number' => $n, 'price_eur' => 49])]);
     $student = User::factory()->create();
     Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => $modules[$order]->id]);
 
@@ -95,8 +95,8 @@ function helpSummaryRows(): array
 function helpBuyer(): array
 {
     $course = Course::factory()->create(['status' => 'published']);
-    $phase = Module::factory()->create(['course_id' => $course->id, 'order' => 1]);
-    $financials = Module::factory()->create(['course_id' => $course->id, 'order' => 2, 'kind' => 'financials']);
+    $phase = Module::factory()->create(['course_id' => $course->id, 'order' => 1, 'number' => 1]);
+    $financials = Module::factory()->create(['course_id' => $course->id, 'order' => 2, 'number' => Module::FINANCIALS_NUMBER, 'kind' => 'financials']);
     $enrolled = function (?Module $module) use ($course): User {
         $user = User::factory()->create();
         Enrollment::factory()->create(['user_id' => $user->id, 'course_id' => $course->id, 'module_id' => $module?->id]);

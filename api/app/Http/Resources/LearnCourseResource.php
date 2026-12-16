@@ -107,11 +107,11 @@ class LearnCourseResource extends JsonResource
                     'key' => $key,
                     'name' => $file['name'],
                     'access' => $file['access'],
-                    // The phase module (its number) a `module` file belongs to.
+                    // The phase module (its number in the package) a `module` file belongs to.
                     'module' => $file['module'] ?? null,
                     'is_locked' => match ($file['access']) {
                         'full' => ! $fullAccess,
-                        'module' => ! $this->modules->contains(fn (Module $module) => $module->kind === 'phase' && $module->order === $file['module'] && $this->isAccessible($module)),
+                        'module' => ! $this->modules->contains(fn (Module $module) => $module->kind === 'phase' && $module->number === $file['module'] && $this->isAccessible($module)),
                         default => ! $this->modules->contains(fn (Module $module) => $module->isFinancials() && $this->isAccessible($module)),
                     },
                 ])->values(),
@@ -123,11 +123,13 @@ class LearnCourseResource extends JsonResource
             ],
             'modules' => $this->modules->map(fn (Module $module) => [
                 // The small template the module carries (1 to 5), if any: its calculator is the module's.
-                'template' => $module->kind === 'phase' ? ($templates[$module->order] ?? null) : null,
+                // Templates, files and Anexo A go by the module's number in the package, never its place.
+                'template' => $module->kind === 'phase' && $module->number !== null ? ($templates[$module->number] ?? null) : null,
                 // And the professional's calculators it carries, beside it.
-                'professional_templates' => $module->kind === 'phase' ? ($professionals[$module->order] ?? []) : [],
+                'professional_templates' => $module->kind === 'phase' && $module->number !== null ? ($professionals[$module->number] ?? []) : [],
                 'id' => $module->id,
                 'order' => $module->order,
+                'number' => $module->number,
                 'kind' => $module->kind,
                 'title' => $module->localizedTitle(),
                 'description' => $this->withContent ? $module->localizedDescription() : null,
@@ -165,7 +167,7 @@ class LearnCourseResource extends JsonResource
                     : [],
                 'partners_count' => $module->partners->where('is_active', true)->count(),
                 // Companies of the directory this module sends the promoter to (shown, not hidden ones).
-                'companies_count' => $module->kind === 'phase' ? Company::visibleCountForPhase($module->order) : 0,
+                'companies_count' => $module->kind === 'phase' && $module->number !== null ? Company::visibleCountForPhase($module->number) : 0,
                 'blocks' => $this->isAccessible($module)
                     ? $this->blocks($module->contentBlocks, $module, $this->withContent)
                     : [],
@@ -190,6 +192,7 @@ class LearnCourseResource extends JsonResource
         return [
             'id' => $lesson->id,
             'order' => $lesson->order,
+            'number' => $lesson->number,
             'title' => $lesson->localizedTitle(),
             'duration_seconds' => $lesson->duration_seconds,
             'is_free_preview' => $lesson->is_free_preview,

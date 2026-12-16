@@ -40,13 +40,14 @@ class ProvinceDirectoryController extends Controller
             : $user->accessibleModuleIds($course);
         $fullAccess = $user->isAdmin() || $user->hasFullAccessTo($course);
 
+        // Anexo A's rows are by phase: the module of that number in the package.
         $phases = [];
-        $course->modules()->where('kind', 'phase')->orderBy('order')->get()
+        $course->modules()->where('kind', 'phase')->whereNotNull('number')->orderBy('order')->get()
             ->each(function (Module $module) use (&$phases, $guide, $data, $accessible) {
-                $rows = $guide->phaseRows($module->order, $data);
+                $rows = $guide->phaseRows($module->number, $data);
                 $owned = $accessible->contains($module->id);
                 $phases[] = [
-                    'phase' => $module->order,
+                    'phase' => $module->number,
                     'module_id' => $module->id,
                     'is_locked' => ! $owned,
                     'rows_count' => count($rows),

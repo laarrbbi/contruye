@@ -18,6 +18,8 @@ class ModuleResource extends JsonResource
         return [
             'id' => $this->id,
             'order' => $this->order,
+            // Its number in the instructor's package («Módulo 3»); none for a module the admin made.
+            'number' => $this->number,
             // A phase of the promotion, or the Financials section.
             'kind' => $this->kind,
             'title' => $this->localizedTitle(),

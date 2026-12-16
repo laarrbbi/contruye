@@ -41,7 +41,7 @@ class CourseFileController extends Controller
             $this->authorizeFullAccess($user, $course);
         } else {
             $module = $file['access'] === 'module'
-                ? $course->modules()->where('kind', 'phase')->where('order', $file['module'])->first()
+                ? $course->modules()->where('kind', 'phase')->where('number', $file['module'])->first()
                 : $course->modules()->where('kind', 'financials')->first();
             abort_if($module === null, 404);
             $this->authorizeModuleAccess($user, $module);

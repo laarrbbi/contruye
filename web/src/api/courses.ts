@@ -30,6 +30,8 @@ export interface Campaign {
 export interface PublicModule {
   id: number
   order: number
+  /** Its number in the instructor's package; null for a module the admin made. */
+  number: number | null
   /** A phase of the promotion, or the Financials section. */
   kind?: 'phase' | 'financials'
   title: string

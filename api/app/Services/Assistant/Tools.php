@@ -253,7 +253,7 @@ final class Tools
         if ($template === null) {
             return [null, "No existe la plantilla «{$key}»."];
         }
-        $module = $course->includedModules()->where('order', $template['module_order'])->first();
+        $module = $course->includedModules()->where('number', $template['module_order'])->first();
         if ($module === null || ! ($scope->admin || in_array((int) $module->id, $scope->modules, true))) {
             return [null, "El alumno no tiene el Módulo {$template['module_order']}: esta plantilla es de ese módulo y no se puede calcular para él."];
         }

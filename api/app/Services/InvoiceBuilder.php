@@ -38,7 +38,7 @@ class InvoiceBuilder
                 'designation' => sprintf(
                     'Curso online — %s — Módulo %d: %s (acceso de por vida)',
                     $order->course->localizedTitle('es'),
-                    $orderModule->module?->order ?? 0,
+                    $orderModule->module?->number ?? $orderModule->module?->order ?? 0,
                     $orderModule->module?->localizedTitle('es') ?? '',
                 ),
                 'unit_gross_c' => (int) $orderModule->unit_price * 100,

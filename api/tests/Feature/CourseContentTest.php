@@ -45,6 +45,12 @@ it('installs the 12 modules and Financials, with 51 lessons and 9', function () 
         ->and($modules->where('kind', 'phase')->sum(fn (Module $m) => $m->lessons()->count()))->toBe(51)
         ->and($modules->last()->lessons()->count())->toBe(9);
 
+    // Each one by its number in the package: Módulo 1 to 12, Financials 13; Lección 1.1, F.1…
+    expect($modules->pluck('number')->all())->toBe(range(1, 13))
+        ->and($modules[0]->lessons()->orderBy('order')->pluck('number')->all())->toBe(['1.1', '1.2', '1.3', '1.4'])
+        ->and($modules[12]->lessons()->orderBy('order')->pluck('number')->first())->toBe('F.1')
+        ->and(Lesson::query()->whereNull('number')->count())->toBe(0);
+
     // The module titles of the instructor's own summary page.
     expect($modules[0]->title_es)->toBe('Solar: búsqueda, análisis urbanístico, due diligence y adquisición')
         ->and($modules[11]->title_es)->toBe('Postventa y cierre de la promoción')
@@ -211,8 +217,8 @@ it('opens the first two lessons of module 1 to everyone, and nothing else', func
     $previews = Lesson::query()->where('is_free_preview', true)->with('module')->get();
 
     expect($previews)->toHaveCount(2)
-        ->and($previews->pluck('module.order')->unique()->all())->toBe([1])
-        ->and($previews->pluck('order')->sort()->values()->all())->toBe([1, 2]);
+        ->and($previews->pluck('module.number')->unique()->all())->toBe([1])
+        ->and($previews->pluck('number')->sort()->values()->all())->toBe(['1.1', '1.2']);
 });
 
 it('still flags passages awaiting validation, and finds none in the delivered text', function () {

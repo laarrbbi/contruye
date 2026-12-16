@@ -63,6 +63,16 @@ class Course extends Model
         return $this->modules()->where('kind', '!=', Module::KIND_FINANCIALS);
     }
 
+    /**
+     * The course was installed from the instructor's package: its modules,
+     * their lessons and their order are the package's, and its slug is the
+     * one the seeders, the sales page and the SEO pages name.
+     */
+    public function isFromPackage(): bool
+    {
+        return $this->modules()->whereNotNull('number')->exists();
+    }
+
     public function lessons(): HasManyThrough
     {
         return $this->hasManyThrough(Lesson::class, Module::class);

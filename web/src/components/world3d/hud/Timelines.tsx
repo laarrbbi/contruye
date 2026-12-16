@@ -88,7 +88,7 @@ export function StepDots({ steps, index, visited, onSelect }: { steps: WorldStep
 }
 
 function moduleLabel(t: (key: string, options?: Record<string, unknown>) => string, m: WorldOverviewModule) {
-  return `${t('world3d.module', { number: m.order })} · ${m.title}${m.phase ? ` — ${m.phase.outcome}` : ''}`
+  return `${t('world3d.module', { number: m.number })} · ${m.title}${m.phase ? ` — ${m.phase.outcome}` : ''}`
 }
 
 /**
@@ -96,7 +96,7 @@ function moduleLabel(t: (key: string, options?: Record<string, unknown>) => stri
  * introduction's «Las 12 fases»), the one shown filled, the ones with their 3D
  * steps marked «3D», the locked ones with a padlock. A tap shows that module.
  */
-export function ModuleStrip({ overview, currentOrder, onSelect }: { overview: WorldOverview; currentOrder: number; onSelect(moduleId: number): void }) {
+export function ModuleStrip({ overview, currentNumber, onSelect }: { overview: WorldOverview; currentNumber: number; onSelect(moduleId: number): void }) {
   const { t, i18n } = useTranslation()
 
   return (
@@ -104,7 +104,7 @@ export function ModuleStrip({ overview, currentOrder, onSelect }: { overview: Wo
       <p className="mb-1.5 text-[0.72rem] font-bold uppercase tracking-wider text-plume">{t('world3d.modulesTitle', { count: overview.modules.length })}</p>
       <ol className="flex min-w-0 gap-1.5 overflow-x-auto overscroll-contain pb-1 pt-1.5 [scrollbar-width:thin]">
         {overview.modules.map((m) => {
-          const current = m.order === currentOrder
+          const current = m.number === currentNumber
           const label = moduleLabel(t, m)
           return (
             <li key={m.id} className="min-w-[6.75rem] flex-1">
@@ -125,7 +125,7 @@ export function ModuleStrip({ overview, currentOrder, onSelect }: { overview: Wo
               >
                 <span className={cn('flex items-center gap-1 text-[0.6rem] font-bold uppercase leading-none tracking-wider', current ? 'text-white/85' : 'text-foreground/50')}>
                   {m.is_locked && <Lock className="h-2.5 w-2.5" aria-hidden />}
-                  {t('world3d.module', { number: m.order })}
+                  {t('world3d.module', { number: m.number })}
                 </span>
                 <span lang={i18n.language} className="line-clamp-2 w-full hyphens-auto break-words text-[0.78rem] font-bold leading-[1.15]">
                   {m.phase?.name ?? m.title}
@@ -145,13 +145,13 @@ export function ModuleStrip({ overview, currentOrder, onSelect }: { overview: Wo
 }
 
 /** The twelve modules as a list, for a phone: name, what comes out of it, state. */
-export function ModuleList({ overview, currentOrder, onSelect }: { overview: WorldOverview; currentOrder: number; onSelect(moduleId: number): void }) {
+export function ModuleList({ overview, currentNumber, onSelect }: { overview: WorldOverview; currentNumber: number; onSelect(moduleId: number): void }) {
   const { t } = useTranslation()
 
   return (
     <ol className="space-y-1.5">
       {overview.modules.map((m) => {
-        const current = m.order === currentOrder
+        const current = m.number === currentNumber
         return (
           <li key={m.id}>
             <button
@@ -166,11 +166,11 @@ export function ModuleList({ overview, currentOrder, onSelect }: { overview: Wor
                   current ? 'bg-[#006FFE] text-white' : 'bg-foreground/[0.06] text-foreground/70',
                 )}
               >
-                {m.is_locked ? <Lock className="h-4 w-4" aria-hidden /> : m.order}
+                {m.is_locked ? <Lock className="h-4 w-4" aria-hidden /> : m.number}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold leading-snug">
-                  {t('world3d.module', { number: m.order })} · {m.phase?.name ?? m.title}
+                  {t('world3d.module', { number: m.number })} · {m.phase?.name ?? m.title}
                 </span>
                 {m.phase && <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{m.phase.outcome}</span>}
                 <span className="mt-1.5 flex flex-wrap gap-1.5 text-[0.7rem] font-semibold">

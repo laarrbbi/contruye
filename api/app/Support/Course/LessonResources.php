@@ -18,22 +18,16 @@ use App\Models\Partner;
  */
 final class LessonResources
 {
-    /** 'Lección 1.1 — …' → '1.1', 'Lección F.3 — …' → 'F.3'. */
-    public static function number(Lesson $lesson): ?string
-    {
-        return preg_match('/^Lección\s+([0-9]+|F)\.([0-9]+)\b/u', (string) $lesson->title_es, $m) === 1 ? "{$m[1]}.{$m[2]}" : null;
-    }
-
     /**
      * The lesson's entry, as configured: links, directory categories and
-     * academy partner categories.
+     * academy partner categories. Keyed by the lesson's number in the
+     * package (lessons.number), so a lesson the admin made has none.
      *
      * @return array{links: list<array{name: string, url: string, mention: string}>, companies: list<string>, partners: list<string>, templates: bool}
      */
     public static function entry(Lesson $lesson): array
     {
-        $number = self::number($lesson);
-        $entry = $number === null ? null : (config('lesson_resources.lessons') ?? [])[$number] ?? null;
+        $entry = $lesson->number === null ? null : (config('lesson_resources.lessons') ?? [])[$lesson->number] ?? null;
 
         return [
             'links' => array_values($entry['links'] ?? []),

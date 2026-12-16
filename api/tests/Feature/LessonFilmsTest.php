@@ -5,6 +5,7 @@ use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\User;
+use App\Support\Course\CourseSource;
 use Database\Seeders\PreviewVideoSeeder;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
@@ -73,9 +74,9 @@ it('copies the package\'s films into the preview under names drawn for the deplo
     $course = Course::factory()->create(['status' => 'published']);
     $modules = [];
     foreach (PreviewVideoSeeder::films() as $index => $film) {
-        $modules[$film['module']] ??= Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => $film['module'], 'price_eur' => 49]);
+        $modules[$film['module']] ??= Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'order' => $film['module'], 'number' => $film['module'], 'price_eur' => 49]);
         Lesson::factory()->create([
-            'module_id' => $modules[$film['module']]->id, 'order' => $index + 1, 'title_es' => $film['title'],
+            'module_id' => $modules[$film['module']]->id, 'order' => $index + 1, 'number' => CourseSource::lessonNumber($film['title']), 'title_es' => $film['title'],
             'is_free_preview' => in_array($film['id'], ['CONSTRUYE_M1_L1.1', 'CONSTRUYE_M1_L1.2'], true),
         ]);
     }

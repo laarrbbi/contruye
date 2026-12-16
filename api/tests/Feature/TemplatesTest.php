@@ -33,8 +33,8 @@ use Illuminate\Support\Facades\Http;
 function templatesCourse(): array
 {
     $course = Course::factory()->create(['status' => 'published', 'slug' => 'promocion-inmobiliaria-espana', 'price_eur' => 490]);
-    $phases = collect(range(1, 8))->mapWithKeys(fn (int $order) => [$order => Module::factory()->create(['course_id' => $course->id, 'order' => $order, 'price_eur' => 49])]);
-    $financials = Module::factory()->create(['course_id' => $course->id, 'order' => 9, 'kind' => Module::KIND_FINANCIALS, 'price_eur' => null]);
+    $phases = collect(range(1, 8))->mapWithKeys(fn (int $order) => [$order => Module::factory()->create(['course_id' => $course->id, 'order' => $order, 'number' => $order, 'price_eur' => 49])]);
+    $financials = Module::factory()->create(['course_id' => $course->id, 'order' => 9, 'number' => Module::FINANCIALS_NUMBER, 'kind' => Module::KIND_FINANCIALS, 'price_eur' => null]);
 
     return [$course, $phases, $financials];
 }

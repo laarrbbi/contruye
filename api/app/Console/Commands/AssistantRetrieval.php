@@ -102,12 +102,11 @@ class AssistantRetrieval extends Command
     private function outline(Course $course): void
     {
         foreach ($course->modules()->get() as $module) {
-            $this->modules[(int) $module->id] = ['order' => (int) $module->order, 'financials' => $module->isFinancials()];
+            // A case names a module by its number in the package, as the course does.
+            $this->modules[(int) $module->id] = ['order' => (int) ($module->number ?? $module->order), 'financials' => $module->isFinancials()];
         }
-        foreach (Lesson::query()->whereIn('module_id', array_keys($this->modules))->get(['id', 'title_es']) as $lesson) {
-            if (preg_match('/^Lección ([\dF]+\.\d+)/u', (string) $lesson->title_es, $m) === 1) {
-                $this->lessons[(int) $lesson->id] = $m[1];
-            }
+        foreach (Lesson::query()->whereIn('module_id', array_keys($this->modules))->whereNotNull('number')->get(['id', 'number']) as $lesson) {
+            $this->lessons[(int) $lesson->id] = $lesson->number;
         }
     }
 

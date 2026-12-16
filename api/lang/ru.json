@@ -64,7 +64,6 @@
     "The line items of this order are no longer available; this order cannot be invoiced automatically.": "Позиции этого заказа больше недоступны; автоматически выставить по нему счёт нельзя.",
     "An invoice already exists for this order.": "Счёт по этому заказу уже существует.",
     "Invoice sent to :email.": "Счёт отправлен на :email.",
-    "This module has been sold and cannot be deleted. Remove it from the programme instead.": "Этот модуль уже продавался, его нельзя удалить. Уберите его из программы.",
     "Task limit reached for this module.": "Достигнуто максимальное число заданий для этого модуля.",
     "No invoice has been issued for this order.": "По этому заказу счёт не выставлялся.",
     "Your Construye Academy invoice :number": "Ваш счёт Construye Academy :number",
@@ -121,5 +120,15 @@
     "The assistant answers the course's students.": "Ассистент отвечает студентам курса.",
     "The assistant is resting until tomorrow. Try again then.": "Ассистент отдыхает до завтра. Попробуйте тогда.",
     "The assistant is not open yet.": "Ассистент ещё не открыт.",
-    "The assistant is not available right now.": "Ассистент сейчас недоступен."
+    "The assistant is not available right now.": "Ассистент сейчас недоступен.",
+    "This course's modules come from the instructor's package: a new module comes with a new package.": "Модули этого курса взяты из пакета преподавателя: новый модуль приходит с новым пакетом.",
+    "This module comes from the instructor's package and cannot be deleted.": "Этот модуль взят из пакета преподавателя, его нельзя удалить.",
+    "This is the instructor's package's course: it cannot be deleted. Unpublish it instead.": "Это курс из пакета преподавателя, его нельзя удалить. Снимите его с публикации.",
+    "This module has been sold or has students' work in it: it cannot be deleted.": "Этот модуль уже продавался или в нём есть работа учеников: его нельзя удалить.",
+    "The order of this course's modules is the instructor's package's.": "Порядок модулей этого курса задан пакетом преподавателя.",
+    "This module's lessons come from the instructor's package: a new lesson comes with a new package.": "Уроки этого модуля взяты из пакета преподавателя: новый урок приходит с новым пакетом.",
+    "This lesson comes from the instructor's package and cannot be deleted.": "Этот урок взят из пакета преподавателя, его нельзя удалить.",
+    "Students have worked in this lesson: it cannot be deleted.": "В этом уроке уже занимались ученики: его нельзя удалить.",
+    "The order of this module's lessons is the instructor's package's.": "Порядок уроков этого модуля задан пакетом преподавателя.",
+    "This course's address is fixed: the sales page and the instructor's package use it.": "Адрес этого курса неизменен: его используют страница продажи и пакет преподавателя."
 }

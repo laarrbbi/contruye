@@ -19,18 +19,26 @@ use Illuminate\Database\Seeder;
  * re-read on every run: a piece left `<!-- es -->` or a file not written yet
  * empties its column, and the student reads the Spanish. A locale with no
  * folder is not touched. The Spanish columns never are.
+ *
+ * A module's translation goes to the module of its number in the package
+ * (modules.number) and a lesson's to the lesson of its «1.3»
+ * (lessons.number), never by where they are shown: a module or lesson the
+ * admin made has no translation here.
  */
 class CourseTranslationSeeder extends Seeder
 {
     public function run(): void
     {
-        $course = Course::query()->where('slug', 'promocion-inmobiliaria-espana')->first();
+        $course = Course::query()->where('slug', CourseSource::COURSE_SLUG)->first();
 
         if ($course === null) {
             $this->command?->error('Seed the curriculum first (CurriculumV2Seeder).');
 
             return;
         }
+
+        // The package's modules, by position as the translations come: their numbers.
+        $package = CourseSource::fromConfig()->modules();
 
         foreach (CourseTranslation::available() as $locale) {
             $translation = CourseTranslation::fromConfig($locale);
@@ -54,9 +62,18 @@ class CourseTranslationSeeder extends Seeder
                 ]);
             }
 
+            // The translated module and its lessons, by their numbers in the package.
+            $byNumber = $lessonsByNumber = [];
+            foreach ($package as $index => $spanish) {
+                $byNumber[$spanish['number']] = $modules[$index] ?? null;
+                foreach ($spanish['lessons'] as $l => $lesson) {
+                    $lessonsByNumber[CourseSource::lessonNumber($lesson['title'])] = $modules[$index]['lessons'][$l] ?? null;
+                }
+            }
+
             $pieces = 0;
-            foreach ($course->modules()->orderBy('order')->get()->values() as $index => $module) {
-                $data = $modules[$index] ?? null;
+            foreach ($course->modules()->orderBy('order')->get() as $module) {
+                $data = $module->number === null ? null : ($byNumber[$module->number] ?? null);
 
                 $module->update([
                     "title_{$locale}" => $data['title'] ?? null,
@@ -70,12 +87,13 @@ class CourseTranslationSeeder extends Seeder
                     $block->update(["body_{$locale}" => $blocks[$b] ?? null]);
                 }
 
-                foreach ($module->lessons()->orderBy('order')->get()->values() as $l => $lesson) {
+                foreach ($module->lessons()->orderBy('order')->get() as $lesson) {
+                    $translated = $data === null || $lesson->number === null ? null : ($lessonsByNumber[$lesson->number] ?? null);
                     $lesson->update([
-                        "title_{$locale}" => $data['lessons'][$l]['title'] ?? null,
-                        "content_{$locale}" => $data['lessons'][$l]['content'] ?? null,
+                        "title_{$locale}" => $translated['title'] ?? null,
+                        "content_{$locale}" => $translated['content'] ?? null,
                     ]);
-                    $pieces += isset($data['lessons'][$l]['content']) ? 1 : 0;
+                    $pieces += isset($translated['content']) ? 1 : 0;
                 }
 
                 foreach ($module->checklistItems()->orderBy('order')->get()->values() as $c => $item) {
@@ -104,11 +122,11 @@ class CourseTranslationSeeder extends Seeder
      */
     private function assessments(Course $course, string $locale, array $assessments): void
     {
-        $sections = array_column(CourseSource::fromConfig()->modules(), 'section');
-        $modules = $course->modules()->orderBy('order')->pluck('id')->values();
+        $sections = array_column(CourseSource::fromConfig()->modules(), 'section', 'number');
+        $modules = $course->modules()->whereNotNull('number')->pluck('id', 'number');
 
-        foreach ($sections as $index => $section) {
-            $quiz = Quiz::query()->where('module_id', $modules[$index] ?? 0)->first();
+        foreach ($sections as $number => $section) {
+            $quiz = Quiz::query()->where('module_id', $modules[$number] ?? 0)->first();
             $quiz?->update([
                 "title_{$locale}" => $assessments['quizzes'][$section]['titulo'] ?? null,
                 "questions_{$locale}" => $assessments['quizzes'][$section]['preguntas'] ?? null,
