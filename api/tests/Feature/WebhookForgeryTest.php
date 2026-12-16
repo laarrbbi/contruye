@@ -26,7 +26,13 @@ it('refuses a Stripe webhook signed with an empty secret', function () {
 
     $body = json_encode([
         'type' => 'checkout.session.completed',
-        'data' => ['object' => ['id' => 'cs_forged', 'metadata' => ['order_id' => $order->id]]],
+        'data' => ['object' => [
+            'id' => 'cs_forged',
+            'amount_total' => 30000,
+            'currency' => 'eur',
+            'payment_status' => 'paid',
+            'metadata' => ['order_id' => $order->id],
+        ]],
     ]);
     $ts = time();
 
@@ -45,9 +51,15 @@ it('will not let one provider settle an order placed with another', function () 
     // A bank-transfer order — no gateway should ever settle it.
     $order = pendingOrder('manual_transfer');
 
+    // Paid in full as Stripe states it: only the provider check stands in the way.
     $body = json_encode([
         'type' => 'checkout.session.completed',
-        'data' => ['object' => ['metadata' => ['order_id' => $order->id]]],
+        'data' => ['object' => [
+            'amount_total' => 49000,
+            'currency' => 'eur',
+            'payment_status' => 'paid',
+            'metadata' => ['order_id' => $order->id],
+        ]],
     ]);
     $ts = time();
 
@@ -73,7 +85,7 @@ it('converts stripe minor units before comparing the amount collected', function
             'id' => 'evt_amount',
             'object' => 'event',
             'type' => 'checkout.session.completed',
-            'data' => ['object' => $object],
+            'data' => ['object' => $object + ['payment_status' => 'paid']],
         ]);
         $ts = time();
 

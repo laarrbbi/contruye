@@ -39,15 +39,18 @@ class ProcessPaymentEvent implements ShouldQueue
         // Stripe nests the checkout session under `data.object`.
         $object = $this->payload['data']['object'] ?? [];
 
-        [$paidEvent, $failedEvent] = ['checkout.session.completed', 'checkout.session.expired'];
-
         if (! is_array($object)) {
             $object = [];
         }
 
         match ($type) {
-            $paidEvent => $this->markPaid($object),
-            $failedEvent => $this->markFailed($object),
+            // The buyer finished the checkout. A card is paid by then; a method
+            // that settles later (a SEPA debit) is not, and Stripe sends the
+            // outcome days after as async_payment_succeeded or _failed.
+            'checkout.session.completed',
+            'checkout.session.async_payment_succeeded' => $this->markPaid($object),
+            'checkout.session.async_payment_failed',
+            'checkout.session.expired' => $this->markFailed($object),
             default => Log::info('Ignoring unhandled payment webhook event', [
                 'provider' => $this->provider,
                 'type' => $type,
@@ -66,6 +69,21 @@ class ProcessPaymentEvent implements ShouldQueue
             Log::warning('Payment webhook references an unknown order', [
                 'provider' => $this->provider,
                 'object_id' => $object['id'] ?? null,
+            ]);
+
+            return;
+        }
+
+        // Only money Stripe has collected opens the course. A session paid with
+        // a method that settles later completes "unpaid": its course opened on
+        // the promise of a debit that could still bounce.
+        $paymentStatus = $object['payment_status'] ?? null;
+
+        if ($paymentStatus !== 'paid') {
+            Log::info('Checkout session not paid yet; the order waits for Stripe', [
+                'provider' => $this->provider,
+                'order_id' => $order->id,
+                'payment_status' => $paymentStatus,
             ]);
 
             return;
@@ -101,30 +119,24 @@ class ProcessPaymentEvent implements ShouldQueue
     /**
      * The amount actually collected must equal what was owed, in the same
      * currency. Without this, a signed event for a 1 € checkout would settle
-     * a 490 € order.
+     * a 490 € order. A checkout session always states both: one that does
+     * not settles nothing.
      *
      * @param  array<string, mixed>  $object
      */
     private function amountMatches(Order $order, array $object): bool
     {
-        $currency = strtoupper((string) ($object['currency'] ?? $order->currency));
+        $paid = $object['amount_total'] ?? null;
+        $currency = $object['currency'] ?? null;
 
-        if ($currency !== strtoupper((string) $order->currency)) {
+        if (! is_int($paid) || ! is_string($currency)) {
             return false;
         }
 
-        $paid = $object['amount_total'] ?? $object['amount'] ?? null;
-
-        if ($paid === null) {
-            // The provider did not state an amount; the signature is still the
-            // authority, so this is not treated as a mismatch.
-            return true;
-        }
-
-        // Stripe quotes minor units (cents); orders hold whole euros.
-        $expected = $order->amount * 100;
-
-        return (int) $paid === (int) $expected;
+        // Stripe quotes minor units (cents) in lowercase currency codes;
+        // orders hold whole euros.
+        return strtoupper($currency) === strtoupper((string) $order->currency)
+            && $paid === $order->amount * 100;
     }
 
     /**

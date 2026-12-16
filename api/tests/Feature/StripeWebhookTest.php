@@ -1,6 +1,7 @@
 <?php
 
 use App\Mail\PaymentConfirmedMail;
+use App\Models\Coupon;
 use App\Models\Order;
 use Illuminate\Support\Facades\Mail;
 
@@ -34,18 +35,28 @@ function postStripeWebhook(array|string $payload, ?string $signatureHeader = nul
     );
 }
 
-function stripeEventPayload(Order $order, string $type): array
+/**
+ * A signed event carrying a checkout session as Stripe sends it: the amount in
+ * cents, the currency in lowercase, the payment status and the PaymentIntent.
+ *
+ * @param  array<string, mixed>  $session  fields that differ from a paid session
+ */
+function stripeEventPayload(Order $order, string $type, array $session = []): array
 {
     return [
         'id' => 'evt_test_1',
         'object' => 'event',
         'type' => $type,
         'data' => [
-            'object' => [
+            'object' => array_merge([
                 'id' => $order->stripe_session_id ?? 'cs_test_123',
                 'object' => 'checkout.session',
+                'amount_total' => $order->amount * 100,
+                'currency' => strtolower($order->currency),
+                'payment_status' => 'paid',
+                'payment_intent' => 'pi_test_123',
                 'metadata' => ['order_id' => (string) $order->id],
-            ],
+            ], $session),
         ],
     ];
 }
@@ -117,7 +128,10 @@ it('marks the order failed on checkout.session.expired', function () {
         'stripe_session_id' => 'cs_test_123',
     ]);
 
-    postStripeWebhook(stripeEventPayload($order, 'checkout.session.expired'))->assertOk();
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.expired', [
+        'payment_status' => 'unpaid',
+        'payment_intent' => null,
+    ]))->assertOk();
 
     expect($order->fresh()->status)->toBe('failed');
 });
@@ -130,7 +144,82 @@ it('keeps a paid order paid when checkout.session.expired arrives late', functio
         'stripe_session_id' => 'cs_test_123',
     ]);
 
-    postStripeWebhook(stripeEventPayload($order, 'checkout.session.expired'))->assertOk();
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.expired', [
+        'payment_status' => 'unpaid',
+        'payment_intent' => null,
+    ]))->assertOk();
 
     expect($order->fresh()->status)->toBe('paid');
 });
+
+it('waits for a delayed payment before it opens the course (C67)', function () {
+    $order = Order::factory()->create([
+        'method' => 'stripe',
+        'currency' => 'EUR',
+        'amount' => 199,
+        'stripe_session_id' => 'cs_test_123',
+    ]);
+
+    // A SEPA debit: the buyer finished the checkout, the money is not there yet.
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.completed', ['payment_status' => 'unpaid']))
+        ->assertOk();
+
+    expect($order->fresh()->status)->toBe('pending');
+    $this->assertDatabaseCount('enrollments', 0);
+    Mail::assertNotQueued(PaymentConfirmedMail::class);
+
+    // Days later the bank pays.
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.async_payment_succeeded'))->assertOk();
+
+    expect($order->fresh()->status)->toBe('paid');
+    $this->assertDatabaseHas('enrollments', ['user_id' => $order->user_id, 'order_id' => $order->id]);
+    Mail::assertQueued(PaymentConfirmedMail::class, 1);
+});
+
+it('fails the order and gives its coupon use back when the delayed payment fails (C67)', function () {
+    $coupon = Coupon::factory()->create(['percent_off' => 10, 'max_uses' => 5, 'uses' => 1]);
+    $order = Order::factory()->create([
+        'method' => 'stripe',
+        'currency' => 'EUR',
+        'amount' => 199,
+        'coupon_id' => $coupon->id,
+        'stripe_session_id' => 'cs_test_123',
+    ]);
+
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.completed', ['payment_status' => 'unpaid']))
+        ->assertOk();
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.async_payment_failed', ['payment_status' => 'unpaid']))
+        ->assertOk();
+
+    expect($order->fresh()->status)->toBe('failed')
+        ->and($coupon->fresh()->uses)->toBe(0);
+    $this->assertDatabaseCount('enrollments', 0);
+    Mail::assertNotQueued(PaymentConfirmedMail::class);
+});
+
+it('settles nothing on a session that is not stated paid, in full (C67)', function (array $session) {
+    $order = Order::factory()->create([
+        'method' => 'stripe',
+        'currency' => 'EUR',
+        'amount' => 199,
+        'stripe_session_id' => 'cs_test_123',
+    ]);
+
+    $payload = stripeEventPayload($order, 'checkout.session.completed');
+    $payload['data']['object'] = array_filter(
+        array_merge($payload['data']['object'], $session),
+        fn ($value) => $value !== '__absent',
+    );
+
+    postStripeWebhook($payload)->assertOk();
+
+    expect($order->fresh()->status)->toBe('pending');
+    $this->assertDatabaseCount('enrollments', 0);
+    Mail::assertNotQueued(PaymentConfirmedMail::class);
+})->with([
+    'no payment required' => [['payment_status' => 'no_payment_required']],
+    'no payment status' => [['payment_status' => '__absent']],
+    'no amount' => [['amount_total' => '__absent']],
+    'no currency' => [['currency' => '__absent']],
+    'amount as text' => [['amount_total' => '19900']],
+]);

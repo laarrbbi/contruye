@@ -169,8 +169,11 @@ Every price is in euros. A bank transfer or Bizum payment carries the reference
 **Launching before Stripe is live** (bank transfer and Bizum only): set `STRIPE_ENABLED=false`.
 Blank keys with the switch left on fail the deploy on purpose, because blank is not the same as off.
 
-Webhook URL to register with Stripe (events `checkout.session.completed` and
-`checkout.session.expired`): `https://example.es/api/webhooks/stripe`
+Webhook URL to register with Stripe: `https://example.es/api/webhooks/stripe`, with the events
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.async_payment_failed` and `checkout.session.expired`. An order opens the course
+only once Stripe says its session is paid: a card at once, a SEPA debit days later (the second
+event); the third and the fourth fail the order and give its coupon use back.
 
 ## 4. Backups
 

@@ -12,8 +12,10 @@ use Stripe\StripeClient;
 use Stripe\Webhook;
 
 /**
- * Stripe hosted Checkout: card payments in euros (Visa, Mastercard, and the
- * wallets Stripe offers on the card form).
+ * Stripe hosted Checkout, in euros, with the payment methods the owner turns
+ * on in the Stripe Dashboard. Some of them (a SEPA debit) settle days after
+ * the checkout: ProcessPaymentEvent opens the course only once Stripe says
+ * the session is paid.
  */
 class StripeService
 {
