@@ -220,7 +220,11 @@ makes that work lives in `docker/mysql-test/`.
   del solar» (no legal sheet: it gets no parameters). `App\Services\TemplateEngine` is the
   only caller; `FinancialsController` (the professional template, the extra) and
   `SmallTemplateController` (Plantilla 1–5, each in its module: 1, 2, 5, 7, 8, by number; the
-  «números gordos», Module 1, by its id `numeros_gordos_solar`) check access first.
+  «números gordos», Module 1, by its id `numeros_gordos_solar`) check access first. The service
+  checks every value before the engine sees it, and a student's text enters as text, never as a
+  formula, a figure or a boolean (`calculadora.js` `comoEntrada`: one name used to break a template
+  for everyone); an engine that fails is replaced before the answer, and `/salud` calculates with
+  every template.
   `TemplateCatalog` holds inputs to each template's dictionary; `XlsxFiller` writes a user's inputs
   and the parameters into a copy of the package's `.xlsx` for download.
 - A figure typed in a calculator is read as it is written in Spain (`web/src/lib/sheet.ts`

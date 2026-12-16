@@ -19,6 +19,11 @@
 // paquete dice que son de 2002; solo las celdas que lista
 // valores_de_referencia.json, nunca una fórmula) y las entradas del usuario. Así un cálculo nunca hereda nada del anterior
 // (test/calculadora.test.js lo prueba celda a celda frente a un motor nuevo).
+//
+// Lo que llega se comprueba antes de tocar el motor, y lo que escribe el
+// alumno entra como lo que es: un nombre es un texto, nunca una fórmula
+// (comoEntrada). Si aun así falla el propio motor, se sustituye por uno nuevo
+// antes de responder: nadie calcula sobre un motor a medio evaluar.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -41,6 +46,28 @@ const PARAMETROS_DEL_PAQUETE = Object.freeze({
 
 class EntradaNoValida extends Error {}
 
+// Un valor del alumno, como lo que es su celda en el diccionario de entradas.
+// HyperFormula lee lo que se le escribe como Excel lo que se teclea: «=…» es
+// una fórmula, «2027» un número, «10%» 0,1 y «TRUE» un booleano. Un nombre (de
+// la promoción, de un capítulo) es un texto, y entra con el apóstrofo inicial
+// de Excel, que no forma parte del valor: la celda vale lo escrito, letra por
+// letra, como en el Excel que se descarga. Sin él, un nombre como
+// «=COUNTBLANK(B1:Z10000)» era una fórmula que dejaba el motor de esa
+// plantilla roto para todos los alumnos. Una lista o un SI/NO llegan como su
+// opción (un texto, igual con apóstrofo que sin él); una cifra, como número;
+// una fecha, como su número de serie o como «AAAA-MM-DD» o «dd/mm/aaaa», que
+// convierte el motor. Nada más es una entrada.
+const FECHA = /^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})$/;
+function comoEntrada(meta, valor, celda) {
+  if (valor === null || (typeof valor === 'number' && Number.isFinite(valor))) return valor;
+  if (typeof valor !== 'string') throw new EntradaNoValida(`${celda}: se espera un texto, una cifra o nada`);
+  if (meta.tipo === 'fecha') {
+    if (!FECHA.test(valor)) throw new EntradaNoValida(`Fecha no válida: ${valor}`);
+    return valor;
+  }
+  return valor === '' ? valor : `'${valor}`;
+}
+
 // Las celdas de tarifa que la plataforma puede fijar (valores_de_referencia.json):
 // [{ hoja, celda }] de la plantilla profesional. Ninguna es una fórmula ni una entrada.
 const REFERENCIA = JSON.parse(fs.readFileSync(path.join(__dirname, 'valores_de_referencia.json'), 'utf8'));
@@ -62,8 +89,9 @@ class Plantilla {
   constructor(plantilla, entradas, tarifas = []) {
     this.plantilla = plantilla;
     this.entradas = entradas;
-    const conParametros = plantilla.hojas.some((h) => h.nombre === 'Parámetros legales');
-    this.motor = new PlantillaEngine(plantilla, entradas, conParametros ? PARAMETROS_LEGALES : null);
+    this.conParametros = plantilla.hojas.some((h) => h.nombre === 'Parámetros legales');
+    this.porCelda = new Map(entradas.entradas.map((e) => [`${e.hoja}!${e.celda}`, e]));
+    this.motor = this.motorNuevo();
 
     // Contenido original de cada celda de entrada: su fórmula por defecto o
     // su valor, tal como viene en la plantilla (null si estaba vacía).
@@ -82,6 +110,61 @@ class Plantilla {
       }
       return [`${t.hoja}!${t.celda}`, { ...t, contenido: celda.v }];
     }));
+  }
+
+  motorNuevo() {
+    return new PlantillaEngine(this.plantilla, this.entradas, this.conParametros ? PARAMETROS_LEGALES : null);
+  }
+
+  // Un motor nuevo en lugar del que ha fallado (el de la plantilla profesional
+  // tarda unos segundos en construirse; los de las pequeñas, milisegundos).
+  sustituir(error) {
+    console.error(`${this.plantilla.nombre}: el motor ha fallado y se sustituye por uno nuevo.`, error);
+    this.motor = this.motorNuevo();
+  }
+
+  // Un cálculo sobre el motor compartido. Una entrada no admitida es
+  // EntradaNoValida (422) y deja el motor limpio; cualquier otro fallo es del
+  // propio motor, que se sustituye antes de responder: el cálculo siguiente,
+  // de este alumno o de otro, no hereda un grafo a medio evaluar.
+  conMotor(calculo) {
+    try {
+      return calculo();
+    } catch (e) {
+      if (!(e instanceof EntradaNoValida)) this.sustituir(e);
+      throw e;
+    }
+  }
+
+  // datos = { hoja: { celda: valor } }, comprobados antes de tocar el motor.
+  comoEntradas(datos) {
+    const entradas = Object.create(null);
+    for (const [hoja, celdas] of Object.entries(datos || {})) {
+      if (typeof celdas !== 'object' || celdas === null || Array.isArray(celdas)) {
+        throw new EntradaNoValida(`Se espera { celda: valor } en la hoja ${hoja}`);
+      }
+      entradas[hoja] = Object.create(null);
+      for (const [celda, valor] of Object.entries(celdas)) {
+        const meta = this.porCelda.get(`${hoja}!${celda}`);
+        if (!meta) throw new EntradaNoValida(`La celda ${hoja}!${celda} no es una entrada de la plantilla`);
+        entradas[hoja][celda] = comoEntrada(meta, valor, `${hoja}!${celda}`);
+      }
+    }
+    return entradas;
+  }
+
+  // tarifas = { hoja: { celda: número } }: solo las celdas de la lista, solo números.
+  comoTarifas(tarifas) {
+    const cambios = [];
+    for (const [hoja, celdas] of Object.entries(tarifas || {})) {
+      if (typeof celdas !== 'object' || celdas === null) throw new EntradaNoValida(`Tarifas de ${hoja} no válidas`);
+      for (const [celda, valor] of Object.entries(celdas)) {
+        if (!this.tarifas.has(`${hoja}!${celda}`)) throw new EntradaNoValida(`${hoja}!${celda} no es una tarifa de referencia`);
+        if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) throw new EntradaNoValida(`${hoja}!${celda}: se espera un número`);
+        cambios.push({ hoja, celda, valor });
+      }
+    }
+    return cambios;
   }
 
   // Deja el motor como recién construido.
@@ -103,18 +186,9 @@ class Plantilla {
     if (this.motor.parametros) this.motor.setParametros(PARAMETROS_DEL_PAQUETE);
   }
 
-  // tarifas = { hoja: { celda: número } }: solo las celdas de la lista, solo números.
-  fijarTarifas(tarifas) {
+  // cambios = comoTarifas(…): [{ hoja, celda, valor }].
+  fijarTarifas(cambios) {
     const hf = this.motor.hf;
-    const cambios = [];
-    for (const [hoja, celdas] of Object.entries(tarifas || {})) {
-      if (typeof celdas !== 'object' || celdas === null) throw new Error(`Tarifas de ${hoja} no válidas`);
-      for (const [celda, valor] of Object.entries(celdas)) {
-        if (!this.tarifas.has(`${hoja}!${celda}`)) throw new Error(`${hoja}!${celda} no es una tarifa de referencia`);
-        if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) throw new Error(`${hoja}!${celda}: se espera un número`);
-        cambios.push({ hoja, celda, valor });
-      }
-    }
     hf.suspendEvaluation();
     for (const c of cambios) {
       const { row, col } = decode(c.celda);
@@ -123,18 +197,31 @@ class Plantilla {
     hf.resumeEvaluation();
   }
 
-  // Parámetros legales vigentes y entradas del usuario, en ese orden, sobre
-  // el motor recién restablecido. Un valor no admitido deja el motor limpio.
+  // Parámetros legales vigentes, tarifas y entradas del usuario, en ese orden,
+  // sobre el motor recién restablecido. Un valor no admitido deja el motor
+  // limpio. Un motor que ya no se deja restablecer (lo dejó así un fallo
+  // anterior) se sustituye, y el cálculo sigue con el nuevo.
   preparar(datos, parametros, tarifas) {
-    this.restablecer();
+    const entradas = this.comoEntradas(datos);
+    const cambios = this.comoTarifas(tarifas);
     try {
-      if (this.motor.parametros) this.motor.setParametros(parametros || {});
-      this.fijarTarifas(tarifas);
-      this.motor.setDatos(datos || {});
-    } catch (e) {
       this.restablecer();
-      throw new EntradaNoValida(e.message);
+    } catch (e) {
+      this.sustituir(e);
     }
+    if (this.motor.parametros) {
+      try {
+        this.motor.setParametros(parametros || {});
+      } catch (e) {
+        // El motor comprueba cada parámetro mientras los escribe: los ya
+        // escritos se quitan. Si el motor no se deja restablecer, ese error
+        // sube y conMotor lo sustituye.
+        this.restablecer();
+        throw new EntradaNoValida(e.message);
+      }
+    }
+    this.fijarTarifas(cambios);
+    this.motor.setDatos(entradas);
   }
 
   // Una hoja como la mostraría Excel: cada celda con su valor calculado y su
@@ -161,21 +248,27 @@ class Calculadora extends Plantilla {
   // parametros = { IVA_GENERAL: 0.21, …, comunidades: { 'Cataluña': { itp, ajd } } }
   // tarifas = { '3ª Construcción': { R39: 0.012, … } } (valores_de_referencia.json)
   calcular(datos, hojas = [], parametros = {}, tarifas = {}) {
+    // Una hoja de la plantilla, por su nombre: «Datos de Partida» es la hoja 0,
+    // y un nombre como «constructor» no es una hoja aunque lo tenga todo objeto.
     for (const nombre of hojas) {
-      if (!this.motor.ids[nombre] || nombre === '__iteracion__') throw new EntradaNoValida(`La hoja ${nombre} no existe en la plantilla`);
+      if (typeof nombre !== 'string' || !Object.hasOwn(this.motor.ids, nombre) || nombre === '__iteracion__') {
+        throw new EntradaNoValida(`La hoja ${nombre} no existe en la plantilla`);
+      }
     }
-    this.preparar(datos, parametros, tarifas);
-    const calculo = this.motor.calcular();
-    return {
-      calculo,
-      resumen: this.motor.resumenCoste(),
-      vista: this.motor.vistaSimplificada(this.vista),
-      parametros: this.motor.parametrosVigentes(),
-      // El aviso de calendario junto al mes cero (Datos de Partida E79): «AVISO…»
-      // si algún pago cae fuera de los 48 meses del cash-flow.
-      calendario: this.motor.valor('Datos de Partida', 'E79'),
-      hojas: Object.fromEntries(hojas.map((nombre) => [nombre, this.hoja(nombre)])),
-    };
+    return this.conMotor(() => {
+      this.preparar(datos, parametros, tarifas);
+      const calculo = this.motor.calcular();
+      return {
+        calculo,
+        resumen: this.motor.resumenCoste(),
+        vista: this.motor.vistaSimplificada(this.vista),
+        parametros: this.motor.parametrosVigentes(),
+        // El aviso de calendario junto al mes cero (Datos de Partida E79): «AVISO…»
+        // si algún pago cae fuera de los 48 meses del cash-flow.
+        calendario: this.motor.valor('Datos de Partida', 'E79'),
+        hojas: Object.fromEntries(hojas.map((nombre) => [nombre, this.hoja(nombre)])),
+      };
+    });
   }
 }
 
@@ -195,14 +288,16 @@ class PlantillasPequenas {
   calcular(clave, datos, parametros = {}) {
     const plantilla = this.plantillas.get(clave);
     if (!plantilla) throw new EntradaNoValida(`No hay plantilla ${clave}`);
-    plantilla.preparar(datos, parametros);
-    const calculo = plantilla.motor.calcular();
-    return {
-      calculo,
-      parametros: plantilla.motor.parametrosVigentes(),
-      // La hoja de la plantilla (la primera; la otra, si la hay, es «Parámetros legales»).
-      hoja: plantilla.hoja(plantilla.plantilla.hojas[0].nombre),
-    };
+    return plantilla.conMotor(() => {
+      plantilla.preparar(datos, parametros);
+      const calculo = plantilla.motor.calcular();
+      return {
+        calculo,
+        parametros: plantilla.motor.parametrosVigentes(),
+        // La hoja de la plantilla (la primera; la otra, si la hay, es «Parámetros legales»).
+        hoja: plantilla.hoja(plantilla.plantilla.hojas[0].nombre),
+      };
+    });
   }
 }
 

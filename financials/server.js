@@ -7,7 +7,7 @@
 // en el servidor, y no se distribuye al navegador (ESPECIFICACION_TECNICA.md,
 // punto 10).
 //
-//   GET  /salud                 → { ok: true }
+//   GET  /salud                 → { ok: true } si cada plantilla calcula; 503 { ok: false, fallan: [...] } si no
 //   GET  /hojas                 → las 18 hojas de la plantilla profesional y su tamaño
 //   POST /calcular              { datos, hojas?, parametros?, tarifas? } → { calculo, resumen, vista, parametros, hojas }
 //   POST /pequenas/:n/calcular  { datos, parametros? } → { calculo, parametros, hoja }
@@ -38,6 +38,19 @@ function leerCuerpo(req) {
   });
 }
 
+// Cada plantilla calcula su ejemplo (unos 20 ms la profesional, milisegundos las
+// pequeñas): así la comprobación del despliegue y la monitorización ven un motor
+// que no calcula, y no solo un proceso que escucha. Un motor que falla aquí se
+// sustituye, como en cualquier cálculo; la respuesta dice que falló.
+function salud(calculadora, pequenas) {
+  const fallan = [];
+  try { calculadora.calcular({}); } catch (e) { fallan.push('profesional'); }
+  for (const clave of pequenas.plantillas.keys()) {
+    try { pequenas.calcular(clave, {}); } catch (e) { fallan.push(String(clave)); }
+  }
+  return fallan.length ? { ok: false, fallan } : { ok: true };
+}
+
 const esObjeto = (x) => typeof x === 'object' && x !== null && !Array.isArray(x);
 // Una plantilla pequeña por su número, o una del profesional por su id.
 const clave = (x) => (/^\d$/.test(x) ? Number(x) : x);
@@ -45,7 +58,10 @@ const clave = (x) => (/^\d$/.test(x) ? Number(x) : x);
 function crearServidor(calculadora, pequenas) {
   return http.createServer(async (req, res) => {
     try {
-      if (req.method === 'GET' && req.url === '/salud') return responder(res, 200, { ok: true });
+      if (req.method === 'GET' && req.url === '/salud') {
+        const estado = salud(calculadora, pequenas);
+        return responder(res, estado.ok ? 200 : 503, estado);
+      }
       if (req.method === 'GET' && req.url === '/hojas') return responder(res, 200, { hojas: calculadora.hojasDisponibles });
       const pequena = req.url.match(/^\/pequenas\/([1-9]|[a-z][a-z_]{0,40})\/calcular$/);
       if (req.method === 'POST' && (req.url === '/calcular' || pequena)) {

@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { Calculadora, PlantillasPequenas, PAQUETE, PARAMETROS_DEL_PAQUETE } = require('../calculadora');
+const { Calculadora, PlantillasPequenas, EntradaNoValida, PAQUETE, PARAMETROS_DEL_PAQUETE } = require('../calculadora');
 const { crearServidor } = require('../server');
 
 const escenario = (nombre) => JSON.parse(fs.readFileSync(path.join(PAQUETE, 'pruebas', nombre), 'utf8'));
@@ -214,4 +214,113 @@ test('la línea de órdenes calcula también los números gordos', () => {
   assert.equal(r.status, 200);
   assert.ok(Math.abs(r.body.hoja.celdas.C14.v - 71392.05) < 0.01);
   assert.equal(cli({ path: '/pequenas/no_existe/calcular', body: { datos: {} } }).status, 422);
+});
+
+test('lo que el alumno escribe en un nombre entra como texto: ni una fórmula, ni una cifra, ni un booleano', () => {
+  // HyperFormula lee lo que se le escribe como Excel lo que se teclea: «=…» sería
+  // una fórmula, «2027» un número y «TRUE» un booleano. Un nombre es un texto,
+  // letra por letra, como en el Excel que se descarga.
+  const nombres = ['=COUNTBLANK(B1:Z10000)', '=B24', '=1+1', '2027', '-5', 'TRUE', '10%', '01/02/2027', "'Fase 1", "''", 'Movimiento de tierras', ''];
+  for (const nombre of nombres) {
+    const r = pequenas.calcular(4, { Calculadora: { A5: nombre } });
+    assert.equal(r.hoja.celdas.A5.v, nombre, JSON.stringify(nombre));
+    assert.ok(Math.abs(r.hoja.celdas.B24.v - 900900) < 0.005, `B24 con el nombre ${JSON.stringify(nombre)}: ${r.hoja.celdas.B24.v}`);
+  }
+
+  const gordos = pequenas.calcular('numeros_gordos_solar', { 'Números gordos': { C4: '=1+1', C12: '2027', C13: '=COUNTBLANK(B1:Z10000)' } });
+  assert.equal(gordos.hoja.celdas.C4.v, '=1+1');
+  assert.equal(gordos.hoja.celdas.C12.v, '2027');
+  assert.equal(gordos.hoja.celdas.C13.v, '=COUNTBLANK(B1:Z10000)');
+  assert.ok(Math.abs(gordos.hoja.celdas.C14.v - 71392.05) < 0.01);
+
+  const datos = { ...veinticuatro, 'Datos de Partida': { ...veinticuatro['Datos de Partida'], D1: '=COUNTBLANK(A1:Z10000)', D2: 'TRUE' } };
+  const profesional = calculadora.calcular(datos, [], PARAMETROS_DEL_PAQUETE);
+  assert.equal(calculadora.motor.valor('Datos de Partida', 'D1'), '=COUNTBLANK(A1:Z10000)');
+  assert.equal(calculadora.motor.valor('Datos de Partida', 'D2'), 'TRUE');
+  assert.equal(Math.round(totalConIva(profesional) * 100) / 100, 6918553.32);
+});
+
+test('un valor que no es texto, cifra ni vacío, o una fecha mal escrita, se rechaza sin tocar el motor', () => {
+  assert.throws(() => pequenas.calcular(4, { Calculadora: { A5: { formula: '=1+1' } } }), EntradaNoValida);
+  assert.throws(() => pequenas.calcular(4, { Calculadora: { B5: [1, 2] } }), EntradaNoValida);
+  assert.throws(() => pequenas.calcular(4, { Calculadora: { B5: true } }), EntradaNoValida);
+  assert.throws(() => pequenas.calcular(4, { Calculadora: 'A5' }), EntradaNoValida);
+  assert.throws(() => calculadora.calcular({ 'Datos de Partida': { D79: '=TODAY()' } }), /Fecha no válida/);
+  assert.throws(() => calculadora.calcular({ 'Datos de Partida': { D79: '=TODAY()' } }), EntradaNoValida);
+  // Y el motor sigue como estaba.
+  assert.ok(Math.abs(pequenas.calcular(4, {}).hoja.celdas.B24.v - 900900) < 0.005);
+  assert.equal(Math.round(totalConIva(calculadora.calcular(veinticuatro)) * 100) / 100, 6918553.32);
+});
+
+test('un nombre con forma de fórmula no deja la plantilla rota para nadie: el servicio sigue calculando y /salud lo comprueba', async () => {
+  const servidor = crearServidor(calculadora, pequenas).listen(0, '127.0.0.1');
+  await new Promise((r) => servidor.once('listening', r));
+  const base = `http://127.0.0.1:${servidor.address().port}`;
+  const calcular = (datos) => fetch(`${base}/pequenas/4/calcular`, { method: 'POST', body: JSON.stringify({ datos }) });
+  try {
+    const antes = await calcular({});
+    assert.equal(antes.status, 200);
+    const formula = await calcular({ Calculadora: { A5: '=COUNTBLANK(B1:Z10000)' } });
+    assert.equal(formula.status, 200);
+    assert.equal((await formula.json()).hoja.celdas.A5.v, '=COUNTBLANK(B1:Z10000)');
+    // El cálculo siguiente, de otro alumno, sale como antes.
+    const despues = await calcular({});
+    assert.equal(despues.status, 200);
+    assert.ok(Math.abs((await despues.json()).hoja.celdas.B24.v - 900900) < 0.005);
+    const salud = await fetch(`${base}/salud`);
+    assert.equal(salud.status, 200);
+    assert.deepEqual(await salud.json(), { ok: true });
+  } finally {
+    servidor.close();
+  }
+});
+
+test('un motor que falla se sustituye por uno nuevo: el cálculo siguiente, de cualquiera, sale bien', () => {
+  // Un fallo del propio motor, provocado aquí a mano (una fórmula que agota la
+  // pila de HyperFormula; un alumno ya no puede escribirla): el grafo queda a
+  // medio evaluar y ni siquiera se deja restablecer.
+  const plantilla = pequenas.plantillas.get(4);
+  const roto = plantilla.motor;
+  roto.hf.suspendEvaluation();
+  roto.hf.setCellContents({ sheet: roto.ids.Calculadora, row: 4, col: 0 }, [['=COUNTBLANK(B1:Z10000)']]);
+  assert.throws(() => roto.hf.resumeEvaluation());
+
+  const r = pequenas.calcular(4, {});
+  assert.ok(Math.abs(r.hoja.celdas.B24.v - 900900) < 0.005);
+  assert.notEqual(plantilla.motor, roto);
+  assert.equal(r.hoja.celdas.A5.v, 'Movimiento de tierras');
+
+  // Un fallo en mitad del cálculo: ese cálculo es un error (500), y el motor
+  // se sustituye antes de responder.
+  const fallido = plantilla.motor;
+  fallido.calcular = () => { throw new RangeError('Maximum call stack size exceeded'); };
+  assert.throws(() => pequenas.calcular(4, {}), RangeError);
+  assert.notEqual(plantilla.motor, fallido);
+  assert.ok(Math.abs(pequenas.calcular(4, {}).hoja.celdas.B24.v - 900900) < 0.005);
+});
+
+test('/salud calcula con cada plantilla y responde 503 con las que no calculan', async () => {
+  const rota = { plantillas: new Map([[1, null], [2, null]]), calcular: (clave) => { if (clave === 2) throw new Error('motor roto'); return {}; } };
+  const servidor = crearServidor(calculadora, rota).listen(0, '127.0.0.1');
+  await new Promise((r) => servidor.once('listening', r));
+  try {
+    const salud = await fetch(`http://127.0.0.1:${servidor.address().port}/salud`);
+    assert.equal(salud.status, 503);
+    assert.deepEqual(await salud.json(), { ok: false, fallan: ['2'] });
+  } finally {
+    servidor.close();
+  }
+});
+
+test('se puede pedir cualquier hoja de la plantilla, también «Datos de Partida» (la hoja 0), y ninguna otra', () => {
+  const r = calculadora.calcular(veinticuatro, ['Datos de Partida', '8º Resumen']);
+  assert.equal(r.hojas['Datos de Partida'].celdas.C9.v, 24);
+  assert.ok(Object.keys(r.hojas['8º Resumen'].celdas).length > 800);
+  for (const nombre of ['constructor', 'toString', '__proto__', 'hasOwnProperty', '__iteracion__', 'No existe', 7]) {
+    assert.throws(() => calculadora.calcular({}, [nombre]), EntradaNoValida, String(nombre));
+  }
+  // Ninguno de esos nombres le cuesta a nadie un motor nuevo.
+  const motor = calculadora.motor;
+  assert.throws(() => calculadora.calcular({}, ['constructor']), EntradaNoValida);
+  assert.equal(calculadora.motor, motor);
 });

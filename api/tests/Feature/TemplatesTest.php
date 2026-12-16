@@ -454,6 +454,37 @@ it('empties a name the student emptied, in the sheet and in its Excel, and keeps
     $this->actingAs($student)->postJson("{$url}/calculate", ['datos' => ['Calculadora' => ['B5' => 'sesenta mil']]])->assertUnprocessable();
 });
 
+it('keeps a name as the student wrote it, on screen and in its Excel, even when it looks like a formula or a figure', function () {
+    config(['services.plantilla.transport' => 'process']);
+    [$course, $phases] = templatesCourse();
+    $student = studentOf($course, $phases[7]);
+    $url = "/api/courses/{$course->slug}/templates/4";
+
+    // The engine reads what it is given as Excel reads what is typed: «=B24»
+    // would be the total, «2027» a number, «TRUE» a boolean, and a large range
+    // left the template broken for every student.
+    $datos = ['Calculadora' => ['A5' => '=B24', 'A6' => '2027', 'A7' => 'TRUE', 'A8' => '=COUNTBLANK(B1:Z10000)']];
+
+    $cells = $this->actingAs($student)->postJson("{$url}/calculate", ['datos' => $datos])->assertOk()->json('data.hoja.celdas');
+    expect($cells['A5']['v'])->toBe('=B24')
+        ->and($cells['A6']['v'])->toBe('2027')
+        ->and($cells['A7']['v'])->toBe('TRUE')
+        ->and($cells['A8']['v'])->toBe('=COUNTBLANK(B1:Z10000)')
+        ->and(round($cells['B24']['v'], 2))->toEqual(900900);
+
+    $path = $this->actingAs($student)->post("{$url}/excel", ['datos' => $datos])->assertOk()->getFile()->getPathname();
+    expect(workbookCell($path, 'Calculadora', 'A5'))->toBe(['text', '=B24'])
+        ->and(workbookCell($path, 'Calculadora', 'A6'))->toBe(['text', '2027'])
+        ->and(workbookCell($path, 'Calculadora', 'A7'))->toBe(['text', 'TRUE'])
+        ->and(workbookCell($path, 'Calculadora', 'A8'))->toBe(['text', '=COUNTBLANK(B1:Z10000)']);
+
+    // And the next student's calculation is the template's own.
+    $other = studentOf($course, $phases[7]);
+    $cells = $this->actingAs($other)->postJson("{$url}/calculate", ['datos' => []])->assertOk()->json('data.hoja.celdas');
+    expect($cells['A5']['v'])->toBe('Movimiento de tierras')
+        ->and(round($cells['B24']['v'], 2))->toEqual(900900);
+});
+
 it('gives Module 1\'s owners the professional\'s «números gordos»: a calculator with no taxes in it, and its Excel with their inputs', function () {
     config(['services.plantilla.transport' => 'process']);
     [$course, $phases] = templatesCourse();
@@ -516,4 +547,21 @@ it('offers the extra\'s buyers the example of the professional\'s guide, and the
         ->assertJson(fn ($json) => $json->where('data.calendario', fn (string $text) => str_starts_with($text, 'AVISO'))->etc());
     $this->actingAs($buyer)->postJson("/api/courses/{$course->slug}/financials/calculate", ['datos' => $examples['24-viviendas']['datos']])
         ->assertOk()->assertJson(fn ($json) => $json->where('data.calendario', fn (string $text) => str_starts_with($text, 'Calendario O.K.'))->etc());
+});
+
+it('shows the extra\'s buyers any sheet of the template they pick, «Datos de Partida» first, and no name that is not a sheet', function () {
+    config(['services.plantilla.transport' => 'process']);
+    [$course, , $financials] = templatesCourse();
+    $buyer = studentOf($course, $financials);
+    $url = "/api/courses/{$course->slug}/financials/calculate";
+
+    // The sheet holding every input is the template's first (number 0).
+    $sheets = $this->actingAs($buyer)->postJson($url, ['datos' => ['Datos de Partida' => ['C9' => 24]], 'hojas' => ['8º Resumen', 'Datos de Partida']])
+        ->assertOk()->json('data.hojas');
+    expect($sheets['Datos de Partida']['celdas']['C9']['v'])->toEqual(24)
+        ->and(count($sheets['8º Resumen']['celdas']))->toBeGreaterThan(800);
+
+    // A name every object answers to is no sheet.
+    $this->actingAs($buyer)->postJson($url, ['datos' => [], 'hojas' => ['constructor']])
+        ->assertUnprocessable()->assertJsonPath('errors.datos.0', 'La hoja constructor no existe en la plantilla');
 });
