@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { isAxiosError } from 'axios'
 import { useNewsletterToken } from '@/api/newsletter'
+import { apiErrorMessage } from '@/api/orders'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { LOCALES, type Locale } from '@/i18n'
 import { localizedPath } from '@/i18n/paths'
@@ -27,7 +29,12 @@ export function NewsletterPage() {
   }, [action, token, confirmToken])
 
   const done = action === 'confirm' ? confirm : unsubscribe
-  const invalid = token.length !== 64 || done.isError
+  // Only the server saying it does not know the link makes it invalid. A
+  // request that failed on the way, or one too many, says so and can be sent
+  // again (C107): a good link must not be called dead by a bad connection.
+  const status = isAxiosError(done.error) ? done.error.response?.status : undefined
+  const invalid = token.length !== 64 || status === 404 || status === 422
+  const failed = done.isError && !invalid
 
   return (
     <div className="bg-creme-100 text-plume">
@@ -39,6 +46,20 @@ export function NewsletterPage() {
 
         {invalid ? (
           <h1 className="titre text-[clamp(1.75rem,1.3rem+1.6vw,2.6rem)]">{t('newsletter.page.invalid')}</h1>
+        ) : failed ? (
+          <>
+            <h1 role="alert" className="titre text-[clamp(1.5rem,1.2rem+1.2vw,2.2rem)]">
+              {apiErrorMessage(done.error) ?? t('newsletter.page.failed')}
+            </h1>
+            <button
+              type="button"
+              disabled={done.isPending}
+              onClick={() => done.mutate(token)}
+              className="self-start rounded-xl bg-plume px-6 py-3 font-semibold text-creme-100 transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              {t('common.retry')}
+            </button>
+          </>
         ) : action === 'confirm' ? (
           confirm.isSuccess ? (
             <>

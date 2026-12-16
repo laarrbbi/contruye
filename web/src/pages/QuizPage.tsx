@@ -2,15 +2,31 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
-import { CircleCheck, CircleX, ClipboardCheck, GraduationCap, Lock, Timer } from 'lucide-react'
+import { CircleCheck, CircleX, ClipboardCheck, GraduationCap, Timer } from 'lucide-react'
 import { useLearn } from '@/api/learn'
+import { apiErrorMessage } from '@/api/orders'
 import { useQuiz, useStartQuiz, useSubmitQuiz, type QuizResult } from '@/api/quizzes'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { ExtraOffer } from '@/components/extra/ExtraOffer'
+import { PageLoadFailed } from '@/components/LoadFailed'
+import { refusal } from '@/lib/refusal'
 import { PlayerShell } from '@/components/player/PlayerShell'
 import { PlayerSkeleton } from '@/components/player/PlayerSkeleton'
 import { Button } from '@/components/ui/button'
+import { forgetSheet, keepSheet, readSheet, sendCanBeRetried } from '@/lib/quiz'
 import { cn, intlLocale, latinDir } from '@/lib/utils'
+
+/** Between two tries of the exam's sheet sent at 0:00. */
+const RETRY_MS = 10_000
+/**
+ * Tries of that sheet. The server grades it up to two minutes after the
+ * deadline (QuizController::GRACE_SECONDS) and, after that, answers that the
+ * attempt is closed: five minutes of tries cover both.
+ */
+const MAX_TRIES = 30
+
+/** How a sheet sent ended: graded, worth sending again, refused, or another send was on its way. */
+type Outcome = 'graded' | 'retry' | 'failed' | 'busy'
 
 /** "59:07" */
 function clock(seconds: number) {
@@ -25,7 +41,13 @@ function clock(seconds: number) {
  * and a new attempt waits for the server's `next_attempt_at`.
  *
  * The exam is timed from the moment it starts: the deadline comes from the
- * server, survives a reload, and the sheet is sent on its own at 0:00.
+ * server and survives a reload, the answers are kept on the device until the
+ * attempt is graded (`lib/quiz`), and the sheet is sent on its own at 0:00,
+ * again and again while the connection fails.
+ *
+ * A sheet that fails says why (C106): the server's message, or that it never
+ * arrived. One the server graded already (a lost response, another tab) shows
+ * the grading the server has on record.
  */
 export function QuizPage() {
   const { slug, quizId } = useParams<{ slug: string; quizId: string }>()
@@ -37,24 +59,50 @@ export function QuizPage() {
   const submit = useSubmitQuiz(slug, id)
   const [answers, setAnswers] = useState<Record<number, string>>({})
   const [result, setResult] = useState<QuizResult | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const autoSubmitted = useRef(false)
+  // The exam's sheet sent at 0:00: tries so far, and whether the next one waits.
+  const [autoTries, setAutoTries] = useState(0)
+  const [autoWaiting, setAutoWaiting] = useState(false)
+  // The attempt being answered, kept when the quiz is reloaded without it
+  // (an exam past its deadline is no longer "open" on the server).
+  const attemptRef = useRef<number | null>(null)
+  const sending = useRef(false)
 
   usePageTitle(quiz.data?.title)
 
   const isFinal = quiz.data?.kind === 'final'
   const attempt = quiz.data?.open_attempt ?? null
+  const attemptId = attempt?.id ?? null
   const questions = quiz.data?.questions ?? null
   const deadline = attempt?.expires_at ? new Date(attempt.expires_at).getTime() : null
   const remaining = deadline === null ? null : Math.round((deadline - now) / 1000)
+  const timeUp = remaining !== null && remaining <= 0
 
-  // A fresh page on a quiz with no attempt: a module quiz opens one at once
-  // (its questions are already on screen); the exam waits for "Start".
+  // Another quiz on the same page (the sidebar keeps it): nothing of the
+  // previous one stays. A module quiz opens its attempt when it is sent; the
+  // exam, with "Start".
   useEffect(() => {
     setAnswers({})
     setResult(null)
-    autoSubmitted.current = false
+    setSendError(null)
+    setAutoTries(0)
+    setAutoWaiting(false)
+    attemptRef.current = null
   }, [id])
+
+  // A running attempt's answers come back from this device: the exam's clock
+  // goes on after a reload or a closed tab, and its answers now do too.
+  const numbers = useMemo(() => new Set((questions ?? []).map((question) => question.numero)), [questions])
+  useEffect(() => {
+    if (attemptId === null) return
+    attemptRef.current = attemptId
+    const kept = readSheet(attemptId, numbers)
+    if (kept) setAnswers((current) => (Object.keys(current).length === 0 ? kept : current))
+  }, [attemptId, numbers])
+  useEffect(() => {
+    if (attemptId !== null && !result && Object.keys(answers).length > 0) keepSheet(attemptId, answers)
+  }, [attemptId, answers, result])
 
   useEffect(() => {
     if (deadline === null || result) return
@@ -62,26 +110,72 @@ export function QuizPage() {
     return () => window.clearInterval(timer)
   }, [deadline, result])
 
-  const send = async () => {
-    let attemptId = attempt?.id
-    if (!attemptId) {
-      const started = await start.mutateAsync()
-      attemptId = started.open_attempt?.id
-    }
-    if (!attemptId) return
-    const graded = await submit.mutateAsync({ attemptId, answers })
+  const showResult = (graded: QuizResult, gradedAttempt: number) => {
+    forgetSheet(gradedAttempt)
+    attemptRef.current = null
+    setAutoWaiting(false)
     setResult(graded)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Time is up: send what has been answered.
-  useEffect(() => {
-    if (remaining !== null && remaining <= 0 && attempt && !result && !autoSubmitted.current) {
-      autoSubmitted.current = true
-      void send().catch(() => undefined)
+  const send = async (): Promise<Outcome> => {
+    if (sending.current) return 'busy'
+    sending.current = true
+    setSendError(null)
+    let sentAttempt = attemptId ?? attemptRef.current ?? undefined
+    try {
+      if (!sentAttempt) {
+        const started = await start.mutateAsync()
+        sentAttempt = started.open_attempt?.id
+        if (!sentAttempt) throw new Error('No attempt was opened.')
+        attemptRef.current = sentAttempt
+      }
+      showResult(await submit.mutateAsync({ attemptId: sentAttempt, answers }), sentAttempt)
+      return 'graded'
+    } catch (error) {
+      const status = isAxiosError(error) ? error.response?.status : undefined
+      // Graded already: its answer was lost on the way, or another tab or
+      // device sent the same attempt. The refusal carries the grading on record.
+      const recorded = status === 409 && isAxiosError(error) ? (error.response?.data as { data?: QuizResult } | undefined)?.data : undefined
+      if (recorded?.submitted_at && sentAttempt) {
+        showResult(recorded, sentAttempt)
+        return 'graded'
+      }
+      // The session ended: the sign-in page takes over (lib/session), and
+      // the answers wait on this device.
+      if (status === 401) return 'failed'
+      setSendError(apiErrorMessage(error) ?? t('quiz.sendFailed'))
+      return sendCanBeRetried(status) ? 'retry' : 'failed'
+    } finally {
+      sending.current = false
     }
+  }
+
+  // Time is up: the sheet goes as it is, and goes again while the connection
+  // fails. A single silent try used to cost the exam: two minutes later the
+  // server closed the attempt with nothing.
+  useEffect(() => {
+    if (!timeUp || result || (attemptId ?? attemptRef.current) === null) return
+    void send().then((outcome) => {
+      if ((outcome === 'retry' || outcome === 'busy') && autoTries + 1 < MAX_TRIES) setAutoWaiting(true)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remaining])
+  }, [timeUp, autoTries])
+
+  // The next try: after a pause, or as soon as the connection is back.
+  useEffect(() => {
+    if (!autoWaiting) return
+    const next = () => {
+      setAutoWaiting(false)
+      setAutoTries((tries) => tries + 1)
+    }
+    const timer = window.setTimeout(next, RETRY_MS)
+    window.addEventListener('online', next)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('online', next)
+    }
+  }, [autoWaiting])
 
   // The exam's next attempt, if it has to wait: the button wakes up on time.
   const nextAttemptAt = quiz.data?.next_attempt_at ? new Date(quiz.data.next_attempt_at).getTime() : null
@@ -102,22 +196,37 @@ export function QuizPage() {
 
   if (learn.isLoading || quiz.isLoading) return <PlayerSkeleton />
 
-  if (!learn.data || quiz.isError || !quiz.data) {
-    const status = isAxiosError(quiz.error) ? quiz.error.response?.status : undefined
+  // Only a quiz that never loaded is an error page: a reload that fails
+  // keeps the one on screen, and the answers with it.
+  if (!learn.data || !quiz.data) {
+    const refused = refusal(learn.error, quiz.error)
+    const title = refusal(learn.error)
+      ? t('player.notEnrolled')
+      : refused === 403
+        ? t('quiz.locked')
+        : refused === 404
+          ? (apiErrorMessage(quiz.error) ?? t('common.error'))
+          : undefined
     return (
-      <div className="container flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-        <Lock className="h-10 w-10 text-muted-foreground" aria-hidden />
-        <h1 className="titre text-2xl">{status === 403 ? t('quiz.locked') : t('common.error')}</h1>
+      <PageLoadFailed
+        title={title}
+        error={learn.data ? quiz.error : learn.error}
+        onRetry={() => {
+          if (!learn.data) void learn.refetch()
+          if (!quiz.data) void quiz.refetch()
+        }}
+        retrying={learn.isFetching || quiz.isFetching}
+      >
         <Button asChild variant="outline">
           <Link to={slug ? `/learn/${slug}` : '/dashboard'}>{t('common.back')}</Link>
         </Button>
-      </div>
+      </PageLoadFailed>
     )
   }
 
   const data = quiz.data
   const Icon = isFinal ? GraduationCap : ClipboardCheck
-  const submitError = submit.error && isAxiosError(submit.error) ? submit.error.response?.data?.errors?.answers?.[0] : null
+  const sendingNow = submit.isPending || start.isPending
   const passedBefore = data.attempts?.some((past) => past.passed) ?? false
   const when = (iso: string) =>
     new Intl.DateTimeFormat(intlLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
@@ -145,6 +254,14 @@ export function QuizPage() {
         </p>
       </header>
 
+      {/* A sheet refused once its questions are off the page: the exam closed
+          after its deadline, or graded elsewhere and not found. */}
+      {sendError && !questions && !result && (
+        <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+          {sendError}
+        </p>
+      )}
+
       {/* The result of the attempt just sent */}
       {result && (
         <section
@@ -171,7 +288,7 @@ export function QuizPage() {
               onClick={() => {
                 setResult(null)
                 setAnswers({})
-                autoSubmitted.current = false
+                setSendError(null)
                 window.scrollTo({ top: 0 })
               }}
             >
@@ -220,7 +337,7 @@ export function QuizPage() {
       {isFinal && remaining !== null && !result && questions && (
         <div
           className={cn(
-            'sticky top-16 z-10 flex items-center justify-between rounded-lg border bg-background/95 px-4 py-2 text-sm shadow-sm backdrop-blur',
+            'sticky top-16 z-10 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg border bg-background/95 px-4 py-2 text-sm shadow-sm backdrop-blur',
             remaining < 300 && 'border-warning text-warning-foreground',
           )}
         >
@@ -231,6 +348,18 @@ export function QuizPage() {
           <span className="text-muted-foreground">
             {t('quiz.answered', { count: answeredCount, total: data.questions_count })}
           </span>
+          {/* At 0:00 the sheet goes on its own; where it stands stays in
+              sight, wherever the student is on the page. */}
+          {timeUp && (sendingNow || autoWaiting) && (
+            <p role="status" className="basis-full font-medium">
+              {sendingNow ? t('exam.autoSending') : t('exam.autoRetrying')}
+            </p>
+          )}
+          {timeUp && !sendingNow && !autoWaiting && sendError && (
+            <p aria-hidden className="basis-full font-medium text-destructive">
+              {sendError}
+            </p>
+          )}
         </div>
       )}
 
@@ -245,7 +374,8 @@ export function QuizPage() {
           {questions.map((question) => {
             const graded = resultByNumber.get(question.numero)
             return (
-              <fieldset key={question.numero} className="rounded-lg border p-4" disabled={!!result}>
+              // The exam's sheet is closed at 0:00: it goes as it was then.
+              <fieldset key={question.numero} className="rounded-lg border p-4" disabled={!!result || (isFinal && timeUp)}>
                 {/* Floated: the question sits inside the card instead of across
                     its top border, which a two-line question broke on a phone. */}
                 <legend className="float-start w-full text-sm font-semibold leading-snug">
@@ -297,13 +427,17 @@ export function QuizPage() {
 
           {!result && (
             <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-              <Button type="submit" disabled={submit.isPending || start.isPending || answeredCount === 0}>
+              <Button type="submit" disabled={sendingNow || answeredCount === 0}>
                 {isFinal ? t('exam.submit') : t('quiz.submit')}
               </Button>
               <span className="text-sm text-muted-foreground">
                 {t('quiz.answered', { count: answeredCount, total: data.questions_count })}
               </span>
-              {submitError && <p className="w-full text-sm text-destructive">{submitError}</p>}
+              {sendError && (
+                <p role="alert" className="w-full text-sm text-destructive">
+                  {sendError}
+                </p>
+              )}
             </div>
           )}
         </form>

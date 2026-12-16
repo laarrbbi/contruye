@@ -1,7 +1,9 @@
-import { Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { moduleFiles, useLearn, useModuleContent } from '@/api/learn'
 import { useChecklists } from '@/api/checklists'
+import { LoadFailed, PageLoadFailed } from '@/components/LoadFailed'
+import { refusal } from '@/lib/refusal'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { CompanyDirectory } from '@/components/directory/CompanyDirectory'
 import { SectionLabel } from '@/components/inside/PageHead'
@@ -13,6 +15,7 @@ import { PartnerList } from '@/components/player/PartnerList'
 import { ProvinceGuidePanel } from '@/components/player/ProvinceGuidePanel'
 import { ModuleFiles } from '@/components/templates/ModuleFiles'
 import { SmallTemplateCalculator } from '@/components/templates/SmallTemplateCalculator'
+import { Button } from '@/components/ui/button'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { moduleLabel } from '@/lib/modules'
 
@@ -30,14 +33,31 @@ export type ModuleSection = (typeof MODULE_SECTIONS)[number]
 export function ModuleSectionPage() {
   const { slug, moduleId, section } = useParams<{ slug: string; moduleId: string; section: string }>()
   const { t } = useTranslation()
-  const { data, isLoading } = useLearn(slug)
+  const learn = useLearn(slug)
+  const data = learn.data
   const checklists = useChecklists(slug)
   const module = data?.modules.find((m) => m.id === Number(moduleId))
   // The laws and where-to-go texts come with the module's own content, not the outline.
   const content = useModuleContent(slug, module && !module.is_locked && (section === 'leyes' || section === 'partners') ? module.id : null)
   usePageTitle(module ? `${t(`moduleSection.${section}`)} · ${moduleLabel(module, t)}` : undefined)
 
-  if (isLoading || !data || !slug) return <PlayerSkeleton />
+  if (learn.isLoading || !slug) return <PlayerSkeleton />
+  // The outline did not load: said so, never an endless skeleton (C107).
+  if (!data) {
+    const refused = refusal(learn.error) !== undefined
+    return (
+      <PageLoadFailed
+        title={refused ? t('player.notEnrolled') : undefined}
+        error={learn.error}
+        onRetry={() => void learn.refetch()}
+        retrying={learn.isFetching}
+      >
+        <Button asChild variant={refused ? 'default' : 'outline'}>
+          <Link to={refused ? `/cursos/${slug}` : '/dashboard'}>{refused ? t('player.goToCourse') : t('common.back')}</Link>
+        </Button>
+      </PageLoadFailed>
+    )
+  }
   if (!module || !MODULE_SECTIONS.includes(section as ModuleSection) || module.is_locked) return <Navigate to={`/learn/${slug}`} replace />
   const files = module.kind === 'phase' ? moduleFiles(data, module.number) : []
   const professional = module.professional_templates ?? []
@@ -49,6 +69,10 @@ export function ModuleSectionPage() {
   const where = blocks.filter((b) => b.type === 'overview' && b.role === 'where')
   const inProvince = blocks.filter((b) => b.type === 'section' && b.role === 'partners')
   const checklist = checklists.data?.modules.find((m) => m.id === module.id && !m.is_locked)
+  // A request that failed is not "this module has none" (C107).
+  const contentFailed = content.isError && !content.data ? (
+    <LoadFailed error={content.error} onRetry={() => void content.refetch()} retrying={content.isFetching} />
+  ) : null
 
   return (
     <PlayerShell data={data} location={{ moduleId: module.id, section: kind }}>
@@ -79,13 +103,23 @@ export function ModuleSectionPage() {
       {kind === 'plantilla' && <ModuleFiles slug={slug} files={files} />}
 
       {kind === 'tareas' &&
-        (checklist ? <ModuleChecklist slug={slug} module={checklist} /> : <p className="text-sm text-muted-foreground">{t('moduleSection.noTasks')}</p>)}
+        (checklist ? (
+          <ModuleChecklist slug={slug} module={checklist} />
+        ) : checklists.isLoading ? (
+          <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+        ) : checklists.isError && !checklists.data ? (
+          <LoadFailed error={checklists.error} onRetry={() => void checklists.refetch()} retrying={checklists.isFetching} />
+        ) : (
+          <p className="text-sm text-muted-foreground">{t('moduleSection.noTasks')}</p>
+        ))}
 
       {kind === 'leyes' && (
         <article className="space-y-4 rounded-2xl border border-foreground/[0.08] bg-card p-6 sm:p-8">
           {laws.length > 0 && <ContentLanguageNote locale={laws[0].body_locale} />}
           {content.isLoading ? (
             <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+          ) : contentFailed ? (
+            contentFailed
           ) : laws.length > 0 ? (
             laws.map((block) => <MarkdownContent key={block.id} html={block.body_html} lang={block.body_locale} />)
           ) : (
@@ -96,6 +130,7 @@ export function ModuleSectionPage() {
 
       {kind === 'partners' && (
         <div className="space-y-12">
+          {contentFailed}
           {where.length > 0 && (
             <article className="space-y-4 rounded-2xl border border-foreground/[0.08] bg-card p-6 sm:p-8">
               {where.map((block) => (

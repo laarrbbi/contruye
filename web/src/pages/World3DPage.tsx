@@ -595,7 +595,19 @@ export function World3DPage() {
 
   // ── What the step panel holds ──────────────────────────────────────────
   let panelContent: ReactNode = null
-  if (moduleRow && tour === null) {
+  if (!overview.data) {
+    // The town's modules did not load: said so, not an empty panel (C107).
+    panelContent = overview.isError ? (
+      <div role="alert" className="space-y-3 p-5 text-sm">
+        <p>{apiErrorMessage(overview.error) ?? t('common.notLoaded')}</p>
+        <button type="button" onClick={() => void overview.refetch()} disabled={overview.isFetching} className="inline-flex min-h-10 items-center rounded-lg border px-3.5 font-semibold hover:bg-muted disabled:opacity-60">
+          {t('world3d.retry')}
+        </button>
+      </div>
+    ) : (
+      <p className="p-5 text-sm text-muted-foreground">{t('world3d.loading')}</p>
+    )
+  } else if (moduleRow && tour === null) {
     if (!scripted) {
       panelContent = (
         <ModuleSoonPanel

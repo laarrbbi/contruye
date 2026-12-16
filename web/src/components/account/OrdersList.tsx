@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { FileDown, Receipt, Upload } from 'lucide-react'
 import { useOrders, type Order, type OrderStatus } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -71,12 +72,15 @@ function OrderAction({ order }: { order: Order }) {
  */
 export function OrdersList() {
   const { t, i18n } = useTranslation()
-  const { data: orders, isLoading } = useOrders()
+  const { data: orders, isLoading, isError, error, refetch, isFetching } = useOrders()
 
   const locale = i18n.language
   const dateFormatter = new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeZone: BUSINESS_TIMEZONE })
 
   if (isLoading) return <p className="text-muted-foreground">{t('common.loading')}</p>
+
+  // Not "you have no orders": the list did not arrive (C107).
+  if (isError && !orders) return <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
 
   if (!orders?.length) {
     return (

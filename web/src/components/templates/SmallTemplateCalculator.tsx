@@ -184,16 +184,21 @@ function InputCell({
  * someone who has never seen it, and Nicolás's figure for it. In a table (the
  * chapters of Plantilla 4) the «?» is on each column's heading.
  */
-export function SmallTemplateCalculator({
-  slug,
-  templateKey,
-  helpHint = true,
-}: {
+interface CalculatorProps {
   slug: string
   templateKey: TemplateKey
   /** Whether to say what the «?» are for: once a page, above its first sheet. */
   helpHint?: boolean
-}) {
+}
+
+export function SmallTemplateCalculator(props: CalculatorProps) {
+  // One instance per template. The sidebar moves from one module's «Plantilla»
+  // to another's on the same page: the instance was kept, and the previous
+  // template's figures filled the new one and were saved over its own.
+  return <Calculator key={`${props.slug}/${props.templateKey}`} {...props} />
+}
+
+function Calculator({ slug, templateKey, helpHint = true }: CalculatorProps) {
   const { t } = useTranslation()
   const template = useSmallTemplate(slug, templateKey)
   const calculate = useCalculateSmallTemplate(slug, templateKey)

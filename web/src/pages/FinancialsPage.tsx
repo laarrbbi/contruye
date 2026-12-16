@@ -29,6 +29,8 @@ import { formatCellValue, numberToInput, parseLocaleNumber, serialToIso } from '
 import { cn } from '@/lib/utils'
 import { downloadWorkbook, type CellHelpText } from '@/api/templates'
 import { ExtraOffer } from '@/components/extra/ExtraOffer'
+import { PageLoadFailed } from '@/components/LoadFailed'
+import { refusal } from '@/lib/refusal'
 import { CellHelp, WithHelp } from '@/components/templates/CellHelp'
 import { LegalParametersPanel } from '@/components/templates/LegalParametersPanel'
 
@@ -328,15 +330,23 @@ export function FinancialsPage() {
     )
   }
 
-  if (!learn.data || inputs.isError || !inputs.data) {
+  // Only a page that never loaded is an error page; anything but a refusal
+  // can be tried again (C107).
+  if (!learn.data || !inputs.data) {
     return (
-      <div className="container flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-        <Lock className="h-10 w-10 text-muted-foreground" aria-hidden />
-        <h1 className="titre text-2xl">{t('common.error')}</h1>
+      <PageLoadFailed
+        title={refusal(learn.error) ? t('player.notEnrolled') : undefined}
+        error={learn.data ? inputs.error : learn.error}
+        onRetry={() => {
+          if (!learn.data) void learn.refetch()
+          if (!inputs.data) void inputs.refetch()
+        }}
+        retrying={learn.isFetching || inputs.isFetching}
+      >
         <Button asChild variant="outline">
           <Link to={slug ? `/learn/${slug}` : '/dashboard'}>{t('common.back')}</Link>
         </Button>
-      </div>
+      </PageLoadFailed>
     )
   }
 

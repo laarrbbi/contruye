@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, Hourglass, LoaderCircle, PartyPopper, RefreshCw } from 'lucide-react'
-import { useOrder } from '@/api/orders'
+import { apiErrorMessage, useOrder } from '@/api/orders'
 import { Button } from '@/components/ui/button'
+import { refusal } from '@/lib/refusal'
 
 const POLL_INTERVAL_MS = 2500
 const POLL_TIMEOUT_MS = 90_000
@@ -23,7 +24,7 @@ export function CheckoutSuccessPage() {
 
   // Poll every 2.5s while the payment provider's webhook has not settled the
   // order yet; give up (but keep the page usable) after 90 seconds.
-  const { data: order, isLoading, isError, refetch, isFetching } = useOrder(
+  const { data: order, isLoading, isError, error, refetch, isFetching } = useOrder(
     validId ? orderId : null,
     (query) => {
       if (timedOut) return false
@@ -32,14 +33,28 @@ export function CheckoutSuccessPage() {
     },
   )
 
-  if (!validId || isError) {
+  // A poll that fails keeps the order's status on screen (the next one may
+  // succeed); only an order never read is an error, and one that can be asked
+  // again unless the server said it is not there (C107).
+  if (!validId || (isError && !order)) {
+    const notThere = !validId || refusal(error) !== undefined
     return (
       <div className="container flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
         <CircleAlert className="h-12 w-12 text-muted-foreground" />
-        <p className="text-muted-foreground">{t('common.error')}</p>
-        <Button asChild variant="outline">
-          <Link to="/orders">{t('checkout.success.viewOrders')}</Link>
-        </Button>
+        <p role="alert" className="max-w-md text-muted-foreground">
+          {notThere ? t('checkout.manual.notFound') : (apiErrorMessage(error) ?? t('common.notLoaded'))}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          {!notThere && (
+            <Button onClick={() => void refetch()} disabled={isFetching}>
+              <RefreshCw className={isFetching ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
+              {t('common.retry')}
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link to="/orders">{t('checkout.success.viewOrders')}</Link>
+          </Button>
+        </div>
       </div>
     )
   }

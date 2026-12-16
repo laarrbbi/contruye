@@ -1,9 +1,10 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useUser } from '@/api/auth'
+import { PageLoadFailed } from '@/components/LoadFailed'
 
 export function ProtectedRoute({ requireAdmin = false }: { requireAdmin?: boolean }) {
-  const { data: user, isLoading } = useUser()
+  const { data: user, isLoading, isError, error, refetch, isFetching } = useUser()
   const location = useLocation()
   const { t } = useTranslation()
 
@@ -17,6 +18,13 @@ export function ProtectedRoute({ requireAdmin = false }: { requireAdmin?: boolea
         {t('common.loading')}
       </span>
     )
+  }
+
+  // The session could not be checked (offline, a fault): not "signed out".
+  // Sent to the sign-in page, a signed-in student was asked for a password
+  // they did not need (C102).
+  if (user === undefined && isError) {
+    return <PageLoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
   }
 
   if (!user) {

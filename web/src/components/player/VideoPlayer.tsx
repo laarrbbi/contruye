@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
 import { Captions, Gauge, Languages, Lock, PlayCircle } from 'lucide-react'
 import { LOCALE_NAMES, type Locale } from '@/i18n/locales'
 import { usePlayback } from '@/api/courses'
 import { cn, intlLocale } from '@/lib/utils'
+import { playerListen, readPlayerMessage, type WatchMoment } from '@/lib/watchPosition'
 import { WatermarkOverlay } from './WatermarkOverlay'
 
 /** The speeds offered under a video. */
@@ -35,6 +37,8 @@ interface VideoPlayerProps {
   startAt?: number
   /** Watermark text (viewer e-mail). Falls back to the playback payload. */
   watermark?: string | null
+  /** Where the video is, as the player says it: while it plays or is moved, when it pauses, at its end. */
+  onPosition?: (seconds: number, moment: WatchMoment) => void
   className?: string
 }
 
@@ -43,7 +47,7 @@ interface VideoPlayerProps {
  * preview's video file), with loading skeleton, locked / error states and a
  * drifting watermark overlay.
  */
-export function VideoPlayer({ lessonId, startAt = 0, watermark, className }: VideoPlayerProps) {
+export function VideoPlayer({ lessonId, startAt = 0, watermark, onPosition, className }: VideoPlayerProps) {
   const { t, i18n } = useTranslation()
   const playback = usePlayback(lessonId)
   // The lesson has no version in the student's language: say which one plays.
@@ -51,6 +55,10 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, className }: Vid
 
   const isFile = playback.data?.type === 'file'
   const video = useRef<HTMLVideoElement>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  // The latest report handler, so the player's listeners need not change with it.
+  const report = useRef(onPosition)
+  report.current = onPosition
 
   // The speed and the subtitles, as the viewer last chose them on this device.
   const [rate, setRate] = useState<number>(() => {
@@ -96,8 +104,52 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, className }: Vid
     return isFile ? `${playback.data.url}#t=${resume}` : `${playback.data.url}&t=${resume}`
   }, [playback.data?.url, startAt, isFile])
 
+  const location = useLocation()
+  // Bunny's embed speaks player.js: asked once it is ready (or loaded, if its
+  // «ready» came first), it reports its time, its pauses and its end. Only
+  // its own messages are read: from that frame, from that origin.
+  useEffect(() => {
+    const element = frame.current
+    if (isFile || !src || !element) return
+    let origin: string
+    try {
+      origin = new URL(src).origin
+    } catch {
+      return
+    }
+    const listener = `construye-lesson-${lessonId}`
+    let seconds = 0
+    const listen = () => {
+      for (const event of ['timeupdate', 'pause', 'ended'] as const) {
+        element.contentWindow?.postMessage(playerListen(event, listener), origin)
+      }
+    }
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== element.contentWindow || event.origin !== origin) return
+      const message = readPlayerMessage(event.data)
+      if (!message) return
+      if (message.event === 'ready') listen()
+      else if (message.event === 'timeupdate') {
+        seconds = message.seconds
+        report.current?.(seconds, 'time')
+      } else if (message.event === 'pause') report.current?.(seconds, 'pause')
+      else if (message.event === 'ended') report.current?.(0, 'end')
+    }
+    window.addEventListener('message', onMessage)
+    element.addEventListener('load', listen)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      element.removeEventListener('load', listen)
+    }
+  }, [isFile, src, lessonId])
+
   const status = isAxiosError(playback.error) ? playback.error.response?.status : undefined
-  const isLocked = status === 401 || status === 403
+  // A session that ended is not "reserved for enrolled students" (C102): the
+  // reader is asked to sign in again, and comes back here.
+  const signedOut = status === 401
+  const isLocked = status === 403
+  // A refresh that fails keeps a video that plays; a refusal covers it.
+  const failed = playback.isError && (!playback.data || signedOut || isLocked)
 
   const watermarkText = watermark ?? playback.data?.watermark ?? null
 
@@ -118,12 +170,32 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, className }: Vid
           </div>
         )}
 
-        {playback.isError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
-            <Lock className="h-10 w-10 opacity-80" />
+        {failed && (
+          <div role="alert" className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-sombre-950 px-6 text-center">
+            <Lock className="h-10 w-10 opacity-80" aria-hidden />
             <p className="text-sm font-medium">
-              {isLocked ? t('player.lockedMessage') : t('player.videoError')}
+              {signedOut ? t('auth.sessionEnded') : isLocked ? t('player.lockedMessage') : t('player.videoError')}
             </p>
+            {signedOut ? (
+              <Link
+                to="/login"
+                state={{ from: location.pathname + location.search }}
+                className="inline-flex min-h-10 items-center rounded-lg border border-creme-100/40 px-3.5 text-sm font-semibold hover:bg-creme-100/10"
+              >
+                {t('nav.login')}
+              </Link>
+            ) : (
+              !isLocked && (
+                <button
+                  type="button"
+                  onClick={() => void playback.refetch()}
+                  disabled={playback.isFetching}
+                  className="inline-flex min-h-10 items-center rounded-lg border border-creme-100/40 px-3.5 text-sm font-semibold hover:bg-creme-100/10 disabled:opacity-60"
+                >
+                  {t('common.retry')}
+                </button>
+              )
+            )}
           </div>
         )}
 
@@ -144,6 +216,15 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, className }: Vid
                 applyRate()
                 applyCaptions()
               }}
+              // Where it is, for the next visit (C103): while it plays or is
+              // moved, when it pauses (not the pause that comes with the end),
+              // and from the start once it has been seen to the end.
+              onTimeUpdate={(event) => report.current?.(event.currentTarget.currentTime, 'time')}
+              onSeeked={(event) => report.current?.(event.currentTarget.currentTime, 'time')}
+              onPause={(event) => {
+                if (!event.currentTarget.ended) report.current?.(event.currentTarget.currentTime, 'pause')
+              }}
+              onEnded={() => report.current?.(0, 'end')}
               // The browser's own menu (Chrome's ⋮, Safari full screen) changes it too.
               onRateChange={(event) => {
                 const next = event.currentTarget.playbackRate
@@ -171,6 +252,7 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, className }: Vid
         {src && !isFile && (
           <>
             <iframe
+              ref={frame}
               key={lessonId}
               src={src}
               title={t('player.videoTitle')}

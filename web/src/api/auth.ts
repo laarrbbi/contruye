@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { isAxiosError } from 'axios'
 import { api } from './client'
 import type { Locale, User } from './types'
 import { forgetSessionEnded } from '@/lib/session'
@@ -28,6 +29,18 @@ export interface ResetPasswordPayload {
   password_confirmation: string
 }
 
+/** The server saying nobody is signed in: no session, or one that ended. */
+function signedOutAnswer(error: unknown) {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+  return status === 401 || status === 419
+}
+
+/**
+ * Who is signed in: the user, or null when the server says nobody is.
+ * Anything else (offline, a fault on its side, too many requests) is an
+ * error, not "signed out": a blip on /me sent a signed-in student to the
+ * sign-in page (C102). Protected pages offer to try again.
+ */
 export function useUser() {
   return useQuery<User | null>({
     queryKey: ['user'],
@@ -35,12 +48,13 @@ export function useUser() {
       try {
         const { data } = await api.get('/me')
         return data.data as User
-      } catch {
-        return null
+      } catch (error) {
+        if (signedOutAnswer(error)) return null
+        throw error
       }
     },
     staleTime: 5 * 60 * 1000,
-    retry: false,
+    retry: 1,
   })
 }
 
@@ -125,15 +139,28 @@ export function useResetPassword() {
   })
 }
 
+/**
+ * Sign out. A session that had ended already counts as signed out (C102):
+ * «Cerrar sesión» did nothing then. A request that failed on the way did not
+ * sign anyone out, and says so: the session may still be open on this
+ * computer.
+ */
 export function useLogout() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async () => {
-      await api.post('/logout')
+      try {
+        await api.post('/logout')
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 401) return
+        throw error
+      }
     },
     onSuccess: () => {
       qc.setQueryData(['user'], null)
       qc.clear()
+      // Signed out on purpose: the sign-in page has nothing to explain.
+      forgetSessionEnded()
     },
   })
 }

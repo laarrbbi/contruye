@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from '@/lib/zod'
 import { isAxiosError } from 'axios'
 import { useLogin } from '@/api/auth'
+import { apiErrorMessage } from '@/api/orders'
 import { safeRedirect } from '@/lib/redirect'
 import { sessionEnded } from '@/lib/session'
 import { BoutonEnvoi, Champ, ChampSecret, Erreur } from './fields'
@@ -44,11 +45,13 @@ export function LoginForm({ onForgot, onRegister, active }: { onForgot: string; 
     })
   }
 
+  // The server's own words when it has them (too many attempts: how long to
+  // wait), in the reader's language; a generic line only when it said nothing.
   const serverError =
     login.isError && isAxiosError(login.error) && login.error.response?.status === 422
       ? t('auth.invalidCredentials')
       : login.isError
-        ? t('common.error')
+        ? (apiErrorMessage(login.error) ?? t('common.error'))
         : null
 
   return (

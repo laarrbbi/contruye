@@ -1,15 +1,14 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { isAxiosError } from 'axios'
+import { useWatchPosition } from '@/hooks/useWatchPosition'
 import { ArrowLeft, ArrowRight, Boxes, Calculator, ClipboardCheck, CircleCheck, Download, FileDown, Lock, Video } from 'lucide-react'
 import { useUser } from '@/api/auth'
 import {
   attachmentUrl,
   moduleFiles,
   reflexSheetUrl,
-  sendProgress,
   useLearn,
   useLessonContent,
   useModuleContent,
@@ -29,6 +28,8 @@ import { ModuleReference } from '@/components/player/ModuleReference'
 import { SectionTitle } from '@/components/player/SectionTitle'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { PageLoadFailed } from '@/components/LoadFailed'
+import { refusal } from '@/lib/refusal'
 import { ContentLanguageNote } from '@/components/player/ContentLanguageNote'
 import { moduleLabel } from '@/lib/modules'
 import { cn, formatDuration } from '@/lib/utils'
@@ -46,14 +47,12 @@ function LessonTextSkeleton() {
   )
 }
 
-const HEARTBEAT_INTERVAL_MS = 30_000
-
 export function PlayerPage() {
   const { slug, lessonId } = useParams<{ slug: string; lessonId?: string }>()
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { data: user } = useUser()
-  const { data, isLoading, isError, error } = useLearn(slug)
+  const { data, isLoading, error, refetch, isFetching } = useLearn(slug)
   const toggleComplete = useToggleComplete(slug)
   const checklists = useChecklists(slug)
   // Which modules have their 3D script: the lesson offers its steps in the 3D world.
@@ -117,46 +116,29 @@ export function PlayerPage() {
     [currentLesson?.id],
   )
 
-  // Heartbeat: persist the watch position every 30s while the lesson is open.
-  // Locked lessons never play, so they never heartbeat.
-  const heartbeatLessonId =
-    currentLesson && !currentLesson.is_locked && !currentLesson.is_completed ? currentLesson.id : null
-  useEffect(() => {
-    if (heartbeatLessonId == null || !currentLesson) return
-    const initialPosition = currentLesson.last_position_seconds ?? 0
-    const duration = currentLesson.duration_seconds
-    const startedAt = Date.now()
-
-    const timer = window.setInterval(() => {
-      const elapsed = Math.round((Date.now() - startedAt) / 1000)
-      const position = Math.min(initialPosition + elapsed, duration)
-      sendProgress(heartbeatLessonId, position).catch(() => {
-        // Heartbeats are best-effort; the next tick retries.
-      })
-    }, HEARTBEAT_INTERVAL_MS)
-
-    return () => window.clearInterval(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heartbeatLessonId])
+  // Where the video is, kept for the next visit: only a lesson with a video
+  // the student can play and has not finished (a finished one starts over).
+  const watchedLessonId =
+    currentLesson && !currentLesson.is_locked && !currentLesson.is_completed && currentLesson.has_video ? currentLesson.id : null
+  const onPosition = useWatchPosition(slug, watchedLessonId, startAt)
 
   if (isLoading) {
     return <PlayerSkeleton />
   }
 
-  if (isError || !data) {
-    const status = isAxiosError(error) ? error.response?.status : undefined
-    const notEnrolled = status === 403 || status === 404
+  // Only an outline that never loaded is an error page: a reload that fails
+  // keeps the lesson on screen. Anything but a refusal can be tried again (C107).
+  if (!data) {
+    const notEnrolled = refusal(error) !== undefined
     return (
-      <div className="container flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-        <Lock className="h-10 w-10 text-muted-foreground" aria-hidden />
-        <h1 className="titre text-2xl">{notEnrolled ? t('player.notEnrolled') : t('common.error')}</h1>
+      <PageLoadFailed title={notEnrolled ? t('player.notEnrolled') : undefined} error={error} onRetry={() => void refetch()} retrying={isFetching}>
         {/* Not enrolled: the sales page is the only way forward, so it is the primary action. */}
         <Button asChild variant={notEnrolled ? 'default' : 'outline'}>
           <Link to={notEnrolled ? `/cursos/${slug}` : '/dashboard'}>
             {notEnrolled ? t('player.goToCourse') : t('common.back')}
           </Link>
         </Button>
-      </div>
+      </PageLoadFailed>
     )
   }
 
@@ -229,6 +211,7 @@ export function PlayerPage() {
               lessonId={currentLesson.id}
               startAt={startAt}
               watermark={user?.email ?? null}
+              onPosition={onPosition}
             />
           ) : (
             /* Written content ships before the video is shot — say so

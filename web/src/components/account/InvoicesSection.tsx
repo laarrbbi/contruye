@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { FileDown } from 'lucide-react'
 import { useOrders } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Button } from '@/components/ui/button'
 import { intlLocale } from '@/lib/utils'
 import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
@@ -10,7 +11,7 @@ import { AccountPanel } from './AccountPanel'
 /** Every invoice issued to the student, newest first, each as its PDF. */
 export function InvoicesSection() {
   const { t, i18n } = useTranslation()
-  const { data: orders, isLoading } = useOrders()
+  const { data: orders, isLoading, isError, error, refetch, isFetching } = useOrders()
   const locale = intlLocale(i18n.language)
   // An invoice's date is its day in Madrid, wherever it is read.
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: BUSINESS_TIMEZONE })
@@ -26,6 +27,9 @@ export function InvoicesSection() {
     <AccountPanel title={t('account.invoices.title')} lead={t('account.invoices.lead')}>
       {isLoading ? (
         <p className="text-sm text-foreground/60">{t('common.loading')}</p>
+      ) : isError && !orders ? (
+        // Not "you have no invoices": the list did not arrive (C107).
+        <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
       ) : invoices.length === 0 ? (
         <p className="text-sm text-foreground/60">{t('account.invoices.empty')}</p>
       ) : (

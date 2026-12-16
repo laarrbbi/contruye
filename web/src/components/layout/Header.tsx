@@ -23,6 +23,7 @@ import {
 import { ConstruyeLogo } from '@/components/brand/ConstruyeMark'
 import { Button } from '@/components/ui/button'
 import { useLogout, useUser } from '@/api/auth'
+import { apiErrorMessage } from '@/api/orders'
 import { usePublicAssistant } from '@/api/assistant'
 import { LOCALES, LOCALE_NAMES, isRtl, setLocale, type Locale } from '@/i18n'
 import { ASSISTANT_PATH, DATA_CENTERS_PATH, NEWS_PATH, SOLAR_CALCULATOR_PATH, isPublicPage, localizedPath, splitLocalePath } from '@/i18n/paths'
@@ -368,6 +369,13 @@ export function Header() {
           )}
         </div>
       </div>
+      {/* «Cerrar sesión» that did not reach the server: the session may still
+          be open on this computer, so it is said, not passed over (C102). */}
+      {logout.isError && (
+        <p role="alert" className="border-t border-destructive/30 bg-destructive/10 px-4 py-2 text-center text-sm text-destructive">
+          {apiErrorMessage(logout.error) ?? t('nav.logoutFailed')}
+        </p>
+      )}
     </header>
   )
 }

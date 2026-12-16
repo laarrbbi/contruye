@@ -71,9 +71,14 @@ it('grades on the server, keeps the attempt, and then shows the right answers', 
     $attempt = QuizAttempt::query()->findOrFail($attemptId);
     expect($attempt->score)->toBe(3)->and($attempt->submitted_at)->not->toBeNull();
 
-    // One submission per attempt.
-    $this->actingAs($student)->postJson("/api/quiz-attempts/{$attemptId}/submit", ['answers' => ['1' => 'B']])
-        ->assertStatus(409);
+    // One submission per attempt. A second sheet (the answer to the first
+    // was lost on the way, or another tab sent it) is refused with the
+    // grading on record, the first sheet's.
+    $again = $this->actingAs($student)->postJson("/api/quiz-attempts/{$attemptId}/submit", ['answers' => ['1' => 'B']])
+        ->assertStatus(409)
+        ->assertJsonPath('message', __('This attempt has already been submitted.'))
+        ->json('data');
+    expect($again)->toBe($result);
 
     // The player shows the result on the module.
     $module = collect($this->actingAs($student)->getJson("/api/courses/{$owned->course->slug}/learn")->json('data.modules'))
@@ -154,6 +159,14 @@ it('times the final exam, resumes it on reload, and never reveals its key', func
         ->and($response->json('data'))->not->toHaveKey('results')
         ->and($response->getContent())->not->toContain('is_correct')
         ->and($response->getContent())->not->toContain('correct_answer');
+
+    // Sent again: refused with the same score, and still nothing more.
+    $again = $this->actingAs($student)->postJson("/api/quiz-attempts/{$resumed['id']}/submit", [
+        'answers' => ['1' => 'A', '2' => 'A', '3' => 'A', '4' => 'A'],
+    ])->assertStatus(409);
+    expect($again->json('data'))->toBe($response->json('data'))
+        ->and($again->getContent())->not->toContain('is_correct')
+        ->and($again->getContent())->not->toContain('correct_answer');
 });
 
 it('lets the exam be taken again only a day after the last start, and not once passed', function () {

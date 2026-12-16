@@ -14,6 +14,7 @@
     "login": "Se connecter",
     "register": "Créer un compte",
     "logout": "Se déconnecter",
+    "logoutFailed": "La déconnexion a échoué. Vérifiez votre connexion et réessayez.",
     "modules": "modules",
     "registerShort": "S'inscrire",
     "main": "Navigation principale",
@@ -97,6 +98,7 @@
     "durationHM": "{{h}} h {{m}} min",
     "durationM": "{{m}} min",
     "loadFailed": "Impossible de charger vos données. Vérifiez votre connexion.",
+    "notLoaded": "Le chargement a échoué. Vérifiez votre connexion et réessayez.",
     "retry": "Réessayer"
   },
   "footer": {
@@ -1576,6 +1578,7 @@
     "incorrect": "Incorrecte",
     "incorrectWithAnswer": "Incorrecte. La bonne réponse est la {{answer}}.",
     "submit": "Envoyer les réponses",
+    "sendFailed": "Vos réponses n'ont pas pu être envoyées. Vérifiez votre connexion et appuyez de nouveau sur le bouton : aucune n'a été perdue.",
     "history": "Tentatives précédentes"
   },
   "exam": {
@@ -1588,7 +1591,9 @@
     "startHint": "Le chronomètre démarre quand vous appuyez sur le bouton et continue même si vous fermez la page. Au bout de {{minutes}} minutes, vos réponses sont envoyées automatiquement.",
     "start": "Commencer l'examen",
     "timeLeft": "Temps restant",
-    "submit": "Envoyer l'examen"
+    "submit": "Envoyer l'examen",
+    "autoSending": "Le temps est écoulé : envoi de vos réponses…",
+    "autoRetrying": "Vos réponses n'ont pas encore pu être envoyées. Nous réessayons dans quelques secondes : ne fermez pas et ne rechargez pas cette page."
   },
   "documents": {
     "navTitle": "Documents de la formation",
@@ -2031,6 +2036,7 @@
       "unsubscribed": "Vous êtes désinscrit",
       "unsubscribedBody": "Vous ne recevrez plus la newsletter à {{email}}. Vous pouvez vous réinscrire quand vous voulez.",
       "invalid": "Ce lien n'est plus valide.",
+      "failed": "L'opération n'a pas pu aboutir. Vérifiez votre connexion et réessayez.",
       "back": "Retour à l'accueil"
     }
   },

@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { isAxiosError } from 'axios'
 import { Download, FileText, Lock } from 'lucide-react'
 import { useUser } from '@/api/auth'
 import { courseFileUrl, useCourseDocument, useLearn, useProvinceDirectory, type CourseDocument, type LearnData } from '@/api/learn'
 import { provinceLabel, useProvinces } from '@/api/provinces'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { apiErrorMessage } from '@/api/orders'
+import { PageLoadFailed } from '@/components/LoadFailed'
+import { refusal } from '@/lib/refusal'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { OfficialLinks } from '@/components/legal/OfficialLinks'
 import { ContentLanguageNote } from '@/components/player/ContentLanguageNote'
@@ -112,16 +114,31 @@ export function CourseDocumentPage() {
 
   if (learn.isLoading || document.isLoading) return <PlayerSkeleton />
 
-  if (!learn.data || document.isError || !document.data) {
-    const status = isAxiosError(document.error) ? document.error.response?.status : undefined
+  // Only a page that never loaded is an error page; a refusal says what it
+  // is, anything else can be tried again (C107).
+  if (!learn.data || !document.data) {
+    const refused = refusal(learn.error, document.error)
+    const title = refusal(learn.error)
+      ? t('player.notEnrolled')
+      : refused === 403
+        ? t('documents.locked')
+        : refused === 404
+          ? (apiErrorMessage(document.error) ?? t('common.error'))
+          : undefined
     return (
-      <div className="container flex min-h-[50vh] flex-col items-center justify-center gap-4 text-center">
-        <Lock className="h-10 w-10 text-muted-foreground" aria-hidden />
-        <h1 className="titre text-2xl">{status === 403 ? t('documents.locked') : t('common.error')}</h1>
+      <PageLoadFailed
+        title={title}
+        error={learn.data ? document.error : learn.error}
+        onRetry={() => {
+          if (!learn.data) void learn.refetch()
+          if (!document.data) void document.refetch()
+        }}
+        retrying={learn.isFetching || document.isFetching}
+      >
         <Button asChild variant="outline">
           <Link to={slug ? `/learn/${slug}` : '/dashboard'}>{t('common.back')}</Link>
         </Button>
-      </div>
+      </PageLoadFailed>
     )
   }
 

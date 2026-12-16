@@ -144,24 +144,45 @@ class QuizController extends Controller
         });
 
         if ($graded === null) {
-            abort(409, __('This attempt has already been submitted.'));
+            // Graded already: the answer to the first sheet was lost on the
+            // way, or another tab or device sent the same attempt. The
+            // refusal carries the grading on record, as the first answer did.
+            $recorded = $attempt->refresh();
+
+            return response()->json([
+                'message' => __('This attempt has already been submitted.'),
+                'data' => $this->gradedSheet($user, $quiz, $recorded, $recorded->answers ?? []),
+            ], 409);
         }
 
         if ($late) {
             throw ValidationException::withMessages(['answers' => [__('The time for this exam is over. The attempt has been closed.')]]);
         }
 
+        return response()->json(['data' => $this->gradedSheet($user, $quiz, $graded, $answers)]);
+    }
+
+    /**
+     * A graded attempt as its student reads it. The exam's sheet comes back
+     * as a score: which answers were right is the key, one attempt at a time
+     * (constitution III). A module quiz is for learning: every answer and the
+     * right one.
+     *
+     * @param  array<int|string, string|null>  $answers
+     * @return array<string, mixed>
+     */
+    private function gradedSheet(User $user, Quiz $quiz, QuizAttempt $graded, array $answers): array
+    {
         if ($quiz->isFinal()) {
-            // The exam's sheet comes back as a score. Which answers were
-            // right is the key, one attempt at a time (constitution III).
-            return response()->json(['data' => [
+            return [
                 ...$this->attemptMeta($graded),
                 'next_attempt_at' => $graded->passed ? null : $this->nextExamAttemptAt($user, $quiz)?->toIso8601String(),
-            ]]);
+            ];
         }
 
-        // A module quiz is for learning: every answer and the right one.
-        return response()->json(['data' => [
+        $key = $quiz->answerKey();
+
+        return [
             ...$this->attemptMeta($graded),
             'results' => array_map(fn (int $number, string $letter) => [
                 'numero' => $number,
@@ -169,7 +190,7 @@ class QuizController extends Controller
                 'is_correct' => ($answers[$number] ?? $answers[(string) $number] ?? null) === $letter,
                 'correct_answer' => $letter,
             ], array_keys($key), $key),
-        ]]);
+        ];
     }
 
     /**

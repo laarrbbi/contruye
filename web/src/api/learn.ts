@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, API_URL } from './client'
 
 export interface LearnAttachment {
@@ -233,12 +233,42 @@ export interface ProgressResponse {
   is_completed: boolean
 }
 
-/** Heartbeat: persist the furthest watched position for a lesson. */
-export async function sendProgress(lessonId: number, positionSeconds: number) {
-  const { data } = await api.post(`/lessons/${lessonId}/progress`, {
-    position_seconds: positionSeconds,
-  })
+/**
+ * Store where the lesson's video is, to resume it there (`lib/watchPosition`).
+ * `keepalive`: sent as the page goes away, so the browser finishes the request.
+ */
+export async function sendProgress(lessonId: number, positionSeconds: number, keepalive = false) {
+  const { data } = await api.post(
+    `/lessons/${lessonId}/progress`,
+    { position_seconds: positionSeconds },
+    keepalive ? { adapter: 'fetch', fetchOptions: { keepalive: true } } : undefined,
+  )
   return data.data as ProgressResponse
+}
+
+/**
+ * The stored position into the cached outline, so a lesson visited again in
+ * the same visit resumes there: it resumed at the position of when the
+ * outline was loaded, and the next heartbeat stored that older one (C103).
+ */
+export function rememberPosition(qc: QueryClient, slug: string | undefined, progress: ProgressResponse) {
+  qc.setQueryData<LearnData>(['learn', slug], (old) =>
+    old
+      ? {
+          ...old,
+          modules: old.modules.map((module) =>
+            module.lessons.some((lesson) => lesson.id === progress.lesson_id)
+              ? {
+                  ...module,
+                  lessons: module.lessons.map((lesson) =>
+                    lesson.id === progress.lesson_id ? { ...lesson, last_position_seconds: progress.last_position_seconds } : lesson,
+                  ),
+                }
+              : module,
+          ),
+        }
+      : old,
+  )
 }
 
 /**

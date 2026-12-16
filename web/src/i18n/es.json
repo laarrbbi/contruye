@@ -14,6 +14,7 @@
     "login": "Iniciar sesión",
     "register": "Crear una cuenta",
     "logout": "Cerrar sesión",
+    "logoutFailed": "No se ha podido cerrar la sesión. Comprueba tu conexión e inténtalo de nuevo.",
     "modules": "módulos",
     "registerShort": "Registrarse",
     "main": "Navegación principal",
@@ -97,6 +98,7 @@
     "durationHM": "{{h}} h {{m}} min",
     "durationM": "{{m}} min",
     "loadFailed": "No se han podido cargar tus datos. Comprueba tu conexión.",
+    "notLoaded": "No se ha podido cargar. Comprueba tu conexión e inténtalo de nuevo.",
     "retry": "Reintentar"
   },
   "footer": {
@@ -1576,6 +1578,7 @@
     "incorrect": "Incorrecta",
     "incorrectWithAnswer": "Incorrecta. La correcta es la {{answer}}.",
     "submit": "Enviar respuestas",
+    "sendFailed": "No se han podido enviar tus respuestas. Comprueba tu conexión y vuelve a pulsar el botón: no se ha perdido ninguna.",
     "history": "Intentos anteriores"
   },
   "exam": {
@@ -1588,7 +1591,9 @@
     "startHint": "El reloj empieza al pulsar el botón y sigue corriendo aunque cierres la página. A los {{minutes}} minutos, tus respuestas se envían solas.",
     "start": "Empezar el examen",
     "timeLeft": "Tiempo restante",
-    "submit": "Enviar el examen"
+    "submit": "Enviar el examen",
+    "autoSending": "Se ha acabado el tiempo: enviando tus respuestas…",
+    "autoRetrying": "Tus respuestas todavía no se han podido enviar. Lo intentamos de nuevo en unos segundos: no cierres ni recargues esta página."
   },
   "documents": {
     "navTitle": "Documentos del curso",
@@ -2031,6 +2036,7 @@
       "unsubscribed": "Te has dado de baja",
       "unsubscribedBody": "No volverás a recibir el boletín en {{email}}. Puedes suscribirte de nuevo cuando quieras.",
       "invalid": "Este enlace ya no es válido.",
+      "failed": "No se ha podido completar. Comprueba tu conexión e inténtalo de nuevo.",
       "back": "Volver al inicio"
     }
   },

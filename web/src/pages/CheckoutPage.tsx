@@ -200,6 +200,13 @@ export function CheckoutPage() {
     setCouponInput('')
   }
 
+  // Typing another code (or none) withdraws the one tried: «Pagar» never
+  // sends a code the field no longer shows, and a refused code can go.
+  const editCoupon = (value: string) => {
+    setCouponInput(value)
+    if (coupon !== undefined && value.trim() !== coupon) setCoupon(undefined)
+  }
+
   const submit = () => {
     if (!course) return
     const payload: CheckoutPayload = {
@@ -283,12 +290,16 @@ export function CheckoutPage() {
   const showTierHint = nextTier !== null && nextTier.min_modules <= purchasableCount
 
   // Coupon feedback: the quote endpoint silently drops invalid coupons
-  // (coupon_code comes back null), while 422s carry a field error.
+  // (coupon_code comes back null), while 422s carry a field error. It is
+  // judged on the quote for this very code: once the typing has settled and
+  // not on the previous quote kept on screen meanwhile, which made every good
+  // code read «no válido» for a moment. The server finds a code whatever its
+  // case and answers with it as stored («bienvenida10» is BIENVENIDA10).
+  const quoteSettled = debouncedPayload === quotePayload && !quoteQuery.isFetching && !quoteQuery.isPlaceholderData
   const couponFieldError = apiFieldError(quoteQuery.error, 'coupon_code') ?? apiFieldError(checkout.error, 'coupon_code')
-  const couponRejected =
-    coupon !== undefined && quote !== undefined && !quoteQuery.isFetching && quote.coupon_code !== coupon
+  const couponRejected = coupon !== undefined && quote !== undefined && quoteSettled && quote.coupon_code === null
   const couponError = couponFieldError ?? (couponRejected ? t('checkout.coupon.invalid') : undefined)
-  const couponApplied = coupon !== undefined && quote !== undefined && quote.coupon_code === coupon
+  const couponApplied = coupon !== undefined && quote !== undefined && quoteSettled && quote.coupon_code !== null
 
   const moduleIdsError = apiFieldError(quoteQuery.error, 'module_ids') ?? apiFieldError(checkout.error, 'module_ids')
   const methodError = apiFieldError(quoteQuery.error, 'method')
@@ -664,10 +675,11 @@ export function CheckoutPage() {
                     <p className="text-sm text-success">
                       {t('checkout.coupon.applied', { code: quote.coupon_code })}
                     </p>
+                    {/* 40px to a finger; its margins keep the box as high as it was. */}
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 shrink-0"
+                      className="-my-1.5 -me-2 h-10 w-10 shrink-0"
                       onClick={removeCoupon}
                       aria-label={t('checkout.coupon.remove')}
                     >
@@ -678,7 +690,7 @@ export function CheckoutPage() {
                   <div className="flex gap-2">
                     <Input
                       value={couponInput}
-                      onChange={(e) => setCouponInput(e.target.value)}
+                      onChange={(e) => editCoupon(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault()
@@ -687,11 +699,17 @@ export function CheckoutPage() {
                       }}
                       placeholder={t('checkout.coupon.placeholder')}
                       aria-label={t('checkout.coupon.label')}
-                      className="h-9"
                     />
-                    <Button variant="outline" size="sm" onClick={applyCoupon} disabled={!couponInput.trim()}>
-                      {t('checkout.coupon.apply')}
-                    </Button>
+                    {coupon !== undefined ? (
+                      // A code tried and not (yet) applied can always be taken out.
+                      <Button variant="outline" size="icon" className="shrink-0" onClick={removeCoupon} aria-label={t('checkout.coupon.remove')}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" className="h-10" onClick={applyCoupon} disabled={!couponInput.trim()}>
+                        {t('checkout.coupon.apply')}
+                      </Button>
+                    )}
                   </div>
                 )}
                 {couponError && <p className="text-sm text-destructive">{couponError}</p>}

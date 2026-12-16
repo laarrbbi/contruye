@@ -128,7 +128,11 @@ makes that work lives in `docker/mysql-test/`.
   is linked in the browser from `web/src/content/legal-links.json`: `php artisan legal:export-web`.
 - Quizzes and the final exam are graded in `QuizController`; answers never go out before a
   submission, the exam's key never does: its sheet comes back as a score only, a new attempt
-  waits `curso.exam_retry_hours` (24) from the last start, and none once passed.
+  waits `curso.exam_retry_hours` (24) from the last start, and none once passed. A sheet sent
+  again (its answer lost on the way, another tab) is refused with 409 carrying the grading on
+  record (`gradedSheet`; the exam's, again, as a score only). The page keeps the student's letters
+  on the device until the attempt is graded (`web/src/lib/quiz.ts`), and the exam's sheet, closed
+  at 0:00, is sent again while the connection fails, within the server's grace.
 - The course text never leaves in one response: `/learn` is the outline, each lesson's and
   module's text comes from `LearnContentController`, metered per student (`MeterCourseContent`,
   alias `content`, on every route that serves material) and marked with the reader's invisible
@@ -221,7 +225,10 @@ makes that work lives in `docker/mysql-test/`.
   `PlaybackController` hands a name out only behind the lesson's gate, so no film is at an address
   anyone can guess, and a name handed out stops working at the next deploy. `web/public` holds no
   lesson film (`LessonFilmsTest`). Played by `VideoPlayer` with a speed selector (0.75–2×) and a
-  subtitles switch, both remembered on the device. `PreviewVideoSeeder` puts each film of the
+  subtitles switch, both remembered on the device. Where the student is comes from the player
+  (`hooks/useWatchPosition`, `lib/watchPosition.ts`; Bunny's embed through player.js): stored
+  every 30 s while it plays, on pause, on leaving the page, 0 at the end, nothing while it stands
+  still, and the lesson resumes there. `PreviewVideoSeeder` puts each film of the
   package's index (`videos.json`; Modules 1 and 2: 1.1–1.4 and 2.1–2.5) on the lesson its heading
   names; the lesson stores the film's name in the package (`CONSTRUYE_M1_L1.1`).
 - The newsletter (`NewsletterSubscriber`, `NewsletterController`): double opt-in (the e-mail's link
@@ -297,7 +304,9 @@ makes that work lives in `docker/mysql-test/`.
   generic message in the reader's language (`App\Support\ErrorMessages`, the language read again
   for what is refused before `SetLocale`); the app's own messages pass untouched. The SPA retries a
   419 once with a new token, and a 401 shows the reader signed out: a protected page sends them to
-  the sign-in page, which says the session ended, and back (`web/src/lib/session.ts`).
+  the sign-in page, which says the session ended, and back (`web/src/lib/session.ts`). A page whose
+  data did not load says so with «Reintentar» (`components/LoadFailed`), and says the server's
+  refusal instead when it is one (a 403 or 404, `lib/refusal.ts`), which trying again does not change.
 - The 7 templates included (package v5, `plantillas_pequenas/indice.json`): the 5 of CONSTRUYE and
   the professional's 2 in Module 1, on its «Plantilla» page under Plantilla 1: the «números gordos»
   (calculator and Excel) and the land management database (`base_datos_suelo.xlsx`, a download,

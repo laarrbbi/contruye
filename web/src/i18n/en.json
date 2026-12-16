@@ -14,6 +14,7 @@
     "login": "Sign in",
     "register": "Create an account",
     "logout": "Sign out",
+    "logoutFailed": "You could not be signed out. Check your connection and try again.",
     "modules": "modules",
     "registerShort": "Sign up",
     "main": "Main navigation",
@@ -97,6 +98,7 @@
     "durationHM": "{{h}} h {{m}} min",
     "durationM": "{{m}} min",
     "loadFailed": "Your data could not be loaded. Check your connection.",
+    "notLoaded": "This could not be loaded. Check your connection and try again.",
     "retry": "Retry"
   },
   "footer": {
@@ -1576,6 +1578,7 @@
     "incorrect": "Wrong",
     "incorrectWithAnswer": "Wrong. The right answer is {{answer}}.",
     "submit": "Send answers",
+    "sendFailed": "Your answers could not be sent. Check your connection and press the button again: none of them has been lost.",
     "history": "Earlier attempts"
   },
   "exam": {
@@ -1588,7 +1591,9 @@
     "startHint": "The clock starts when you press the button and keeps running if you close the page. After {{minutes}} minutes, your answers are sent on their own.",
     "start": "Start the exam",
     "timeLeft": "Time left",
-    "submit": "Send the exam"
+    "submit": "Send the exam",
+    "autoSending": "Time is up: sending your answers…",
+    "autoRetrying": "Your answers could not be sent yet. We will try again in a few seconds: do not close or reload this page."
   },
   "documents": {
     "navTitle": "Course documents",
@@ -2031,6 +2036,7 @@
       "unsubscribed": "You have unsubscribed",
       "unsubscribedBody": "You will not receive the newsletter at {{email}} again. You can subscribe again whenever you like.",
       "invalid": "This link is not valid any more.",
+      "failed": "This could not be completed. Check your connection and try again.",
       "back": "Back to the home page"
     }
   },

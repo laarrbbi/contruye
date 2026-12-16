@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { LogOut, Monitor, Smartphone } from 'lucide-react'
 import { useCloseOtherSessions, useCloseSession, useDeviceSessions, useUpdatePassword, type DeviceSession } from '@/api/account'
 import { useLogout } from '@/api/auth'
-import { apiFieldError } from '@/api/orders'
+import { apiErrorMessage, apiFieldError } from '@/api/orders'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { intlLocale } from '@/lib/utils'
@@ -134,10 +134,20 @@ function DevicesPanel() {
         </ul>
       )}
       <div className="mt-6 border-t border-foreground/10 pt-5">
-        <Button variant="ghost" className="-ms-3" onClick={() => logout.mutate(undefined, { onSuccess: () => navigate('/') })}>
+        <Button
+          variant="ghost"
+          className="-ms-3"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate(undefined, { onSuccess: () => navigate('/') })}
+        >
           <LogOut className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
           {t('account.security.logout')}
         </Button>
+        {logout.isError && (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            {apiErrorMessage(logout.error) ?? t('nav.logoutFailed')}
+          </p>
+        )}
       </div>
     </AccountPanel>
   )
