@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Models\TemplateReferenceValue;
 use App\Models\User;
 use App\Support\Financials\TemplateCatalog;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -208,7 +209,10 @@ class ReferenceValues
                     'key' => self::key($c->template, $c->sheet, $c->cell),
                     'label' => $items[self::key($c->template, $c->sheet, $c->cell)]['label'] ?? $c->cell,
                     'old_value' => (float) $c->old_value, 'new_value' => (float) $c->new_value,
-                    'by' => $c->user_name, 'at' => $c->created_at,
+                    // The instant with its zone (stored in UTC), as the legal
+                    // parameters' history: a bare «Y-m-d H:i:s» was read by the
+                    // browser as local time, one or two hours early in Spain.
+                    'by' => $c->user_name, 'at' => $c->created_at ? Carbon::parse($c->created_at, 'UTC')->toIso8601String() : null,
                 ])->all(),
         ];
     }

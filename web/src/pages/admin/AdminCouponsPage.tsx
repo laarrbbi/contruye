@@ -16,16 +16,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import {
   useAdminCoupons,
   useCreateCoupon,
   useDeleteCoupon,
@@ -33,7 +23,12 @@ import {
   type AdminCoupon,
   type CouponPayload,
 } from '@/api/admin'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { applyServerErrors, formatDate, toDateInputValue } from './lib'
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+
+/** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
+const COUPON_FIELDS = ['code', 'percent_off', 'max_uses', 'expires_at']
 
 interface CouponFormValues {
   code: string
@@ -77,7 +72,7 @@ function CouponFormDialog({
     handleSubmit,
     reset,
     setError,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CouponFormValues>({ defaultValues: emptyValues })
 
   useEffect(() => {
@@ -88,6 +83,7 @@ function CouponFormDialog({
   }, [open, coupon, reset])
 
   const isPending = createCoupon.isPending || updateCoupon.isPending
+  const { requestClose, prompt } = useDiscardGuard(isDirty, () => onOpenChange(false))
 
   const onSubmit = (values: CouponFormValues) => {
     setGenericError(null)
@@ -100,7 +96,7 @@ function CouponFormDialog({
     const options = {
       onSuccess: () => onOpenChange(false),
       onError: (error: unknown) => {
-        setGenericError(applyServerErrors(error, setError, t('common.error')))
+        setGenericError(applyServerErrors(error, setError, t('common.error'), undefined, COUPON_FIELDS))
       },
     }
     if (coupon) {
@@ -111,7 +107,7 @@ function CouponFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !isPending && requestClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{coupon ? t('admin.coupons.form.editTitle') : t('admin.coupons.form.createTitle')}</DialogTitle>
@@ -176,7 +172,7 @@ function CouponFormDialog({
           {genericError && <p className="text-sm text-destructive">{genericError}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={isPending}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isPending}>
@@ -184,6 +180,7 @@ function CouponFormDialog({
             </Button>
           </DialogFooter>
         </form>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -314,30 +311,12 @@ export function AdminCouponsPage() {
 
       <CouponFormDialog open={dialogOpen} coupon={editingCoupon} onOpenChange={setDialogOpen} />
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('admin.coupons.deleteConfirm', { code: deleteTarget?.code ?? '' })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteCoupon.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteCoupon.isPending}
-              onClick={(event) => {
-                event.preventDefault()
-                if (!deleteTarget) return
-                deleteCoupon.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) })
-              }}
-            >
-              {deleteCoupon.isPending ? t('common.loading') : t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        description={t('admin.coupons.deleteConfirm', { code: deleteTarget?.code ?? '' })}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? deleteCoupon.mutateAsync(deleteTarget.id) : Promise.resolve())}
+      />
     </div>
   )
 }

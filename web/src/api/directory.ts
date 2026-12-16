@@ -105,15 +105,20 @@ export function useSetCompanyVisibility() {
   })
 }
 
-/** Show or hide every company the filter finds. */
+/**
+ * Show or hide every company the filter finds. `expected` is how many the
+ * admin saw it find and confirmed: the server refuses (409) when the filter
+ * finds another number.
+ */
 export function useBulkCompanyVisibility() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ filters, is_visible }: { filters: AdminCompanyFilters; is_visible: boolean }) => {
+    mutationFn: async ({ filters, is_visible, expected }: { filters: AdminCompanyFilters; is_visible: boolean; expected: number }) => {
       // The whole filter, never the page: every company it finds changes.
       const rest = { ...filters, page: undefined }
-      return (await api.post('/admin/companies/visibility', { ...params(rest), is_visible })).data as { data: { updated: number } }
+      return (await api.post('/admin/companies/visibility', { ...params(rest), is_visible, expected })).data as { data: { updated: number } }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'companies'] }),
+    // Refused or not, the list shows what the filter finds now.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin', 'companies'] }),
   })
 }

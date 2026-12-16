@@ -29,6 +29,8 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
+import { formChanged } from '@/lib/forms'
 
 /** Spanish IVA rates: general, reducido, superreducido, exento. */
 const IVA_RATES = [21, 10, 4, 0] as const
@@ -65,6 +67,8 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
 
   const editing = target?.invoice ?? null
   const [form, setForm] = useState<InvoicePayload>({ buyer_name: '', buyer_address: '', iva_rate: 21 })
+  // What the form was opened with: closing asks first once it differs.
+  const [opened, setOpened] = useState<InvoicePayload>(form)
   const [error, setError] = useState<string | null>(null)
   // Per field, under the field: one line at the bottom of a long form did not
   // say which of the two required fields was empty.
@@ -73,17 +77,20 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
   useEffect(() => {
     if (target === null) return
     setError(null)
-    setForm({
+    const initial: InvoicePayload = {
       buyer_name: editing?.buyer_name ?? target.defaultBuyerName ?? '',
       buyer_address: editing?.buyer_address ?? target.defaultBuyerAddress ?? '',
       buyer_nif: editing?.buyer_nif ?? target.defaultBuyerNif ?? '',
       iva_rate: editing?.iva_rate ?? 21,
       notes: editing?.notes ?? '',
-    })
+    }
+    setForm(initial)
+    setOpened(initial)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target?.orderId, editing?.id])
 
   const pending = create.isPending || update.isPending
+  const { requestClose, prompt } = useDiscardGuard(formChanged(form, opened), onClose)
   const settingsBlocked = !editing && settings.data !== undefined && !settings.data.complete
 
   const set = (field: keyof InvoicePayload) => (value: string) => {
@@ -139,7 +146,7 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
   )
 
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && !pending && onClose()}>
+    <Dialog open={target !== null} onOpenChange={(open) => !open && !pending && requestClose()}>
       <DialogContent className="max-h-[85dvh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
@@ -236,7 +243,7 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
             {error && <p className="text-sm text-destructive">{error}</p>}
 
             <DialogFooter>
-              <Button variant="outline" onClick={onClose} disabled={pending}>
+              <Button variant="outline" onClick={requestClose} disabled={pending}>
                 {t('common.cancel')}
               </Button>
               <Button onClick={submit} disabled={pending}>
@@ -249,6 +256,7 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
             </DialogFooter>
           </div>
         )}
+        {prompt}
       </DialogContent>
     </Dialog>
   )

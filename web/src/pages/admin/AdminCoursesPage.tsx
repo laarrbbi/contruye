@@ -18,16 +18,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -46,8 +36,9 @@ import {
   type CoursePayload,
   type CourseStatus,
 } from '@/api/admin'
-import { apiErrorMessage } from '@/api/orders'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { applyServerErrors, formatDate } from './lib'
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 
 interface CourseFormValues {
   title_es: string
@@ -58,6 +49,9 @@ interface CourseFormValues {
   price_eur: string
   status: CourseStatus
 }
+
+/** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
+const COURSE_FIELDS = ['title_es', 'title_en', 'description_es', 'description_en', 'slug', 'price_eur', 'status']
 
 const emptyValues: CourseFormValues = {
   title_es: '',
@@ -101,7 +95,7 @@ function CourseFormDialog({
     control,
     reset,
     setError,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CourseFormValues>({ defaultValues: emptyValues })
 
   useEffect(() => {
@@ -112,6 +106,7 @@ function CourseFormDialog({
   }, [open, course, reset])
 
   const isPending = createCourse.isPending || updateCourse.isPending
+  const { requestClose, prompt } = useDiscardGuard(isDirty, () => onOpenChange(false))
 
   const onSubmit = (values: CourseFormValues) => {
     setGenericError(null)
@@ -130,7 +125,7 @@ function CourseFormDialog({
     const options = {
       onSuccess: () => onOpenChange(false),
       onError: (error: unknown) => {
-        setGenericError(applyServerErrors(error, setError, t('common.error')))
+        setGenericError(applyServerErrors(error, setError, t('common.error'), undefined, COURSE_FIELDS))
       },
     }
 
@@ -148,7 +143,7 @@ function CourseFormDialog({
     message ? <p className="text-sm text-destructive">{message}</p> : null
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !isPending && requestClose()}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{course ? t('admin.courses.form.editTitle') : t('admin.courses.form.createTitle')}</DialogTitle>
@@ -261,7 +256,7 @@ function CourseFormDialog({
           {genericError && <p className="text-sm text-destructive">{genericError}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={isPending}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isPending}>
@@ -269,6 +264,7 @@ function CourseFormDialog({
             </Button>
           </DialogFooter>
         </form>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -283,8 +279,6 @@ export function AdminCoursesPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingCourse, setEditingCourse] = useState<AdminCourse | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AdminCourse | null>(null)
-  // The server's reason when it keeps the course (one already sold): the dialog stays open and says it.
-  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const openCreate = () => {
     setEditingCourse(null)
@@ -294,14 +288,6 @@ export function AdminCoursesPage() {
   const openEdit = (course: AdminCourse) => {
     setEditingCourse(course)
     setDialogOpen(true)
-  }
-
-  const confirmDelete = () => {
-    if (!deleteTarget) return
-    deleteCourse.mutate(deleteTarget.id, {
-      onSuccess: () => setDeleteTarget(null),
-      onError: (error) => setDeleteError(apiErrorMessage(error) ?? t('common.error')),
-    })
   }
 
   return (
@@ -392,10 +378,7 @@ export function AdminCoursesPage() {
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                               className="text-destructive focus:text-destructive"
-                              onClick={() => {
-                                setDeleteError(null)
-                                setDeleteTarget(course)
-                              }}
+                              onClick={() => setDeleteTarget(course)}
                             >
                               <Trash2 className="h-4 w-4" />
                               {t('common.delete')}
@@ -414,36 +397,14 @@ export function AdminCoursesPage() {
 
       <CourseFormDialog open={dialogOpen} course={editingCourse} onOpenChange={setDialogOpen} />
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('admin.courses.deleteConfirm', {
-                title: ((i18n.language === 'en' && deleteTarget?.title_en) || deleteTarget?.title_es) ?? '',
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {deleteError && (
-            <p role="alert" className="text-sm text-destructive">
-              {deleteError}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteCourse.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteCourse.isPending || deleteError !== null}
-              onClick={(event) => {
-                event.preventDefault()
-                confirmDelete()
-              }}
-            >
-              {deleteCourse.isPending ? t('common.loading') : t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        description={t('admin.courses.deleteConfirm', {
+          title: ((i18n.language === 'en' && deleteTarget?.title_en) || deleteTarget?.title_es) ?? '',
+        })}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? deleteCourse.mutateAsync(deleteTarget.id) : Promise.resolve())}
+      />
     </div>
   )
 }

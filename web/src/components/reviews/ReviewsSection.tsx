@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { formatDate } from '@/pages/admin/lib'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { StarPicker, StarRating } from './StarRating'
 import { cn, intlLocale } from '@/lib/utils'
 
@@ -46,6 +47,10 @@ function ReviewFormDialog({
   const [rating, setRating] = useState(initialRating)
   const [body, setBody] = useState(initialBody)
   const [error, setError] = useState<string | null>(null)
+  const { requestClose, prompt } = useDiscardGuard(
+    rating !== initialRating || body.trim() !== initialBody.trim(),
+    () => onOpenChange(false),
+  )
 
   // Re-seed from the student's existing review each time the dialog opens.
   useEffect(() => {
@@ -71,7 +76,7 @@ function ReviewFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !submit.isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !submit.isPending && requestClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t('reviews.form.title')}</DialogTitle>
@@ -105,13 +110,14 @@ function ReviewFormDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submit.isPending}>
+          <Button variant="outline" onClick={requestClose} disabled={submit.isPending}>
             {t('common.cancel')}
           </Button>
           <Button onClick={send} disabled={submit.isPending}>
             {submit.isPending ? t('common.loading') : t('reviews.form.submit')}
           </Button>
         </DialogFooter>
+        {prompt}
       </DialogContent>
     </Dialog>
   )

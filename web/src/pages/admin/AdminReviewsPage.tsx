@@ -22,18 +22,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { StarRating } from '@/components/reviews/StarRating'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { formatDate } from './lib'
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 
 const ALL = 'all'
 const STATUSES: ReviewStatus[] = ['pending', 'approved', 'rejected']
@@ -54,14 +46,17 @@ function RejectDialog({
   const { t } = useTranslation()
   const moderate = useModerateReview()
   const [note, setNote] = useState('')
+  const { requestClose, prompt } = useDiscardGuard(note.trim() !== '', () => {
+    setNote('')
+    onOpenChange(false)
+  })
 
   return (
     <Dialog
       open={review !== null}
       onOpenChange={(next) => {
         if (moderate.isPending) return
-        if (!next) setNote('')
-        onOpenChange(next)
+        if (!next) requestClose()
       }}
     >
       <DialogContent>
@@ -80,7 +75,7 @@ function RejectDialog({
           />
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={moderate.isPending}>
+          <Button variant="outline" onClick={requestClose} disabled={moderate.isPending}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -102,6 +97,7 @@ function RejectDialog({
             {moderate.isPending ? t('common.loading') : t('admin.reviews.actions.reject')}
           </Button>
         </DialogFooter>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -277,28 +273,12 @@ export function AdminReviewsPage() {
 
       <RejectDialog review={rejectTarget} onOpenChange={(open) => !open && setRejectTarget(null)} />
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('admin.reviews.deleteConfirm')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={remove.isPending}
-              onClick={(event) => {
-                event.preventDefault()
-                if (!deleteTarget) return
-                remove.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) })
-              }}
-            >
-              {remove.isPending ? t('common.loading') : t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        description={t('admin.reviews.deleteConfirm')}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? remove.mutateAsync(deleteTarget.id) : Promise.resolve())}
+      />
     </div>
   )
 }

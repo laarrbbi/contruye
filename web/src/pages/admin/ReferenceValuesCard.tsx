@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { parseLocaleNumber } from '@/lib/sheet'
 import { cn, intlLocale } from '@/lib/utils'
+import { formatDateTime } from './lib'
 
 const UNIT: Record<ReferenceValue['type'], string> = { porcentaje: '%', importe: '€', superficie: 'm²', coeficiente: '×' }
 
@@ -73,7 +74,7 @@ export function ReferenceValuesCard({ reference }: { reference: ReferenceValuesV
     item.type === 'porcentaje'
       ? new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 4 }).format(value)
       : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(value)} ${UNIT[item.type]}`
-  const reviewed = reference.reviewed_at ? new Intl.DateTimeFormat(locale, { dateStyle: 'long' }).format(new Date(reference.reviewed_at)) : null
+  const reviewed = reference.reviewed_at ? formatDateTime(reference.reviewed_at, i18n.language, { dateStyle: 'long' }) : null
 
   const field = (item: ReferenceValue, label: string) => {
     const changed = (draft[item.key] ?? '') !== toText(item, item.package)
@@ -257,7 +258,7 @@ export function ReferenceValuesCard({ reference }: { reference: ReferenceValuesV
                   <span className="min-w-0">{change.label}</span>
                   <span className="tabular-nums text-muted-foreground">
                     {format(change.old_value)} → <strong className="text-foreground">{format(change.new_value)}</strong> · {change.by ?? '—'} ·{' '}
-                    {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(change.at))}
+                    {formatDateTime(change.at, i18n.language)}
                   </span>
                 </li>
               )

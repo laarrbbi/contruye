@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Search } from 'lucide-react'
 import { useAdminCompanies, useBulkCompanyVisibility, useSetCompanyVisibility, type AdminCompanyFilters } from '@/api/directory'
+import { apiErrorMessage } from '@/api/orders'
 import { provinceLabel, useProvinces } from '@/api/provinces'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,19 +25,34 @@ export function AdminCompaniesPage() {
   const [province, setProvince] = useState<number | null>(null)
   const [visible, setVisible] = useState<'0' | '1' | null>(null)
   const [page, setPage] = useState(1)
-  useEffect(() => setPage(1), [q, category, province, visible])
+  const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null)
+  useEffect(() => {
+    setPage(1)
+    setNotice(null)
+  }, [q, category, province, visible])
 
   const filters: AdminCompanyFilters = { q, category, province, visible, page }
-  const { data, isFetching } = useAdminCompanies(filters)
+  const { data, isFetching, isPlaceholderData } = useAdminCompanies(filters)
   const { data: provinces } = useProvinces()
   const setOne = useSetCompanyVisibility()
   const bulk = useBulkCompanyVisibility()
-  const [notice, setNotice] = useState<string | null>(null)
+  // «Mostrar/Ocultar todas» act on the count on screen, so only while the list
+  // is the filter's: not while it is refreshed for a new one (the previous
+  // filter's count still showed), nor while a search is still being typed.
+  const listIsCurrent = data !== undefined && !isFetching && !isPlaceholderData && search.trim() === q
 
   const applyAll = (is_visible: boolean) => {
-    const total = data?.meta.total ?? 0
+    if (!data || !listIsCurrent) return
+    const total = data.meta.total
     if (!window.confirm(t(is_visible ? 'admin.companies.confirmShow' : 'admin.companies.confirmHide', { total: total.toLocaleString() }))) return
-    bulk.mutate({ filters, is_visible }, { onSuccess: (r) => setNotice(t('admin.companies.updated', { total: r.data.updated.toLocaleString() })) })
+    setNotice(null)
+    bulk.mutate(
+      { filters, is_visible, expected: total },
+      {
+        onSuccess: (r) => setNotice({ text: t('admin.companies.updated', { total: r.data.updated.toLocaleString() }), failed: false }),
+        onError: (error) => setNotice({ text: apiErrorMessage(error) ?? t('common.error'), failed: true }),
+      },
+    )
   }
 
   return (
@@ -82,15 +98,19 @@ export function AdminCompaniesPage() {
             : t('common.loading')}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={!data?.meta.total || bulk.isPending} onClick={() => applyAll(true)}>
+          <Button variant="outline" size="sm" disabled={!listIsCurrent || !data?.meta.total || bulk.isPending} onClick={() => applyAll(true)}>
             <Eye className="h-4 w-4" /> {t('admin.companies.showAll')}
           </Button>
-          <Button variant="outline" size="sm" disabled={!data?.meta.total || bulk.isPending} onClick={() => applyAll(false)}>
+          <Button variant="outline" size="sm" disabled={!listIsCurrent || !data?.meta.total || bulk.isPending} onClick={() => applyAll(false)}>
             <EyeOff className="h-4 w-4" /> {t('admin.companies.hideAll')}
           </Button>
         </div>
       </div>
-      {notice && <p className="text-sm text-success">{notice}</p>}
+      {notice && (
+        <p role={notice.failed ? 'alert' : 'status'} className={notice.failed ? 'text-sm text-destructive' : 'text-sm text-success'}>
+          {notice.text}
+        </p>
+      )}
 
       <div className={isFetching ? 'opacity-60 transition-opacity' : undefined}>
         <Table>

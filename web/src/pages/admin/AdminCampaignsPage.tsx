@@ -26,17 +26,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { applyServerErrors, formatDate } from './lib'
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+
+/** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
+const CAMPAIGN_FIELDS = ['label_es', 'percent_off', 'starts_at', 'ends_at']
 
 interface CampaignFormValues {
   course_id: string
@@ -89,7 +84,7 @@ function CampaignFormDialog({
     setError,
     watch,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CampaignFormValues>({ defaultValues: emptyValues })
 
   useEffect(() => {
@@ -111,6 +106,7 @@ function CampaignFormDialog({
   }, [open, campaign, courses, reset])
 
   const isPending = createCampaign.isPending || updateCampaign.isPending
+  const { requestClose, prompt } = useDiscardGuard(isDirty, () => onOpenChange(false))
 
   const onSubmit = (values: CampaignFormValues) => {
     setGenericError(null)
@@ -127,7 +123,8 @@ function CampaignFormDialog({
     }
     const options = {
       onSuccess: () => onOpenChange(false),
-      onError: (error: unknown) => setGenericError(applyServerErrors(error, setError, t('common.error'))),
+      onError: (error: unknown) =>
+        setGenericError(applyServerErrors(error, setError, t('common.error'), undefined, CAMPAIGN_FIELDS)),
     }
     if (campaign) {
       updateCampaign.mutate({ id: campaign.id, ...payload }, options)
@@ -137,7 +134,7 @@ function CampaignFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !isPending && requestClose()}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
@@ -169,12 +166,16 @@ function CampaignFormDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="campaign-label-es">{t('admin.campaigns.form.labelEs')}</Label>
-              <Input id="campaign-label-es" {...register('label_es', { required: t('validation.required') })} />
+              <Input
+                id="campaign-label-es"
+                maxLength={120}
+                {...register('label_es', { required: t('validation.required') })}
+              />
               {errors.label_es && <p className="text-sm text-destructive">{errors.label_es.message}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="campaign-label-en">{t('admin.campaigns.form.labelEn')}</Label>
-              <Input id="campaign-label-en" {...register('label_en')} />
+              <Input id="campaign-label-en" maxLength={120} {...register('label_en')} />
               <p className="text-xs text-muted-foreground">{t('admin.campaigns.form.labelEnHint')}</p>
             </div>
           </div>
@@ -202,7 +203,20 @@ function CampaignFormDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="campaign-starts">{t('admin.campaigns.form.startsAt')}</Label>
-              <Input id="campaign-starts" type="datetime-local" dir="ltr" {...register('starts_at')} />
+              <Input
+                id="campaign-starts"
+                type="datetime-local"
+                dir="ltr"
+                {...register('starts_at', {
+                  // An inverted window would never run: the server refuses it too.
+                  validate: (value, values) =>
+                    !value ||
+                    !values.ends_at ||
+                    new Date(value).getTime() < new Date(values.ends_at).getTime() ||
+                    t('admin.campaigns.form.startsBeforeEnd'),
+                })}
+              />
+              {errors.starts_at && <p className="text-sm text-destructive">{errors.starts_at.message}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="campaign-ends">{t('admin.campaigns.form.endsAt')}</Label>
@@ -214,6 +228,8 @@ function CampaignFormDialog({
                   required: t('validation.required'),
                   validate: (value) =>
                     new Date(value).getTime() > Date.now() || t('admin.campaigns.form.endsInFuture'),
+                  // A new end says again whether the start still comes before it.
+                  deps: ['starts_at'],
                 })}
               />
               {errors.ends_at && <p className="text-sm text-destructive">{errors.ends_at.message}</p>}
@@ -239,7 +255,7 @@ function CampaignFormDialog({
           {genericError && <p className="text-sm text-destructive">{genericError}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={isPending}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isPending}>
@@ -247,6 +263,7 @@ function CampaignFormDialog({
             </Button>
           </DialogFooter>
         </form>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -364,30 +381,12 @@ export function AdminCampaignsPage() {
 
       <CampaignFormDialog open={dialogOpen} campaign={editing} onOpenChange={setDialogOpen} />
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('admin.campaigns.deleteConfirm', { label: deleteTarget?.label_es ?? '' })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteCampaign.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteCampaign.isPending}
-              onClick={(event) => {
-                event.preventDefault()
-                if (!deleteTarget) return
-                deleteCampaign.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) })
-              }}
-            >
-              {deleteCampaign.isPending ? t('common.loading') : t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        description={t('admin.campaigns.deleteConfirm', { label: deleteTarget?.label_es ?? '' })}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? deleteCampaign.mutateAsync(deleteTarget.id) : Promise.resolve())}
+      />
     </div>
   )
 }

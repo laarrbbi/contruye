@@ -118,7 +118,8 @@ it('lets the admin show and hide companies, one by one or by filter', function (
     expect($a->fresh()->is_visible)->toBeFalse()
         ->and(Company::visibleCountForPhase(6))->toBe(1);
 
-    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'category' => 'constructoras'])
+    // The filter finds both builders (one already hidden): the admin confirmed 2.
+    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'category' => 'constructoras', 'expected' => 2])
         ->assertOk()->assertJsonPath('data.updated', 1);
     expect(Company::where('category', 'constructoras')->where('is_visible', true)->count())->toBe(0)
         ->and(Company::where('category', 'abogados')->value('is_visible'))->toBeTrue()
@@ -127,4 +128,28 @@ it('lets the admin show and hide companies, one by one or by filter', function (
 
     $this->actingAs($admin)->getJson('/api/admin/companies?visible=0')->assertOk()->assertJsonPath('meta.total', 2);
     $this->actingAs(User::factory()->create())->getJson('/api/admin/companies')->assertForbidden();
+});
+
+it('changes every company a filter finds only when the admin confirmed that many', function () {
+    $admin = User::factory()->admin()->create();
+    company(['name' => 'Alfa Construcciones']);
+    company(['name' => 'Beta Construcciones']);
+    company(['name' => 'Gamma Abogados', 'category' => 'abogados']);
+    $shown = fn () => Company::where('is_visible', true)->count();
+
+    // The page still showed «Abogados» (1 company) when a cleared filter went
+    // out: the request finds 3, not the 1 confirmed, and nothing is hidden.
+    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'expected' => 1])
+        ->assertStatus(409)
+        ->assertJsonPath('message', __('The list changed before this was applied. Check what the filter finds now and try again.'));
+    expect($shown())->toBe(3);
+
+    // No count confirmed, no change.
+    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false])
+        ->assertUnprocessable()->assertJsonValidationErrors('expected');
+    expect($shown())->toBe(3);
+
+    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'category' => 'abogados', 'expected' => 1])
+        ->assertOk()->assertJsonPath('data.updated', 1);
+    expect($shown())->toBe(2);
 });

@@ -87,6 +87,12 @@
     "confirm": "Confirm",
     "back": "Back",
     "close": "Close",
+    "discard": {
+      "title": "Close without saving?",
+      "body": "What you have typed and not saved will be lost.",
+      "keep": "Keep editing",
+      "confirm": "Close without saving"
+    },
     "durationHM": "{{h}} h {{m}} min",
     "durationM": "{{m}} min",
     "loadFailed": "Your data could not be loaded. Check your connection.",
@@ -710,6 +716,7 @@
         "startsAt": "Start (optional)",
         "endsAt": "End",
         "endsInFuture": "The end date must be in the future.",
+        "startsBeforeEnd": "The start must come before the end.",
         "isActive": "Active",
         "deadlineNote": "The countdown points at this exact date. It never resets, and the price goes back to normal afterwards.",
         "labelEnHint": "Left empty, English visitors see the Spanish name."

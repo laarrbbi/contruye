@@ -21,7 +21,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { parseLocaleNumber } from '@/lib/sheet'
 import { ReferenceValuesCard } from './ReferenceValuesCard'
-import { cn, formatPercent, intlLocale } from '@/lib/utils'
+import { formatDateTime } from './lib'
+import { cn, formatPercent } from '@/lib/utils'
 
 /** A fraction as the percentage the admin types: 0.0325 → «3,25». */
 const toPercentText = (value: number) => String(Math.round(value * 100 * 1e6) / 1e6).replace('.', ',')
@@ -163,9 +164,7 @@ function LegalCard({ legal }: { legal: AdminTemplates['legal'] }) {
     return out
   }, [draft, legal])
 
-  const reviewed = legal.reviewed_at
-    ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'long' }).format(new Date(legal.reviewed_at))
-    : null
+  const reviewed = legal.reviewed_at ? formatDateTime(legal.reviewed_at, locale, { dateStyle: 'long' }) : null
 
   const save = () =>
     update.mutate(
@@ -323,8 +322,7 @@ function LegalCard({ legal }: { legal: AdminTemplates['legal'] }) {
 function HistoryCard({ legal }: { legal: AdminTemplates['legal'] }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language
-  const when = (iso: string | null) =>
-    iso ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : ''
+  const when = (iso: string | null) => (iso ? formatDateTime(iso, locale) : '')
 
   return (
     <section className="space-y-4 rounded-2xl border bg-card p-6">

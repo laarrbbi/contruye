@@ -37,16 +37,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { cn, formatDuration } from '@/lib/utils'
 import {
   useAdminCourse,
@@ -63,7 +53,9 @@ import {
   type LessonPayload,
 } from '@/api/admin'
 import { apiErrorMessage } from '@/api/orders'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { applyServerErrors } from './lib'
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 import { ModulePartnersDialog } from './ModulePartnersDialog'
 
 // ---------------------------------------------------------------------------
@@ -96,7 +88,7 @@ function ModuleFormDialog({
     handleSubmit,
     reset,
     setError,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<ModuleFormValues>({ defaultValues: { title_es: '', title_en: '' } })
 
   useEffect(() => {
@@ -107,6 +99,7 @@ function ModuleFormDialog({
   }, [open, module, reset])
 
   const isPending = createModule.isPending || updateModule.isPending
+  const { requestClose, prompt } = useDiscardGuard(isDirty, () => onOpenChange(false))
 
   const onSubmit = (values: ModuleFormValues) => {
     setGenericError(null)
@@ -119,7 +112,7 @@ function ModuleFormDialog({
     const options = {
       onSuccess: () => onOpenChange(false),
       onError: (error: unknown) => {
-        setGenericError(applyServerErrors(error, setError, t('common.error')))
+        setGenericError(applyServerErrors(error, setError, t('common.error'), undefined, ['title_es', 'title_en']))
       },
     }
     if (module) {
@@ -130,7 +123,7 @@ function ModuleFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !isPending && requestClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{module ? t('admin.content.editModule') : t('admin.content.addModule')}</DialogTitle>
@@ -151,7 +144,7 @@ function ModuleFormDialog({
           {genericError && <p className="text-sm text-destructive">{genericError}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={isPending}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isPending}>
@@ -159,6 +152,7 @@ function ModuleFormDialog({
             </Button>
           </DialogFooter>
         </form>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -167,6 +161,12 @@ function ModuleFormDialog({
 // ---------------------------------------------------------------------------
 // Lesson form dialog
 // ---------------------------------------------------------------------------
+
+/** The server's name for a field the form shows under another. */
+const LESSON_FIELD_MAP = { duration_seconds: 'duration_minutes' } as const
+
+/** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
+const LESSON_FIELDS = ['title_es', 'title_en', 'bunny_video_id', 'duration_minutes', 'content_es', 'content_en']
 
 /** The languages a lesson can have its own video in: all but the authored one (the first, Spanish). */
 const VIDEO_LOCALES = LOCALES.filter((l) => l !== LOCALES[0])
@@ -235,7 +235,7 @@ function LessonFormDialog({
     setError,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<LessonFormValues>({ defaultValues: emptyLessonValues })
 
   const { fields, append, remove } = useFieldArray({ control, name: 'attachments' })
@@ -249,6 +249,7 @@ function LessonFormDialog({
   }, [open, lesson, reset])
 
   const isPending = createLesson.isPending || updateLesson.isPending
+  const { requestClose, prompt } = useDiscardGuard(isDirty, () => onOpenChange(false))
 
   const onSubmit = (values: LessonFormValues) => {
     setGenericError(null)
@@ -270,7 +271,7 @@ function LessonFormDialog({
     const options = {
       onSuccess: () => onOpenChange(false),
       onError: (error: unknown) => {
-        setGenericError(applyServerErrors(error, setError, t('common.error')))
+        setGenericError(applyServerErrors(error, setError, t('common.error'), LESSON_FIELD_MAP, LESSON_FIELDS))
       },
     }
     if (lesson) {
@@ -281,7 +282,7 @@ function LessonFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !isPending && requestClose()}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>{lesson ? t('admin.content.editLesson') : t('admin.content.addLesson')}</DialogTitle>
@@ -356,11 +357,13 @@ function LessonFormDialog({
             <p className="text-sm font-semibold">{t('admin.content.form.lessonContent')}</p>
             <div className="space-y-2">
               <Label htmlFor="lesson-content-es">{t('admin.content.form.contentEs')}</Label>
-              <Textarea id="lesson-content-es" rows={4} {...register('content_es')} />
+              <Textarea id="lesson-content-es" rows={4} maxLength={50000} {...register('content_es')} />
+              {errors.content_es && <p className="text-sm text-destructive">{errors.content_es.message}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="lesson-content-en">{t('admin.content.form.contentEn')}</Label>
-              <Textarea id="lesson-content-en" rows={4} {...register('content_en')} />
+              <Textarea id="lesson-content-en" rows={4} maxLength={50000} {...register('content_en')} />
+              {errors.content_en && <p className="text-sm text-destructive">{errors.content_en.message}</p>}
             </div>
           </div>
 
@@ -380,17 +383,36 @@ function LessonFormDialog({
             {fields.map((field, index) => (
               <div key={field.id} className="flex items-start gap-2">
                 <div className="grid flex-1 gap-2 sm:grid-cols-2">
-                  <Input
-                    aria-label={t('admin.content.form.attachmentName')}
-                    placeholder={t('admin.content.form.attachmentName')}
-                    {...register(`attachments.${index}.name`)}
-                  />
-                  <Input
-                    aria-label={t('admin.content.form.attachmentPath')}
-                    placeholder={t('admin.content.form.attachmentPath')}
-                    dir="ltr"
-                    {...register(`attachments.${index}.path`)}
-                  />
+                  {/* A row needs both or neither: the server refuses a name without its file, and the reverse. */}
+                  <div className="space-y-1">
+                    <Input
+                      aria-label={t('admin.content.form.attachmentName')}
+                      placeholder={t('admin.content.form.attachmentName')}
+                      maxLength={255}
+                      {...register(`attachments.${index}.name`, {
+                        validate: (value, values) =>
+                          value.trim() !== '' || values.attachments[index]?.path.trim() === '' || t('validation.required'),
+                      })}
+                    />
+                    {errors.attachments?.[index]?.name && (
+                      <p className="text-sm text-destructive">{errors.attachments[index]?.name?.message}</p>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <Input
+                      aria-label={t('admin.content.form.attachmentPath')}
+                      placeholder={t('admin.content.form.attachmentPath')}
+                      dir="ltr"
+                      maxLength={2048}
+                      {...register(`attachments.${index}.path`, {
+                        validate: (value, values) =>
+                          value.trim() !== '' || values.attachments[index]?.name.trim() === '' || t('validation.required'),
+                      })}
+                    />
+                    {errors.attachments?.[index]?.path && (
+                      <p className="text-sm text-destructive">{errors.attachments[index]?.path?.message}</p>
+                    )}
+                  </div>
                 </div>
                 <Button
                   type="button"
@@ -408,7 +430,7 @@ function LessonFormDialog({
           {genericError && <p className="text-sm text-destructive">{genericError}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={isPending}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isPending}>
@@ -416,6 +438,7 @@ function LessonFormDialog({
             </Button>
           </DialogFooter>
         </form>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -678,10 +701,8 @@ export function AdminCourseContentPage() {
   }>({ open: false, moduleId: null, lesson: null })
   const [moduleToDelete, setModuleToDelete] = useState<AdminModule | null>(null)
   const [lessonToDelete, setLessonToDelete] = useState<AdminLesson | null>(null)
-  // What the server answered when it refused: a reorder (the list goes back) or a deletion
-  // (the dialog stays open, saying why).
+  // What the server answered when it refused a reorder: the list goes back, and says why.
   const [reorderError, setReorderError] = useState<string | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
   const refusal = (error: unknown) => apiErrorMessage(error) ?? t('common.error')
 
   const moduleSensors = useSensors(
@@ -770,16 +791,10 @@ export function AdminCourseContentPage() {
                   index={index}
                   movable={!course.from_package}
                   onEdit={() => setModuleDialog({ open: true, module })}
-                  onDelete={() => {
-                    setDeleteError(null)
-                    setModuleToDelete(module)
-                  }}
+                  onDelete={() => setModuleToDelete(module)}
                   onAddLesson={() => setLessonDialog({ open: true, moduleId: module.id, lesson: null })}
                   onEditLesson={(lesson) => setLessonDialog({ open: true, moduleId: module.id, lesson })}
-                  onDeleteLesson={(lesson) => {
-                    setDeleteError(null)
-                    setLessonToDelete(lesson)
-                  }}
+                  onDeleteLesson={(lesson) => setLessonToDelete(lesson)}
                   onReorderLessons={(lessonIds) => {
                     setReorderError(null)
                     reorderLessons.mutate(
@@ -817,75 +832,23 @@ export function AdminCourseContentPage() {
         onOpenChange={(open) => setLessonDialog((state) => ({ ...state, open }))}
       />
 
-      <AlertDialog open={moduleToDelete !== null} onOpenChange={(open) => !open && setModuleToDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('admin.content.deleteModuleConfirm', {
-                title: ((i18n.language === 'en' && moduleToDelete?.title_en) || moduleToDelete?.title_es) ?? '',
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {deleteError && (
-            <p role="alert" className="text-sm text-destructive">
-              {deleteError}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteModule.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteModule.isPending || deleteError !== null}
-              onClick={(event) => {
-                event.preventDefault()
-                if (!moduleToDelete) return
-                deleteModule.mutate(moduleToDelete.id, {
-                  onSuccess: () => setModuleToDelete(null),
-                  onError: (error) => setDeleteError(refusal(error)),
-                })
-              }}
-            >
-              {deleteModule.isPending ? t('common.loading') : t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={moduleToDelete !== null}
+        description={t('admin.content.deleteModuleConfirm', {
+          title: ((i18n.language === 'en' && moduleToDelete?.title_en) || moduleToDelete?.title_es) ?? '',
+        })}
+        onClose={() => setModuleToDelete(null)}
+        onConfirm={() => (moduleToDelete ? deleteModule.mutateAsync(moduleToDelete.id) : Promise.resolve())}
+      />
 
-      <AlertDialog open={lessonToDelete !== null} onOpenChange={(open) => !open && setLessonToDelete(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('admin.content.deleteLessonConfirm', {
-                title: ((i18n.language === 'en' && lessonToDelete?.title_en) || lessonToDelete?.title_es) ?? '',
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {deleteError && (
-            <p role="alert" className="text-sm text-destructive">
-              {deleteError}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteLesson.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteLesson.isPending || deleteError !== null}
-              onClick={(event) => {
-                event.preventDefault()
-                if (!lessonToDelete) return
-                deleteLesson.mutate(lessonToDelete.id, {
-                  onSuccess: () => setLessonToDelete(null),
-                  onError: (error) => setDeleteError(refusal(error)),
-                })
-              }}
-            >
-              {deleteLesson.isPending ? t('common.loading') : t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={lessonToDelete !== null}
+        description={t('admin.content.deleteLessonConfirm', {
+          title: ((i18n.language === 'en' && lessonToDelete?.title_en) || lessonToDelete?.title_es) ?? '',
+        })}
+        onClose={() => setLessonToDelete(null)}
+        onConfirm={() => (lessonToDelete ? deleteLesson.mutateAsync(lessonToDelete.id) : Promise.resolve())}
+      />
     </div>
   )
 }

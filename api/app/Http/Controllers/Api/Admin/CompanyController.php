@@ -56,12 +56,26 @@ class CompanyController extends Controller
         return response()->json(['data' => ['id' => $company->id, 'is_visible' => $company->is_visible]]);
     }
 
-    /** POST /admin/companies/visibility — show or hide every company the filter finds. */
+    /**
+     * POST /admin/companies/visibility — show or hide every company the filter
+     * finds. `expected` is how many the admin saw it find and confirmed: a list
+     * not yet refreshed after a filter changed asked about «230 companies» while
+     * the request carried the new filter, and hid the whole directory.
+     */
     public function bulk(Request $request): JsonResponse
     {
-        $request->validate(['is_visible' => ['required', 'boolean']]);
+        $request->validate([
+            'is_visible' => ['required', 'boolean'],
+            'expected' => ['required', 'integer', 'min:0'],
+        ]);
         $visible = $request->boolean('is_visible');
-        $count = $this->filtered($request)->where('is_visible', '!=', $visible)->update(['is_visible' => $visible, 'updated_at' => now()]);
+        $query = $this->filtered($request);
+        if ((clone $query)->count() !== $request->integer('expected')) {
+            return response()->json([
+                'message' => __('The list changed before this was applied. Check what the filter finds now and try again.'),
+            ], 409);
+        }
+        $count = $query->where('is_visible', '!=', $visible)->update(['is_visible' => $visible, 'updated_at' => now()]);
         Company::forgetCounts();
         AuditLog::record($request->user(), $visible ? 'companies.shown' : 'companies.hidden', null, [
             'count' => $count,

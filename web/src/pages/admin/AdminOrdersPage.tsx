@@ -55,6 +55,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { formatPrice, intlLocale } from '@/lib/utils'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { formatDate, useDebouncedValue, useMethodLabel } from './lib'
 import { InvoiceFormDialog, type InvoiceFormTarget } from './InvoiceFormDialog'
 import { OrderStatusBadge, ReceiptWaiting } from './orderMeta'
@@ -319,6 +320,7 @@ function RefundDialog({
     setError(null)
     onOpenChange(false)
   }
+  const { requestClose, prompt } = useDiscardGuard(reason.trim() !== '', close)
 
   const submit = () => {
     const trimmed = reason.trim()
@@ -341,7 +343,7 @@ function RefundDialog({
       open={order !== null}
       onOpenChange={(next) => {
         if (refund.isPending) return
-        if (!next) close()
+        if (!next) requestClose()
       }}
     >
       <DialogContent>
@@ -367,7 +369,7 @@ function RefundDialog({
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={close} disabled={refund.isPending}>
+          <Button variant="outline" onClick={requestClose} disabled={refund.isPending}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -378,6 +380,7 @@ function RefundDialog({
             {refund.isPending ? t('common.loading') : t('admin.orders.refund.submit')}
           </Button>
         </DialogFooter>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -394,6 +397,11 @@ function RejectDialog({
   const reject = useRejectOrder()
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const { requestClose, prompt } = useDiscardGuard(reason.trim() !== '', () => {
+    setReason('')
+    setError(null)
+    onOpenChange(false)
+  })
 
   const submit = () => {
     const trimmed = reason.trim()
@@ -419,11 +427,7 @@ function RejectDialog({
       open={order !== null}
       onOpenChange={(next) => {
         if (reject.isPending) return
-        if (!next) {
-          setReason('')
-          setError(null)
-        }
-        onOpenChange(next)
+        if (!next) requestClose()
       }}
     >
       <DialogContent>
@@ -447,7 +451,7 @@ function RejectDialog({
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={reject.isPending}>
+          <Button variant="outline" onClick={requestClose} disabled={reject.isPending}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -458,6 +462,7 @@ function RejectDialog({
             {reject.isPending ? t('common.loading') : t('admin.orders.actions.reject')}
           </Button>
         </DialogFooter>
+        {prompt}
       </DialogContent>
     </Dialog>
   )

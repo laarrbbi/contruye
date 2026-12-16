@@ -87,6 +87,12 @@
     "confirm": "Confirmar",
     "back": "Volver",
     "close": "Cerrar",
+    "discard": {
+      "title": "¿Cerrar sin guardar?",
+      "body": "Lo que has escrito y no has guardado se perderá.",
+      "keep": "Seguir editando",
+      "confirm": "Cerrar sin guardar"
+    },
     "durationHM": "{{h}} h {{m}} min",
     "durationM": "{{m}} min",
     "loadFailed": "No se han podido cargar tus datos. Comprueba tu conexión.",
@@ -710,6 +716,7 @@
         "startsAt": "Inicio (opcional)",
         "endsAt": "Fin",
         "endsInFuture": "La fecha de fin tiene que ser futura.",
+        "startsBeforeEnd": "El inicio tiene que ser anterior al final.",
         "isActive": "Activa",
         "deadlineNote": "La cuenta atrás apunta a esta fecha exacta. Nunca se reinicia y después el precio vuelve a ser el normal.",
         "labelEnHint": "Si lo dejas vacío, los visitantes en inglés ven el nombre en español."

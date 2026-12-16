@@ -14,6 +14,7 @@ use App\Services\FinancialsExtra;
 use App\Services\LegalParameters;
 use App\Services\ReferenceValues;
 use App\Support\Financials\XlsxFiller;
+use Carbon\Carbon;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -347,10 +348,18 @@ it('saves a value with its history, and the package\'s value again removes the c
         ->assertUnprocessable()->assertJsonValidationErrors('values');
 
     $avales = fn (array $data) => collect(collect($data['reference']['tariffs'])->firstWhere('group', 'avales')['items'])->firstWhere('cell', '3ª Terrenos!J24');
+    $this->travelTo(Carbon::parse('2026-07-01 10:15:00', 'UTC'));
     $data = $this->actingAs($admin)->putJson($url, ['confirmed' => true, 'values' => ['profesional|3ª Terrenos|J24' => 0.01]])->assertOk()->json('data');
     expect($avales($data))->toMatchArray(['value' => 0.01, 'package' => 0.0075, 'changed' => true])
         ->and($data['reference']['history'][0])->toMatchArray(['old_value' => 0.0075, 'new_value' => 0.01, 'by' => 'Ana Admin'])
         ->and($data['reference']['reviewed_by'])->toBe('Ana Admin');
+    // The instant with its zone, as the legal parameters' history sends it: a
+    // bare «2026-07-01 10:15:00» was read by the browser as Madrid time and
+    // showed the change two hours early.
+    $page = $this->actingAs($admin)->getJson('/api/admin/templates')->assertOk()->json('data.reference');
+    expect($page['history'][0]['at'])->toBe('2026-07-01T10:15:00+00:00')
+        ->and($data['reference']['history'][0]['at'])->toBe('2026-07-01T10:15:00+00:00');
+    $this->travelBack();
 
     $data = $this->actingAs($admin)->putJson($url, ['confirmed' => true, 'values' => ['profesional|3ª Terrenos|J24' => 0.0075]])->assertOk()->json('data');
     expect($avales($data)['changed'])->toBeFalse()

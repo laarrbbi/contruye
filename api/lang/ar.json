@@ -130,5 +130,6 @@
     "This lesson comes from the instructor's package and cannot be deleted.": "هذا الدرس من حزمة المدرّب ولا يمكن حذفه.",
     "Students have worked in this lesson: it cannot be deleted.": "عمل طلاب في هذا الدرس: لا يمكن حذفه.",
     "The order of this module's lessons is the instructor's package's.": "ترتيب دروس هذه الوحدة هو ترتيب حزمة المدرّب.",
-    "This course's address is fixed: the sales page and the instructor's package use it.": "عنوان هذه الدورة ثابت: تستخدمه صفحة البيع وحزمة المدرّب."
+    "This course's address is fixed: the sales page and the instructor's package use it.": "عنوان هذه الدورة ثابت: تستخدمه صفحة البيع وحزمة المدرّب.",
+    "The list changed before this was applied. Check what the filter finds now and try again.": "تغيّرت القائمة قبل تطبيق التغيير. راجع ما يجده عامل التصفية الآن ثم أعد المحاولة."
 }

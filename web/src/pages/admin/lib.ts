@@ -52,6 +52,22 @@ export function formatDate(iso: string | null | undefined, locale: string): stri
   return date.toLocaleDateString(intlLocale(locale))
 }
 
+/**
+ * An instant in the reader's language, «—» when there is none or the browser
+ * cannot read it: `Intl.DateTimeFormat.format` throws on an invalid date, and
+ * took the whole page down with it.
+ */
+export function formatDateTime(
+  iso: string | null | undefined,
+  locale: string,
+  options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' },
+): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat(intlLocale(locale), options).format(date)
+}
+
 /** Extracts the YYYY-MM-DD part of an ISO string for <input type="date">. */
 export function toDateInputValue(iso: string | null | undefined): string {
   if (!iso) return ''

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
@@ -15,16 +15,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -33,7 +23,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { LOCALES, LOCALE_NAMES, isRtl, type Locale } from '@/i18n/locales'
 import { NEWS_PATH } from '@/i18n/paths'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
+import { formChanged } from '@/lib/forms'
 import { formatDate, toDateInputValue } from './lib'
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 
 type Form = AdminNewsPayload & AdminNewsFields
 
@@ -92,6 +85,15 @@ export function AdminNewsPage() {
   const remove = useDeleteNews()
   const [editing, setEditing] = useState<AdminNewsPost | 'new' | null>(null)
   const [deleting, setDeleting] = useState<AdminNewsPost | null>(null)
+  // Whether the open piece has changes not saved: the editor keeps it current.
+  const dirty = useRef(false)
+  const { requestClose, prompt } = useDiscardGuard(
+    () => dirty.current,
+    () => {
+      setEditing(null)
+      dirty.current = false
+    },
+  )
 
   // The open piece, kept current after a save or an upload.
   const current = editing === 'new' || editing === null ? editing : (posts?.find((post) => post.id === editing.id) ?? editing)
@@ -176,7 +178,7 @@ export function AdminNewsPage() {
         </div>
       )}
 
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && requestClose()}>
         <DialogContent className="max-w-3xl">
           {editing !== null && (
             <NewsEditor
@@ -184,45 +186,48 @@ export function AdminNewsPage() {
               key={current === 'new' ? 'new' : current?.id}
               post={current === 'new' ? null : current}
               onSaved={(post) => setEditing(post)}
+              dirty={dirty}
             />
           )}
+          {prompt}
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('admin.news.deleteConfirm', { title: deleting?.title_es ?? '' })}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={remove.isPending}
-              onClick={(event) => {
-                event.preventDefault()
-                if (deleting) remove.mutate(deleting.id, { onSettled: () => setDeleting(null) })
-              }}
-            >
-              {t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={deleting !== null}
+        description={t('admin.news.deleteConfirm', { title: deleting?.title_es ?? '' })}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => (deleting ? remove.mutateAsync(deleting.id) : Promise.resolve())}
+      />
     </div>
   )
 }
 
-function NewsEditor({ post, onSaved }: { post: AdminNewsPost | null; onSaved(post: AdminNewsPost): void }) {
+function NewsEditor({
+  post,
+  onSaved,
+  dirty,
+}: {
+  post: AdminNewsPost | null
+  onSaved(post: AdminNewsPost): void
+  /** Set to whether the form has changes not saved, in the commit of each keystroke. */
+  dirty: MutableRefObject<boolean>
+}) {
   const { t } = useTranslation()
   const id = useId()
   const save = useSaveNews()
   const image = useNewsImage()
   const fileInput = useRef<HTMLInputElement>(null)
   const [form, setForm] = useState<Form>(() => (post ? toForm(post) : emptyForm()))
+  // What the form was opened with, then what was last saved.
+  const [baseline, setBaseline] = useState<Form>(form)
   const [tab, setTab] = useState<Locale>('es')
   const [saved, setSaved] = useState(false)
+
+  const changed = formChanged(form, baseline)
+  useLayoutEffect(() => {
+    dirty.current = changed
+  }, [dirty, changed])
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setSaved(false)
@@ -230,11 +235,13 @@ function NewsEditor({ post, onSaved }: { post: AdminNewsPost | null; onSaved(pos
   }
 
   const submit = () => {
+    const sent = form
     save.mutate(
       { id: post?.id ?? null, payload: { ...form, slug: form.slug || null, published_at: form.published_at || null } },
       {
         onSuccess: (result) => {
           setSaved(true)
+          setBaseline(sent)
           onSaved(result)
         },
       },

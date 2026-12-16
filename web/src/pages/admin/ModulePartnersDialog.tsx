@@ -21,6 +21,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { apiErrorMessage } from '@/api/orders'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
+import { formChanged } from '@/lib/forms'
 
 interface Row extends ModulePartnerInput {
   name: string
@@ -47,6 +49,8 @@ export function ModulePartnersDialog({
   const sync = useSyncModulePartners(courseId)
 
   const [rows, setRows] = useState<Row[]>([])
+  // The list as it was opened: closing asks first once it differs.
+  const [opened, setOpened] = useState<Row[]>([])
   const [toAdd, setToAdd] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
 
@@ -54,13 +58,15 @@ export function ModulePartnersDialog({
     if (!open) return
     setError(null)
     setToAdd('')
-    setRows(
-      (module?.partners ?? [])
-        .slice()
-        .sort((a, b) => a.order - b.order)
-        .map((p) => ({ partner_id: p.partner_id, name: p.name, note_es: p.note_es, note_en: p.note_en })),
-    )
+    const initial = (module?.partners ?? [])
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((p) => ({ partner_id: p.partner_id, name: p.name, note_es: p.note_es, note_en: p.note_en }))
+    setRows(initial)
+    setOpened(initial)
   }, [open, module])
+
+  const { requestClose, prompt } = useDiscardGuard(formChanged(rows, opened), () => onOpenChange(false))
 
   const available = (partners ?? []).filter((p) => !rows.some((r) => r.partner_id === p.id))
 
@@ -102,7 +108,7 @@ export function ModulePartnersDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !sync.isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !sync.isPending && requestClose()}>
       <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('admin.content.partners.title')}</DialogTitle>
@@ -209,13 +215,14 @@ export function ModulePartnersDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={sync.isPending}>
+          <Button variant="outline" onClick={requestClose} disabled={sync.isPending}>
             {t('common.cancel')}
           </Button>
           <Button onClick={submit} disabled={sync.isPending}>
             {sync.isPending ? t('common.loading') : t('common.save')}
           </Button>
         </DialogFooter>
+        {prompt}
       </DialogContent>
     </Dialog>
   )

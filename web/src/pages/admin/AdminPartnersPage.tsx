@@ -30,17 +30,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { applyServerErrors, useDebouncedValue } from './lib'
+import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+
+/** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
+const PARTNER_FIELDS = ['name', 'email', 'website']
 
 /** Sentinel for the "no province filter" option (Radix forbids an empty value). */
 const ALL = 'all'
@@ -93,7 +88,7 @@ function PartnerFormDialog({
     watch,
     setValue,
     getValues,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<PartnerFormValues>({ defaultValues: emptyValues })
 
   useEffect(() => {
@@ -118,6 +113,7 @@ function PartnerFormDialog({
   }, [open, partner, reset])
 
   const isPending = createPartner.isPending || updatePartner.isPending
+  const { requestClose, prompt } = useDiscardGuard(isDirty, () => onOpenChange(false))
 
   const onSubmit = (values: PartnerFormValues) => {
     setGenericError(null)
@@ -136,7 +132,8 @@ function PartnerFormDialog({
     }
     const options = {
       onSuccess: () => onOpenChange(false),
-      onError: (error: unknown) => setGenericError(applyServerErrors(error, setError, t('common.error'))),
+      onError: (error: unknown) =>
+        setGenericError(applyServerErrors(error, setError, t('common.error'), undefined, PARTNER_FIELDS)),
     }
     if (partner) {
       updatePartner.mutate({ id: partner.id, ...payload }, options)
@@ -146,7 +143,7 @@ function PartnerFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
+    <Dialog open={open} onOpenChange={(next) => !next && !isPending && requestClose()}>
       <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
@@ -159,7 +156,7 @@ function PartnerFormDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="partner-name">{t('admin.partners.form.name')}</Label>
-              <Input id="partner-name" {...register('name', { required: t('validation.required') })} />
+              <Input id="partner-name" maxLength={255} {...register('name', { required: t('validation.required') })} />
               {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
             </div>
             <div className="space-y-2">
@@ -184,17 +181,17 @@ function PartnerFormDialog({
 
           <div className="space-y-2">
             <Label htmlFor="partner-desc-es">{t('admin.partners.form.descriptionEs')}</Label>
-            <Textarea id="partner-desc-es" rows={2} {...register('description_es')} />
+            <Textarea id="partner-desc-es" rows={2} maxLength={2000} {...register('description_es')} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="partner-desc-en">{t('admin.partners.form.descriptionEn')}</Label>
-            <Textarea id="partner-desc-en" rows={2} {...register('description_en')} />
+            <Textarea id="partner-desc-en" rows={2} maxLength={2000} {...register('description_en')} />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="partner-phone">{t('admin.partners.form.phone')}</Label>
-              <Input id="partner-phone" dir="ltr" {...register('phone')} />
+              <Input id="partner-phone" dir="ltr" maxLength={40} {...register('phone')} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="partner-email">{t('admin.partners.form.email')}</Label>
@@ -231,7 +228,7 @@ function PartnerFormDialog({
           {genericError && <p className="text-sm text-destructive">{genericError}</p>}
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>
+            <Button type="button" variant="outline" onClick={requestClose} disabled={isPending}>
               {t('common.cancel')}
             </Button>
             <Button type="submit" disabled={isPending}>
@@ -239,6 +236,7 @@ function PartnerFormDialog({
             </Button>
           </DialogFooter>
         </form>
+        {prompt}
       </DialogContent>
     </Dialog>
   )
@@ -421,30 +419,12 @@ export function AdminPartnersPage() {
 
       <PartnerFormDialog open={dialogOpen} partner={editing} onOpenChange={setDialogOpen} />
 
-      <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('admin.common.confirmDeleteTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('admin.partners.deleteConfirm', { name: deleteTarget?.name ?? '' })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletePartner.isPending}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deletePartner.isPending}
-              onClick={(event) => {
-                event.preventDefault()
-                if (!deleteTarget) return
-                deletePartner.mutate(deleteTarget.id, { onSettled: () => setDeleteTarget(null) })
-              }}
-            >
-              {deletePartner.isPending ? t('common.loading') : t('common.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDeleteDialog
+        open={deleteTarget !== null}
+        description={t('admin.partners.deleteConfirm', { name: deleteTarget?.name ?? '' })}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => (deleteTarget ? deletePartner.mutateAsync(deleteTarget.id) : Promise.resolve())}
+      />
     </div>
   )
 }

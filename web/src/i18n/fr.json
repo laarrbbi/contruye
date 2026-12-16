@@ -87,6 +87,12 @@
     "confirm": "Confirmer",
     "back": "Retour",
     "close": "Fermer",
+    "discard": {
+      "title": "Fermer sans enregistrer ?",
+      "body": "Ce que vous avez saisi sans l'enregistrer sera perdu.",
+      "keep": "Continuer la saisie",
+      "confirm": "Fermer sans enregistrer"
+    },
     "durationHM": "{{h}} h {{m}} min",
     "durationM": "{{m}} min",
     "loadFailed": "Impossible de charger vos données. Vérifiez votre connexion.",
@@ -710,6 +716,7 @@
         "startsAt": "Début (facultatif)",
         "endsAt": "Fin",
         "endsInFuture": "La date de fin doit être dans le futur.",
+        "startsBeforeEnd": "Le début doit précéder la fin.",
         "isActive": "Active",
         "deadlineNote": "Le compte à rebours vise cette date exacte. Il ne redémarre jamais, et ensuite le prix redevient le prix normal.",
         "labelEnHint": "Si vous le laissez vide, les visiteurs anglophones voient le nom en espagnol."

@@ -185,7 +185,7 @@ export interface ReferenceValuesView {
   inputs: ReferenceGroup[]
   reviewed_at: string | null
   reviewed_by: string | null
-  history: { key: string; label: string; old_value: number; new_value: number; by: string | null; at: string }[]
+  history: { key: string; label: string; old_value: number; new_value: number; by: string | null; at: string | null }[]
 }
 
 export interface AdminTemplates {
