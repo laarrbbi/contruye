@@ -91,8 +91,7 @@ class InvoiceController extends Controller
             // A factura issued at 00:30 in Madrid must carry that day's date
             // and that year's sequence — in UTC it would still read as
             // yesterday, and on 1 January as last year.
-            $issuedAt = $data['issued_at']
-                ?? now()->setTimezone(config('app.business_timezone'))->toDateString();
+            $issuedAt = $data['issued_at'] ?? BusinessCalendar::dayOf(now());
             $year = (int) substr($issuedAt, 0, 4);
 
             // Locks the year's rows: the date check below reads a settled set.
@@ -111,7 +110,7 @@ class InvoiceController extends Controller
                 ]);
             }
 
-            return Invoice::create([
+            $invoice = Invoice::create([
                 'order_id' => $order->id,
                 ...$number,
                 'issued_at' => $issuedAt,
@@ -134,9 +133,13 @@ class InvoiceController extends Controller
                 'notes' => $data['notes'] ?? null,
                 'created_by' => $request->user()->id,
             ]);
-        }));
 
-        AuditLog::record($request->user(), 'invoice.created', $invoice, ['number' => $invoice->number]);
+            // In the same transaction: a numbered invoice is never issued
+            // without the entry that says who issued it.
+            AuditLog::record($request->user(), 'invoice.created', $invoice, ['number' => $invoice->number]);
+
+            return $invoice;
+        }));
 
         return AdminInvoiceResource::make($invoice->load(['order.user', 'order.course']));
     }
@@ -177,38 +180,47 @@ class InvoiceController extends Controller
     {
         $data = $request->validated();
 
-        $before = $invoice->only([
-            'buyer_name', 'buyer_address', 'buyer_nif',
-            'iva_rate', 'total_net_c', 'iva_c', 'notes',
-        ]);
-
-        $computed = (new InvoiceBuilder)->retotal(
-            $invoice->lines,
-            (float) $data['iva_rate'],
-            $invoice->total_gross_c,
-        );
-
-        $invoice->update([
-            'buyer_name' => $data['buyer_name'],
-            'buyer_address' => $data['buyer_address'],
-            'buyer_nif' => $data['buyer_nif'] ?? null,
-            'lines' => $computed['lines'],
-            'iva_rate' => $computed['iva_rate'],
-            'subtotal_net_c' => $computed['subtotal_net_c'],
-            'discount_net_c' => $computed['discount_net_c'],
-            'total_net_c' => $computed['total_net_c'],
-            'iva_c' => $computed['iva_c'],
-            'total_gross_c' => $computed['total_gross_c'],
-            'notes' => $data['notes'] ?? null,
-        ]);
-
         // Corrections on a numbered fiscal document keep a before/after
-        // trail so the original values stay recoverable.
-        AuditLog::record($request->user(), 'invoice.updated', $invoice, [
-            'number' => $invoice->number,
-            'before' => $before,
-            'after' => $invoice->only(array_keys($before)),
-        ]);
+        // trail so the original values stay recoverable: the values before
+        // are read under the invoice's lock, and the correction and its
+        // entry commit together. Two corrections at once used to record
+        // the same «before», and the first one's values were lost.
+        $invoice = DB::transaction(function () use ($request, $invoice, $data): Invoice {
+            $invoice = Invoice::query()->lockForUpdate()->findOrFail($invoice->id);
+
+            $before = $invoice->only([
+                'buyer_name', 'buyer_address', 'buyer_nif',
+                'iva_rate', 'total_net_c', 'iva_c', 'notes',
+            ]);
+
+            $computed = (new InvoiceBuilder)->retotal(
+                $invoice->lines,
+                (float) $data['iva_rate'],
+                $invoice->total_gross_c,
+            );
+
+            $invoice->update([
+                'buyer_name' => $data['buyer_name'],
+                'buyer_address' => $data['buyer_address'],
+                'buyer_nif' => $data['buyer_nif'] ?? null,
+                'lines' => $computed['lines'],
+                'iva_rate' => $computed['iva_rate'],
+                'subtotal_net_c' => $computed['subtotal_net_c'],
+                'discount_net_c' => $computed['discount_net_c'],
+                'total_net_c' => $computed['total_net_c'],
+                'iva_c' => $computed['iva_c'],
+                'total_gross_c' => $computed['total_gross_c'],
+                'notes' => $data['notes'] ?? null,
+            ]);
+
+            AuditLog::record($request->user(), 'invoice.updated', $invoice, [
+                'number' => $invoice->number,
+                'before' => $before,
+                'after' => $invoice->only(array_keys($before)),
+            ]);
+
+            return $invoice;
+        });
 
         return AdminInvoiceResource::make($invoice->load(['order.user', 'order.course']));
     }
@@ -225,12 +237,15 @@ class InvoiceController extends Controller
     {
         $invoice->load('order.user');
 
-        Mail::to($invoice->order->user)->queue(new InvoiceIssuedMail($invoice));
+        // The mail and the entry that says it went commit together.
+        DB::transaction(function () use ($request, $invoice): void {
+            Mail::to($invoice->order->user)->queue(new InvoiceIssuedMail($invoice));
 
-        AuditLog::record($request->user(), 'invoice.sent', $invoice, [
-            'number' => $invoice->number,
-            'to' => $invoice->order->user->email,
-        ]);
+            AuditLog::record($request->user(), 'invoice.sent', $invoice, [
+                'number' => $invoice->number,
+                'to' => $invoice->order->user->email,
+            ]);
+        });
 
         return response()->json(['message' => __('Invoice sent to :email.', [
             'email' => $invoice->order->user->email,

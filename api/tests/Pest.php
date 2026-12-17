@@ -10,6 +10,7 @@ use App\Models\OrderModule;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -161,6 +162,32 @@ function liveOffer(string $stage, array $attributes = []): Offer
     ]);
 
     return $offer->fresh();
+}
+
+/**
+ * Another request changes the order while this one runs: on the first read
+ * of it (the route's), its row takes these values, as if a concurrent action
+ * had committed right after. The model the route holds keeps the old ones.
+ */
+function changeOrderOnFirstRead(Order $order, array $values): void
+{
+    changeRowOnFirstRead($order, $values);
+}
+
+/**
+ * Another request commits $values to the model's row right after this one
+ * first reads it (the route's binding, usually): what the request does next
+ * must start from the row as it is now, not from its first read.
+ */
+function changeRowOnFirstRead(Model $model, array $values): void
+{
+    $done = false;
+    $model::retrieved(function (Model $read) use ($model, $values, &$done): void {
+        if (! $done && $read->getKey() === $model->getKey()) {
+            $done = true;
+            $model::query()->whereKey($model->getKey())->update($values);
+        }
+    });
 }
 
 /** A student with one paid order, paid at $paidAt (now by default). */

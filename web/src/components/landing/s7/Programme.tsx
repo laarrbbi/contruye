@@ -11,6 +11,7 @@ import { isDemo } from '@/lib/demo'
 import { paymentMethodList } from '@/lib/payments'
 import { moduleNumber, phaseModules } from '@/lib/modules'
 import { cn, formatPrice } from '@/lib/utils'
+import { campaignPrice, runningCampaign } from '@/lib/campaign'
 import type { HeroCta } from '@/components/landing/kit/cta'
 import { BoutonOr, Mots } from '@/components/landing/kit/pieces'
 import { useVu, vars } from '@/components/landing/kit/tools'
@@ -94,7 +95,7 @@ export function Programme({ course, cta, purchaseLink, checkoutPath }: Programme
   const confirmed =
     quoted.data && !quoted.isPlaceholderData && asked === payload && !isDemo(quoted.data.campaign?.label) ? quoted.data : null
   // The whole course as it is priced today, a running promotion included.
-  const fullPrice = course.campaign ? Math.round((course.price_eur * (100 - course.campaign.percent_off)) / 100) : course.price_eur
+  const fullPrice = campaignPrice(course.price_eur, runningCampaign(course.campaign))
   const upgraded = confirmed?.upgraded_to_full ?? false
   const total = confirmed ? confirmed.total : Math.round((subtotal * (100 - percent)) / 100)
   const discount = confirmed ? confirmed.tier_discount : subtotal - Math.round((subtotal * (100 - percent)) / 100)

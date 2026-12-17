@@ -10,7 +10,10 @@ use App\Mail\PaymentConfirmedMail;
 use App\Mail\ReceiptRejectedMail;
 use App\Models\AuditLog;
 use App\Models\Order;
+use App\Support\BusinessCalendar;
 use App\Support\Like;
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -29,13 +32,18 @@ class OrderController extends Controller
     }
 
     /**
-     * Stream the (filtered) orders as a CSV download.
+     * Stream the (filtered) orders as a CSV download. Its times are Madrid's
+     * (the business calendar), like every date the owner reads: in UTC, an
+     * order paid at 00:30 on 1 January was the previous year's.
      */
     public function export(Request $request): StreamedResponse
     {
         $query = $this->filteredQuery($request);
+        $time = fn (?CarbonInterface $instant): ?string => $instant === null
+            ? null
+            : CarbonImmutable::instance($instant)->setTimezone(BusinessCalendar::timezone())->format('Y-m-d H:i');
 
-        return response()->streamDownload(function () use ($query) {
+        return response()->streamDownload(function () use ($query, $time) {
             $out = fopen('php://output', 'w');
             // UTF-8 BOM so Excel opens accents (á, ñ…) correctly.
             fwrite($out, "\xEF\xBB\xBF");
@@ -54,10 +62,10 @@ class OrderController extends Controller
                 __('Admin note'),
             ]);
 
-            $query->lazy(200)->each(function (Order $order) use ($out) {
+            $query->lazy(200)->each(function (Order $order) use ($out, $time) {
                 fputcsv($out, [
                     $order->id,
-                    $order->created_at?->format('Y-m-d H:i'),
+                    $time($order->created_at),
                     $order->user?->name,
                     $order->user?->email,
                     $order->user?->phone,
@@ -66,13 +74,13 @@ class OrderController extends Controller
                     $order->currency,
                     $order->method,
                     $order->status,
-                    $order->paid_at?->format('Y-m-d H:i'),
+                    $time($order->paid_at),
                     $order->admin_note,
                 ]);
             });
 
             fclose($out);
-        }, 'commandes-'.now()->format('Y-m-d').'.csv', [
+        }, 'pedidos-'.BusinessCalendar::dayOf(now()).'.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
@@ -147,12 +155,22 @@ class OrderController extends Controller
         // The transition, its audit entry and the queued mail commit together:
         // a failed queue write used to leave the order paid with no mail, and
         // a second click was refused because the order was no longer pending.
+        // From `awaiting_review` only, under the order's lock: an approval
+        // that crosses a rejection leaves the rejection standing.
         DB::transaction(function () use ($request, $order): void {
-            if ($order->markPaidAndEnroll()) {
+            if ($order->markPaidAndEnroll(['awaiting_review'])) {
                 AuditLog::record($request->user(), 'order.approved', $order);
                 Mail::to($order->user)->queue(new PaymentConfirmedMail($order));
             }
         });
+
+        // Approved twice (a double click, two admins): the order is paid,
+        // which is what was asked. Anything else changed it in between.
+        if ($order->refresh()->status !== 'paid') {
+            return response()->json([
+                'message' => __('Only orders awaiting review can be approved.'),
+            ], 422);
+        }
 
         return AdminOrderResource::make($order->load(['user', 'course']));
     }
@@ -167,12 +185,27 @@ class OrderController extends Controller
 
         $reason = $request->validated('reason');
 
-        $order->update(['admin_note' => $reason]);
-        // Releases the coupon use the order was holding.
-        $order->markFailed();
+        // The note, the audit entry and the mail go with the transition, in
+        // its transaction, and only when it happens: a rejection that crosses
+        // an approval used to e-mail the buyer that a paid order was refused.
+        $rejected = DB::transaction(function () use ($request, $order, $reason): bool {
+            // Releases the coupon use the order was holding.
+            if (! $order->markFailed(['awaiting_review'])) {
+                return false;
+            }
 
-        AuditLog::record($request->user(), 'order.rejected', $order, ['reason' => $reason]);
-        Mail::to($order->user)->queue(new ReceiptRejectedMail($order, $reason));
+            $order->update(['admin_note' => $reason]);
+            AuditLog::record($request->user(), 'order.rejected', $order, ['reason' => $reason]);
+            Mail::to($order->user)->queue(new ReceiptRejectedMail($order, $reason));
+
+            return true;
+        });
+
+        if (! $rejected) {
+            return response()->json([
+                'message' => __('Only orders awaiting review can be rejected.'),
+            ], 422);
+        }
 
         return AdminOrderResource::make($order->load(['user', 'course']));
     }

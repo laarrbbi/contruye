@@ -33,6 +33,16 @@ final class BusinessCalendar
         return CarbonImmutable::createFromFormat('!Y-m-d', $day, self::timezone())->setTime(23, 59, 59)->utc();
     }
 
+    /**
+     * The first second of the calendar's current month, in UTC: the instants
+     * the database stores are compared with it as they are, so a sale at
+     * 00:30 on the 1st in Madrid (22:30 UTC the day before) is that month's.
+     */
+    public static function startOfMonth(): CarbonImmutable
+    {
+        return CarbonImmutable::now(self::timezone())->startOfMonth()->utc();
+    }
+
     /** The day (YYYY-MM-DD) of the calendar an instant falls on. */
     public static function dayOf(?CarbonInterface $instant): ?string
     {

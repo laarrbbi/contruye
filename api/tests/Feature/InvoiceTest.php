@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\InvoiceBuilder;
 use App\Services\SpanishNumberSpeller;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 it('blocks invoicing endpoints for guests and non-admins', function () {
@@ -652,4 +653,80 @@ it('audits the issuance and the correction of a numbered invoice', function () {
         ->and((float) $corrected->meta['before']['iva_rate'])->toBe(21.0)
         ->and((float) $corrected->meta['after']['iva_rate'])->toBe(10.0)
         ->and($corrected->meta['before']['iva_c'])->not->toBe($corrected->meta['after']['iva_c']);
+});
+
+it('records what a correction overwrote as the invoice was then, not as it was first read', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $order = paidModulesOrder(User::factory()->create());
+    completeSellerSettings();
+    $id = $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertCreated()
+        ->json('data.id');
+
+    // Another admin's correction commits between this request's first read and its write.
+    changeRowOnFirstRead(Invoice::query()->findOrFail($id), ['buyer_name' => 'Construcciones Ribera S.L.']);
+
+    $this->actingAs($admin)
+        ->putJson("/api/admin/invoices/{$id}", invoicePayload(['buyer_name' => 'Promociones Alameda S.L.']))
+        ->assertOk();
+
+    $corrected = AuditLog::query()->where('action', 'invoice.updated')->sole();
+
+    expect($corrected->meta['before']['buyer_name'])->toBe('Construcciones Ribera S.L.')
+        ->and($corrected->meta['after']['buyer_name'])->toBe('Promociones Alameda S.L.');
+});
+
+it('issues no invoice, corrects none and sends none without the entry that records it', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $order = paidModulesOrder(User::factory()->create());
+    completeSellerSettings();
+    // The production queue: a job is a row, written in the request's transaction.
+    config(['queue.default' => 'database']);
+
+    $created = $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertCreated()
+        ->json('data');
+    $second = paidModulesOrder(User::factory()->create());
+
+    // Sending it queues its e-mail as a job row.
+    $this->actingAs($admin)->postJson("/api/admin/invoices/{$created['id']}/send")->assertOk();
+    expect(DB::table('jobs')->count())->toBe(1);
+    DB::table('jobs')->delete();
+
+    // The audit log cannot be written: the change it would record is not made.
+    AuditLog::creating(fn () => throw new RuntimeException('The audit log is unavailable.'));
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$second->id}/invoice", invoicePayload())
+        ->assertServerError();
+    $this->actingAs($admin)
+        ->putJson("/api/admin/invoices/{$created['id']}", invoicePayload(['buyer_name' => 'Promociones Alameda S.L.']))
+        ->assertServerError();
+    $this->actingAs($admin)
+        ->postJson("/api/admin/invoices/{$created['id']}/send")
+        ->assertServerError();
+
+    expect(Invoice::query()->where('order_id', $second->id)->exists())->toBeFalse()
+        ->and(Invoice::query()->findOrFail($created['id'])->buyer_name)->toBe('Javier Morales')
+        ->and(DB::table('jobs')->count())->toBe(0);
+});
+
+it('invoices an order a 100 % coupon made free, at a zero base', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $order = paidModulesOrder(User::factory()->create());
+    $order->update(['amount' => 0]);
+    completeSellerSettings();
+
+    $data = $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertCreated()
+        ->json('data');
+
+    // The three lines at their price, a discount of all of it, nothing to pay.
+    expect($data['total_net_c'])->toBe(0)
+        ->and($data['iva_c'])->toBe(0)
+        ->and($data['total_gross_c'])->toBe(0)
+        ->and($data['discount_net_c'])->toBe($data['subtotal_net_c']);
 });

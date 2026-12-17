@@ -1,4 +1,5 @@
 import type { CourseDetail } from '@/api/courses'
+import { campaignPrice, runningCampaign } from '@/lib/campaign'
 import { phaseModules } from '@/lib/modules'
 
 /**
@@ -12,8 +13,8 @@ import { phaseModules } from '@/lib/modules'
  *   (the sum of their prices), which is what full access saves.
  */
 export function coursePrices(course: Pick<CourseDetail, 'price_eur' | 'campaign' | 'modules'>) {
-  const campaign = course.campaign && new Date(course.campaign.ends_at).getTime() > Date.now() ? course.campaign : null
-  const price = campaign ? Math.round((course.price_eur * (100 - campaign.percent_off)) / 100) : course.price_eur
+  const campaign = runningCampaign(course.campaign)
+  const price = campaignPrice(course.price_eur, campaign)
   const itemized = phaseModules(course.modules).reduce((sum, module) => sum + (module.price_eur ?? 0), 0)
   const struck = campaign ? course.price_eur : itemized > course.price_eur ? itemized : null
   const percent = struck ? Math.round((1 - price / struck) * 100) : 0

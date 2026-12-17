@@ -101,5 +101,7 @@
     "Unknown reference value: :key": "Unknown reference value: :key",
     "The value of «:label» is out of range.": "The value of «:label» is out of range.",
     "A piece of news needs a title in Spanish.": "A piece of news needs a title in Spanish.",
-    "A published piece of news needs its text in Spanish.": "A published piece of news needs its text in Spanish."
+    "A published piece of news needs its text in Spanish.": "A published piece of news needs its text in Spanish.",
+    "Full access to the course": "Full access to the course",
+    "Module :number — :title": "Module :number — :title"
 }

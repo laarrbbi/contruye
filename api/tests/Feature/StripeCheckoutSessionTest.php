@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Course;
+use App\Models\Module;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\StripeService;
@@ -52,3 +53,50 @@ it('names the order on the session and on its payment', function () {
         ->and($params['metadata'])->toBe(['order_id' => (string) $order->id])
         ->and($params['payment_intent_data']['metadata'])->toBe(['order_id' => (string) $order->id]);
 });
+
+it('says on Stripe\'s page what the payment buys, in the buyer\'s language', function (string $locale, string $scope, array $numbers, string $expected) {
+    $sent = new ArrayObject;
+
+    ApiRequestor::setHttpClient(new class($sent) implements ClientInterface
+    {
+        public function __construct(private ArrayObject $sent) {}
+
+        public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null)
+        {
+            $this->sent->append($params);
+
+            return [json_encode(['id' => 'cs_test_10', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/cs_test_10']), 200, []];
+        }
+    });
+
+    $course = Course::factory()->create(['title_es' => 'CONSTRUYE', 'title_ru' => 'CONSTRUYE']);
+    $order = Order::factory()->create(['course_id' => $course->id, 'method' => 'stripe', 'amount' => 98, 'currency' => 'EUR', 'scope' => $scope]);
+    foreach ($numbers as $number) {
+        $module = Module::factory()->create([
+            'course_id' => $course->id, 'number' => $number, 'order' => $number,
+            'kind' => $number === Module::FINANCIALS_NUMBER ? Module::KIND_FINANCIALS : 'phase',
+            'title_es' => "Fase {$number}", 'title_ru' => "Этап {$number}",
+        ]);
+        $order->orderModules()->create(['module_id' => $module->id, 'unit_price' => 49]);
+    }
+
+    (new StripeService(new StripeClient('sk_test_dummy'), 'whsec_test'))->createCheckoutSession(
+        $order,
+        $course,
+        User::factory()->create(['locale' => $locale]),
+        'https://example.es/checkout/success',
+        'https://example.es/checkout/failure',
+    );
+
+    $product = $sent[0]['line_items'][0]['price_data']['product_data'];
+
+    // The course stays the product's name; what of it is bought is said under it.
+    expect($product['name'])->toBe('CONSTRUYE')
+        ->and($product['description'])->toBe($expected);
+})->with([
+    'the whole course' => ['es', 'full', [], 'Acceso completo al curso'],
+    'two modules, by their numbers' => ['es', 'modules', [3, 5], 'Módulo 3 — Fase 3 · Módulo 5 — Fase 5'],
+    'in Russian' => ['ru', 'modules', [3], 'Модуль 3 — Этап 3'],
+    // Financials has no module number in the course: its title alone.
+    'the extra' => ['es', 'modules', [13], 'Fase 13'],
+]);

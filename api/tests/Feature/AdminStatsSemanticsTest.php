@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  * of the month and a course that has lessons; these pin the edges where the
  * two implementations disagree.
  */
-it('CHARACTERIZATION: reports nothing for the first Madrid hours of a new month', function () {
+it('counts the first Madrid hours of a new month as that month', function () {
     $admin = User::factory()->admin()->create();
     $course = Course::factory()->create();
 
@@ -55,17 +55,13 @@ it('CHARACTERIZATION: reports nothing for the first Madrid hours of a new month'
 
     $response = $this->actingAs($admin)->getJson('/api/admin/stats')->assertOk();
 
-    // Recorded, not endorsed. The intended cutoff is the Madrid month start,
-    // 22:00 UTC on the 31st, which would report 400. What ships binds the
-    // Carbon by its LOCAL wall clock — the literal string '2026-09-01
-    // 00:00:00' — against paid_at columns stored in UTC, so the cutoff lands
-    // two hours late in summer (one in winter) and the first Madrid hours of
-    // the month are reported by neither month. Reverting to a plain
-    // now()->startOfMonth() answers 1 100 here instead, so this number pins
-    // the line in both directions; finishing the fix should turn it into
-    // 400, deliberately.
-    expect($response->json('data.revenue_this_month.EUR'))->toBe(0)
-        ->and($response->json('data.enrollments_this_month'))->toBe(0)
+    // The cutoff is the Madrid month start, 22:00 UTC on the 31st: the
+    // 01:15 sale and enrolment are September's, the August ones are not.
+    // Bound as Madrid's wall clock ('2026-09-01 00:00:00' against UTC
+    // columns) it answered 0 and 0; a plain UTC startOfMonth() answers
+    // 1 100 and 2, so these numbers hold the line in both directions.
+    expect($response->json('data.revenue_this_month.EUR'))->toBe(400)
+        ->and($response->json('data.enrollments_this_month'))->toBe(1)
         ->and($response->json('data.enrollments_total'))->toBe(2);
 });
 

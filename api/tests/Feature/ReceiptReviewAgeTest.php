@@ -49,5 +49,5 @@ it('lists receipts to review oldest first, with how long each has waited', funct
         ->json('data');
 
     expect(array_column($rows, 'id'))->toBe([$oldest->id, $middle->id, $recent->id])
-        ->and($rows[0]['receipt_uploaded_at'])->toBe($oldest->receipt_uploaded_at->toIso8601String());
+        ->and($rows[0]['receipt_uploaded_at'])->toBe($oldest->receipt_uploaded_at->toISOString());
 });

@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Campaign;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Promotions admin. A campaign always carries a real end date; the countdown
@@ -15,6 +16,13 @@ use Illuminate\Http\Request;
  */
 class CampaignController extends Controller
 {
+    /**
+     * What an entry of the audit log keeps of a campaign: a discount is
+     * money, and a change to one must say what it was and what it became,
+     * as the coupons' entries do.
+     */
+    private const AUDITED = ['course_id', 'label_es', 'label_en', 'percent_off', 'starts_at', 'ends_at', 'is_active'];
+
     public function index(): JsonResponse
     {
         $campaigns = Campaign::query()->with('course')->latest()->get();
@@ -26,29 +34,59 @@ class CampaignController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $campaign = Campaign::create($this->validated($request, requireFutureEnd: true));
+        $data = $this->validated($request, requireFutureEnd: true);
 
-        AuditLog::record($request->user(), 'campaign.created', $campaign);
+        $campaign = DB::transaction(function () use ($request, $data): Campaign {
+            // Reload so DB defaults (is_active) are reflected.
+            $campaign = Campaign::create($data)->refresh();
+            AuditLog::record($request->user(), 'campaign.created', $campaign, ['after' => $this->audited($campaign)]);
 
-        // Reload so DB defaults (is_active) are reflected in the response.
-        return response()->json(['data' => $this->payload($campaign->refresh()->load('course'))], 201);
+            return $campaign;
+        });
+
+        return response()->json(['data' => $this->payload($campaign->load('course'))], 201);
     }
 
     public function update(Request $request, Campaign $campaign): JsonResponse
     {
-        $campaign->update($this->validated($request));
+        $data = $this->validated($request);
 
-        AuditLog::record($request->user(), 'campaign.updated', $campaign);
+        $campaign = DB::transaction(function () use ($request, $campaign, $data): Campaign {
+            $campaign = Campaign::query()->lockForUpdate()->findOrFail($campaign->id);
+            $before = $this->audited($campaign);
+
+            $campaign->update($data);
+            AuditLog::record($request->user(), 'campaign.updated', $campaign, [
+                'before' => $before,
+                'after' => $this->audited($campaign),
+            ]);
+
+            return $campaign;
+        });
 
         return response()->json(['data' => $this->payload($campaign->load('course'))]);
     }
 
     public function destroy(Request $request, Campaign $campaign): JsonResponse
     {
-        AuditLog::record($request->user(), 'campaign.deleted', $campaign);
-        $campaign->delete();
+        DB::transaction(function () use ($request, $campaign): void {
+            AuditLog::record($request->user(), 'campaign.deleted', $campaign, ['before' => $this->audited($campaign)]);
+            $campaign->delete();
+        });
 
         return response()->json(['data' => ['deleted' => true]]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function audited(Campaign $campaign): array
+    {
+        return [
+            ...$campaign->only(self::AUDITED),
+            'starts_at' => $campaign->starts_at?->toISOString(),
+            'ends_at' => $campaign->ends_at?->toISOString(),
+        ];
     }
 
     /**

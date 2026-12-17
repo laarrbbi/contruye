@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Campaign;
 use App\Models\Coupon;
 use App\Models\Course;
@@ -354,4 +355,60 @@ it('sells the course at €399 until 30 November at 23:59 in Madrid, €499 afte
         // The 12 modules one by one: 12 × €55 = €660, €528 with the 20 % volume
         // discount; the full course is the better price, so it is what is quoted.
         ->and($quote($allModules))->toMatchArray(['scope' => 'full', 'total' => 499, 'full_price_anchor' => 660]);
+});
+
+it('records what a campaign was and what it became, as for a coupon', function () {
+    $course = campaignCourse();
+    $admin = User::factory()->create(['role' => 'admin']);
+    $ends = now()->addDays(5)->startOfSecond();
+
+    $id = $this->actingAs($admin)->postJson('/api/admin/campaigns', [
+        'course_id' => $course->id, 'label_es' => 'Oferta de septiembre', 'percent_off' => 10, 'ends_at' => $ends->toISOString(),
+    ])->assertCreated()->json('data.id');
+    $this->actingAs($admin)->putJson("/api/admin/campaigns/{$id}", [
+        'course_id' => $course->id, 'label_es' => 'Oferta de septiembre', 'percent_off' => 50, 'ends_at' => $ends->toISOString(),
+    ])->assertOk();
+    $this->actingAs($admin)->deleteJson("/api/admin/campaigns/{$id}")->assertOk();
+
+    $entries = AuditLog::query()->where('auditable_id', $id)->orderBy('id')->get()->keyBy('action');
+
+    expect($entries['campaign.created']->meta['after'])->toMatchArray(['percent_off' => 10, 'label_es' => 'Oferta de septiembre', 'ends_at' => $ends->toISOString()])
+        ->and($entries['campaign.updated']->meta['before']['percent_off'])->toBe(10)
+        ->and($entries['campaign.updated']->meta['after']['percent_off'])->toBe(50)
+        ->and($entries['campaign.updated']->user_id)->toBe($admin->id)
+        ->and($entries['campaign.deleted']->meta['before']['percent_off'])->toBe(50);
+});
+
+it('changes no campaign without the entry that records it', function () {
+    $course = campaignCourse();
+    $admin = User::factory()->create(['role' => 'admin']);
+    $campaign = Campaign::factory()->create(['course_id' => $course->id, 'percent_off' => 10]);
+    $body = ['course_id' => $course->id, 'label_es' => 'Oferta de otoño', 'ends_at' => now()->addDays(5)->toISOString()];
+
+    // The audit log cannot be written: the change it would record is not made.
+    AuditLog::creating(fn () => throw new RuntimeException('The audit log is unavailable.'));
+
+    $this->actingAs($admin)->postJson('/api/admin/campaigns', $body + ['percent_off' => 30])->assertServerError();
+    $this->actingAs($admin)->putJson("/api/admin/campaigns/{$campaign->id}", $body + ['percent_off' => 50])->assertServerError();
+    $this->actingAs($admin)->deleteJson("/api/admin/campaigns/{$campaign->id}")->assertServerError();
+
+    expect(Campaign::query()->count())->toBe(1)
+        ->and($campaign->fresh()->percent_off)->toBe(10);
+});
+
+it('records the campaign as it was when it was changed, not as it was first read', function () {
+    $course = campaignCourse();
+    $admin = User::factory()->create(['role' => 'admin']);
+    $campaign = Campaign::factory()->create(['course_id' => $course->id, 'percent_off' => 10]);
+    // Another admin's change commits between this request's first read and its write.
+    changeRowOnFirstRead($campaign, ['percent_off' => 25]);
+
+    $this->actingAs($admin)->putJson("/api/admin/campaigns/{$campaign->id}", [
+        'course_id' => $course->id, 'label_es' => 'Oferta de otoño', 'percent_off' => 50, 'ends_at' => now()->addDays(5)->toISOString(),
+    ])->assertOk();
+
+    $entry = AuditLog::query()->where('action', 'campaign.updated')->sole();
+
+    expect($entry->meta['before']['percent_off'])->toBe(25)
+        ->and($entry->meta['after']['percent_off'])->toBe(50);
 });

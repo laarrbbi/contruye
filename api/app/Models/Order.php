@@ -20,6 +20,9 @@ class Order extends Model
     /** Paid outside the site: access opens once an admin has checked the receipt. */
     public const MANUAL_METHODS = ['manual_transfer', 'manual_bizum'];
 
+    /** The states a receipt can still be sent in: not paid, not refunded. */
+    public const RECEIPT_STATES = ['pending', 'awaiting_review', 'failed'];
+
     /**
      * A transfer / Bizum order with no receipt after this many days is closed
      * (`orders:expire-unpaid`), giving its coupon use back: an abandoned order
@@ -106,11 +109,22 @@ class Order extends Model
     /**
      * Store a transfer / Bizum receipt and put the order in the review queue.
      * A receipt re-sent after a rejection takes the order out of `failed`.
+     *
+     * The state is read again under the row lock: an approval that paid the
+     * order while the file was uploading used to be turned back into
+     * `awaiting_review`, paid and with its access open.
+     *
+     * @return bool whether the receipt was attached (false: the order left
+     *              those states in the meantime, and nothing was changed)
      */
-    public function attachReceipt(string $path): void
+    public function attachReceipt(string $path): bool
     {
-        DB::transaction(function () use ($path): void {
+        $attached = DB::transaction(function () use ($path): bool {
             $fresh = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            if (! in_array($fresh->status, self::RECEIPT_STATES, true)) {
+                return false;
+            }
 
             if ($fresh->status === 'failed') {
                 $fresh->reclaimCouponUse();
@@ -122,9 +136,13 @@ class Order extends Model
                 'status' => 'awaiting_review',
                 'admin_note' => null,
             ]);
+
+            return true;
         });
 
         $this->refresh();
+
+        return $attached;
     }
 
     /**
@@ -183,15 +201,20 @@ class Order extends Model
      * days later, and it used to settle again an order whose money had gone
      * back. A buyer who wants the course again places a new order.
      *
+     * @param  list<string>|null  $from  the states it may leave; null: any but
+     *                                   paid and refunded. An approval leaves
+     *                                   `awaiting_review` only, so one that
+     *                                   crosses a rejection does not undo it.
      * @return bool true if the transition happened, false if it was already paid or refunded
      */
-    public function markPaidAndEnroll(): bool
+    public function markPaidAndEnroll(?array $from = null): bool
     {
-        return DB::transaction(function (): bool {
+        return DB::transaction(function () use ($from): bool {
             // Re-read under a row lock so two concurrent deliveries serialize.
             $fresh = self::query()->lockForUpdate()->find($this->id);
 
-            if ($fresh === null || in_array($fresh->status, ['paid', 'refunded'], true)) {
+            if ($fresh === null || in_array($fresh->status, ['paid', 'refunded'], true)
+                || ($from !== null && ! in_array($fresh->status, $from, true))) {
                 return false;
             }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Module;
 use App\Models\Offer;
 use App\Models\Order;
 use App\Models\QuizAttempt;
@@ -138,14 +139,19 @@ class OfferService
         return $finished->count() >= $modules ? Carbon::parse($finished[$modules - 1]) : null;
     }
 
-    /** The final exam passed, or every lesson of a course completed: whichever came first. */
+    /**
+     * The final exam passed, or every lesson of a course completed: whichever
+     * came first. The course's lessons are those of its own modules: Financials
+     * is the extra, sold apart, and counting its lessons kept the end «by
+     * lessons» from every student who had not bought it.
+     */
     private function courseEndAt(User $user): ?Carbon
     {
         $exam = QuizAttempt::query()
             ->where('user_id', $user->id)->where('passed', true)->whereNotNull('submitted_at')
             ->whereHas('quiz', fn ($quiz) => $quiz->where('kind', 'final'))
             ->min('submitted_at');
-        $lessons = $this->finishedGroups($user, 'modules.course_id')->first();
+        $lessons = $this->finishedGroups($user, 'modules.course_id', withoutExtra: true)->first();
 
         $times = array_filter([$exam, $lessons]);
 
@@ -158,10 +164,11 @@ class OfferService
      *
      * @return Collection<int, string>
      */
-    private function finishedGroups(User $user, string $group): Collection
+    private function finishedGroups(User $user, string $group, bool $withoutExtra = false): Collection
     {
         return DB::table('lessons')
             ->join('modules', 'modules.id', '=', 'lessons.module_id')
+            ->when($withoutExtra, fn ($query) => $query->where('modules.kind', '!=', Module::KIND_FINANCIALS))
             ->leftJoin('lesson_progress as p', function ($join) use ($user) {
                 $join->on('p.lesson_id', '=', 'lessons.id')
                     ->where('p.user_id', '=', $user->id)

@@ -63,10 +63,8 @@ class OrderController extends Controller
             ], 422);
         }
 
-        if (! in_array($order->status, ['pending', 'awaiting_review', 'failed'], true)) {
-            return response()->json([
-                'message' => __('This order can no longer be updated.'),
-            ], 422);
+        if (! in_array($order->status, Order::RECEIPT_STATES, true)) {
+            return $this->noLongerUpdatable();
         }
 
         $disk = Storage::disk('local');
@@ -83,12 +81,28 @@ class OrderController extends Controller
             ], 500);
         }
 
-        $order->attachReceipt($path);
+        // Checked again under the order's lock: an admin may have approved
+        // it while the file was uploading. The new file is then not the
+        // order's, and the one it had stays.
+        if (! $order->attachReceipt($path)) {
+            if ($path !== $previous) {
+                $disk->delete($path);
+            }
+
+            return $this->noLongerUpdatable();
+        }
 
         if ($previous !== null && $previous !== $path && $disk->exists($previous)) {
             $disk->delete($previous);
         }
 
         return OrderResource::make($order->load(['course', 'orderModules.module']));
+    }
+
+    private function noLongerUpdatable(): JsonResponse
+    {
+        return response()->json([
+            'message' => __('This order can no longer be updated.'),
+        ], 422);
     }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\User;
@@ -135,4 +136,36 @@ it('reads the last days stored as UTC midnights as whole days in Madrid (C87)', 
         // Only a typed day is a midnight: anything else was meant as it is.
         ->and($stored($instant))->toBe('2026-11-15 10:30:00')
         ->and($stored($never))->toBeNull();
+});
+
+it('changes no coupon without the entry that records it', function () {
+    $admin = User::factory()->admin()->create();
+    $coupon = Coupon::factory()->create(['code' => 'KEEPME', 'percent_off' => 10]);
+    $body = ['max_uses' => null, 'expires_at' => null];
+
+    // The audit log cannot be written: the change it would record is not made.
+    AuditLog::creating(fn () => throw new RuntimeException('The audit log is unavailable.'));
+
+    $this->actingAs($admin)->postJson('/api/admin/coupons', $body + ['code' => 'OTONO_30', 'percent_off' => 30])->assertServerError();
+    $this->actingAs($admin)->putJson("/api/admin/coupons/{$coupon->id}", $body + ['code' => 'KEEPME', 'percent_off' => 40])->assertServerError();
+    $this->actingAs($admin)->deleteJson("/api/admin/coupons/{$coupon->id}")->assertServerError();
+
+    expect(Coupon::query()->count())->toBe(1)
+        ->and($coupon->fresh()->percent_off)->toBe(10);
+});
+
+it('records the coupon as it was when it was changed, not as it was first read', function () {
+    $admin = User::factory()->admin()->create();
+    $coupon = Coupon::factory()->create(['code' => 'KEEPME', 'percent_off' => 10]);
+    // Another admin's change commits between this request's first read and its write.
+    changeRowOnFirstRead($coupon, ['percent_off' => 25]);
+
+    $this->actingAs($admin)->putJson("/api/admin/coupons/{$coupon->id}", [
+        'code' => 'KEEPME', 'percent_off' => 40, 'max_uses' => null, 'expires_at' => null,
+    ])->assertOk();
+
+    $entry = AuditLog::query()->where('action', 'coupon.updated')->sole();
+
+    expect($entry->meta['before']['percent_off'])->toBe(25)
+        ->and($entry->meta['after']['percent_off'])->toBe(40);
 });

@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\Course;
+use App\Models\Module;
 use App\Models\Order;
+use App\Models\OrderModule;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Stripe\ApiRequestor;
@@ -77,6 +79,10 @@ class StripeService
                     'unit_amount' => $order->amount * 100, // EUR cents
                     'product_data' => [
                         'name' => $course->localizedTitle($user->locale),
+                        // What this payment buys, on Stripe's page and in the
+                        // owner's dashboard: the course alone named a
+                        // one-module or an extra order as the whole course.
+                        'description' => self::purchased($order, $user->locale ?: 'es'),
                     ],
                 ],
             ]],
@@ -89,6 +95,26 @@ class StripeService
         ]);
 
         return ['id' => $session->id, 'url' => (string) $session->url];
+    }
+
+    /** The order's modules, by number and title, or the whole course, in a language. */
+    private static function purchased(Order $order, string $locale): string
+    {
+        if ($order->scope !== 'modules') {
+            return __('Full access to the course', [], $locale);
+        }
+
+        return $order->orderModules()->with('module')->get()
+            ->map(fn (OrderModule $line) => $line->module)
+            ->filter()
+            // Financials, the extra, has no module number in the course.
+            ->map(fn (Module $module) => $module->isFinancials()
+                ? $module->localizedTitle($locale)
+                : __('Module :number — :title', [
+                    'number' => $module->number ?? $module->order,
+                    'title' => $module->localizedTitle($locale),
+                ], $locale))
+            ->implode(' · ');
     }
 
     /**

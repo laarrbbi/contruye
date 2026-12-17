@@ -9,6 +9,7 @@ import type { Course } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { formatPrice } from '@/lib/utils'
+import { campaignPrice, runningCampaign } from '@/lib/campaign'
 
 export function HomePage() {
   const { t, i18n } = useTranslation()
@@ -45,18 +46,12 @@ export function HomePage() {
                   {/* A running promotion must show here too, or the catalog
                       price contradicts the landing page and the checkout. */}
                   <span className="flex items-baseline gap-2 text-xl font-bold text-primary">
-                    {course.campaign && (
+                    {runningCampaign(course.campaign) && (
                       <span className="text-sm font-medium text-muted-foreground line-through">
                         {formatPrice(course.price_eur, 'EUR', i18n.language)}
                       </span>
                     )}
-                    {formatPrice(
-                      course.campaign
-                        ? Math.round((course.price_eur * (100 - course.campaign.percent_off)) / 100)
-                        : course.price_eur,
-                      'EUR',
-                      i18n.language,
-                    )}
+                    {formatPrice(campaignPrice(course.price_eur, runningCampaign(course.campaign)), 'EUR', i18n.language)}
                   </span>
                   <Button asChild>
                     <Link to={localizedPath(`/cursos/${course.slug}`, language)}>{t('dashboard.start')}</Link>

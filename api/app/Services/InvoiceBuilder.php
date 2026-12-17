@@ -52,12 +52,10 @@ class InvoiceBuilder
                 'unit_gross_c' => (int) $orderModule->unit_price * 100,
             ])->all();
         } else {
-            // Full access: the order stores only the final agreed amount —
-            // discount_percent holds the volume tier alone, while coupon and
-            // campaign reductions are folded into the amount without being
-            // stored. Any pre-discount price "reconstructed" from it would be
-            // a fabricated figure on a fiscal document, so the invoice simply
-            // bills the price actually agreed, with no discount line.
+            // Full access: one line at the price agreed, with no discount
+            // line. The order's pricing snapshot says how that price was
+            // reached (campaign, coupon), but the course's list price was
+            // never this buyer's to pay: the invoice states the sale.
             $lines = [[
                 'designation' => sprintf(
                     'Curso online — %s — Acceso completo (acceso de por vida)',

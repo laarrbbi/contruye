@@ -4,6 +4,7 @@ use App\Mail\PaymentConfirmedMail;
 use App\Mail\ReceiptRejectedMail;
 use App\Models\Order;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -235,4 +236,98 @@ it('renders the payment mails in both locales', function () {
     $order->refresh();
 
     expect((new ReceiptRejectedMail($order, 'Motivo del rechazo'))->render())->toContain('Motivo del rechazo');
+});
+
+it('keeps a receipt sent while the order was being approved out of the paid order', function () {
+    Storage::fake('local');
+    $student = User::factory()->create();
+    $order = Order::factory()->for($student)->create(['method' => 'manual_transfer', 'status' => 'pending']);
+    // An admin approves it while the file is on its way.
+    changeOrderOnFirstRead($order, ['status' => 'paid', 'paid_at' => now()]);
+
+    $this->actingAs($student)
+        ->post("/api/orders/{$order->id}/receipt", ['receipt' => UploadedFile::fake()->image('justificante.jpg')])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'This order can no longer be updated.');
+
+    // Still paid, not back in the review queue; and the file is not kept.
+    expect($order->fresh()->status)->toBe('paid')
+        ->and($order->fresh()->receipt_path)->toBeNull()
+        ->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('rejects nothing that an approval paid meanwhile: no note, no entry, no e-mail', function () {
+    Mail::fake();
+    $admin = User::factory()->admin()->create();
+    $order = Order::factory()->awaitingReview()->create();
+    changeOrderOnFirstRead($order, ['status' => 'paid', 'paid_at' => now()]);
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/reject", ['reason' => 'El importe no coincide'])
+        ->assertUnprocessable();
+
+    expect($order->fresh()->status)->toBe('paid')
+        ->and($order->fresh()->admin_note)->toBeNull();
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'order.rejected']);
+    Mail::assertNothingQueued();
+});
+
+it('approves nothing that a rejection closed meanwhile', function () {
+    Mail::fake();
+    $admin = User::factory()->admin()->create();
+    $order = Order::factory()->awaitingReview()->create();
+    changeOrderOnFirstRead($order, ['status' => 'failed']);
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/approve")
+        ->assertUnprocessable();
+
+    expect($order->fresh()->status)->toBe('failed');
+    $this->assertDatabaseCount('enrollments', 0);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'order.approved']);
+    Mail::assertNothingQueued();
+});
+
+it('answers an approval clicked twice with the paid order', function () {
+    Mail::fake();
+    $admin = User::factory()->admin()->create();
+    $order = Order::factory()->awaitingReview()->create();
+    // The first click has just paid it.
+    changeOrderOnFirstRead($order, ['status' => 'paid', 'paid_at' => now()]);
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/approve")
+        ->assertOk()
+        ->assertJsonPath('data.status', 'paid');
+
+    Mail::assertNothingQueued();
+});
+
+it('exports the orders at Madrid\'s time, under a Spanish file name', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-31 23:30:00', 'UTC'));
+    $admin = User::factory()->admin()->create();
+    Order::factory()->paid()->create([
+        'created_at' => CarbonImmutable::parse('2026-12-31 23:10:00', 'UTC'),
+        'paid_at' => CarbonImmutable::parse('2026-12-31 23:20:00', 'UTC'),
+    ]);
+
+    $response = $this->actingAs($admin)->get('/api/admin/orders/export')->assertOk();
+
+    // 00:30 on 1 January in Madrid: the new year's day, and its orders' times.
+    expect($response->headers->get('content-disposition'))->toContain('filename=pedidos-2027-01-01.csv');
+    $csv = $response->streamedContent();
+    expect($csv)->toContain('2027-01-01 00:10')
+        ->toContain('2027-01-01 00:20')
+        ->not->toContain('2026-12-31 23:');
+});
+
+it('writes every instant of an order in the same form', function () {
+    $admin = User::factory()->admin()->create();
+    $order = Order::factory()->awaitingReview()->create(['receipt_uploaded_at' => now()]);
+
+    $data = $this->actingAs($admin)->getJson("/api/admin/orders/{$order->id}")->assertOk()->json('data');
+
+    foreach (['receipt_uploaded_at', 'created_at'] as $field) {
+        expect($data[$field])->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/');
+    }
 });

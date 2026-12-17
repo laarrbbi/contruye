@@ -56,7 +56,7 @@ class AdminOrderResource extends JsonResource
             'stripe_payment_intent' => $this->stripe_payment_intent,
             'admin_note' => $this->admin_note,
             'has_receipt' => $this->receipt_path !== null,
-            'receipt_uploaded_at' => $this->receipt_uploaded_at?->toIso8601String(),
+            'receipt_uploaded_at' => $this->receipt_uploaded_at?->toISOString(),
             'receipt_url' => $this->receipt_path !== null
                 ? url("/api/admin/orders/{$this->id}/receipt")
                 : null,

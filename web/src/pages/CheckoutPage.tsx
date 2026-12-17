@@ -41,6 +41,7 @@ import { CampaignBanner } from '@/components/CampaignBanner'
 import { BackgroundVideo } from '@/components/BackgroundVideo'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn, formatPrice } from '@/lib/utils'
+import { campaignPrice, runningCampaign } from '@/lib/campaign'
 import { ContactOptions } from '@/components/ContactOptions'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { TRANSFER_METHODS } from '@/lib/payments'
@@ -274,8 +275,8 @@ export function CheckoutPage() {
   const campaignOff =
     quote?.scope === 'full'
       ? quote.campaign_discount
-      : fullPrice !== null && course.campaign
-        ? fullPrice - Math.round((fullPrice * (100 - course.campaign.percent_off)) / 100)
+      : fullPrice !== null
+        ? fullPrice - campaignPrice(fullPrice, runningCampaign(course.campaign))
         : 0
   const fullPriceNow = fullPrice !== null ? fullPrice - campaignOff : null
   const fullPercent =
@@ -316,8 +317,19 @@ export function CheckoutPage() {
 
   const quoteBroken = quoteQuery.isError && !couponFieldError
   const noSelection = scope === 'modules' && effectiveSelection.length === 0
+  // Not while the quote on screen is not the selection's (the 400 ms the
+  // typing settles, or its request): «Pagar 392 €» clicked then charged the
+  // new selection. Nor once the order is placed, while the page goes to the
+  // payment: a second click placed a second order.
   const submitDisabled =
-    noMethod || noSelection || quoteBroken || !quote || quoteQuery.isFetching || checkout.isPending
+    noMethod ||
+    noSelection ||
+    quoteBroken ||
+    !quote ||
+    debouncedPayload !== quotePayload ||
+    quoteQuery.isFetching ||
+    checkout.isPending ||
+    checkout.isSuccess
   const isManual = TRANSFER_METHODS.includes(method)
 
   const fmt = (amount: number) => formatPrice(amount, currency, locale)
@@ -747,7 +759,7 @@ export function CheckoutPage() {
               )}
 
               <Button className="w-full font-semibold" size="lg" disabled={submitDisabled} onClick={submit}>
-                {checkout.isPending
+                {checkout.isPending || checkout.isSuccess
                   ? t('checkout.submit.processing')
                   : isManual
                     ? t('checkout.submit.order')

@@ -7,6 +7,9 @@ use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -151,4 +154,44 @@ it('records only the amount the admin confirmed: a price that changed comes back
     $this->actingAs($admin)->postJson($url, $full + ['confirm' => true, 'expected_total' => 490])
         ->assertCreated()
         ->assertJsonPath('data.amount', 490);
+});
+
+it('prices a confirmation under the student\'s lock: the same cash is not recorded twice', function () {
+    $student = User::factory()->create();
+    $course = paidModulesOrder(User::factory()->create())->course;
+    $modules = $course->modules()->orderBy('order')->pluck('id');
+    $admin = User::factory()->admin()->create();
+
+    // Another confirmation for the same two modules commits while this one
+    // runs: by the time this one is priced, they are the student's.
+    $statements = [];
+    $inside = false;
+    Event::listen(TransactionBeginning::class, function () use (&$inside, $student, $course, $modules) {
+        if ($inside) {
+            return;
+        }
+        $inside = true;
+        foreach ([$modules[0], $modules[1]] as $module) {
+            Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => $module]);
+        }
+    });
+    DB::listen(function ($query) use (&$statements, &$inside) {
+        if ($inside) {
+            $statements[] = $query->sql;
+        }
+    });
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/students/{$student->id}/cash-orders", [
+            'course_id' => $course->id, 'scope' => 'modules', 'module_ids' => [$modules[0], $modules[1]],
+            'confirm' => true, 'expected_total' => 93,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('module_ids');
+
+    expect(Order::query()->where('user_id', $student->id)->where('method', 'cash')->exists())->toBeFalse();
+    // The student's row is locked before anything is priced or written.
+    $first = collect($statements)->first(fn (string $sql) => ! str_starts_with($sql, 'insert into `enrollments`'));
+    expect($first)->toContain('from `users`')->toContain('for update');
+    Mail::assertNothingQueued();
 });

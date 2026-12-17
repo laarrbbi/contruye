@@ -8,6 +8,7 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Order;
 use App\Models\User;
+use App\Support\BusinessCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use stdClass;
@@ -16,8 +17,10 @@ class StatsController extends Controller
 {
     public function index(): JsonResponse
     {
-        // The month boundary is the business calendar's, not UTC's.
-        $monthStart = now()->setTimezone(config('app.business_timezone'))->startOfMonth();
+        // The month boundary is the business calendar's, not UTC's, written
+        // in UTC as the columns are: bound as Madrid's wall clock, it left
+        // the first Madrid hours of every month out of both months.
+        $monthStart = BusinessCalendar::startOfMonth();
 
         // In cents, net of what was given back from orders refunded in part
         // (one refunded in full is no longer paid). Signed, and never below
@@ -60,7 +63,7 @@ class StatsController extends Controller
             'students_total' => User::where('role', 'student')->count(),
             'completion_rate' => $this->completionRate(),
             'recent_orders' => AdminOrderResource::collection(
-                Order::with(['user', 'course'])->latest()->limit(10)->get(),
+                Order::with(['user', 'course'])->latest()->latest('id')->limit(10)->get(),
             ),
         ]]);
     }

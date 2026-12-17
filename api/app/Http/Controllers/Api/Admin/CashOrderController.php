@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\PricingService;
 use App\Support\Money;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -50,8 +51,7 @@ class CashOrderController extends Controller
         ]);
 
         $course = Course::query()->findOrFail($data['course_id']);
-
-        $quote = $this->pricing->quote(
+        $price = fn (): array => $this->pricing->quote(
             $course,
             $user,
             $data['scope'],
@@ -60,19 +60,26 @@ class CashOrderController extends Controller
         );
 
         if (! $request->boolean('confirm')) {
-            return response()->json(['data' => ['quote' => $quote]]);
+            return response()->json(['data' => ['quote' => $price()]]);
         }
 
-        // The order records what the admin collected, or nothing: never a
-        // price they did not see.
-        if ((int) $data['expected_total'] !== $quote['total']) {
-            return response()->json([
-                'message' => __('The amount has changed since it was calculated: it is now :amount. Check it with the student and confirm again.', ['amount' => Money::format($quote['total'], PricingService::CURRENCY)]),
-                'data' => ['quote' => $quote],
-            ], 409);
-        }
+        $order = DB::transaction(function () use ($request, $user, $course, $price, $data) {
+            // Two confirmations for one student serialize on their row, and
+            // each is priced under it: the second one finds the modules the
+            // first one paid for already owned, instead of recording the
+            // same cash twice.
+            User::query()->whereKey($user->id)->lockForUpdate()->first(['id']);
+            $quote = $price();
 
-        $order = DB::transaction(function () use ($request, $user, $course, $quote) {
+            // The order records what the admin collected, or nothing: never a
+            // price they did not see.
+            if ((int) $data['expected_total'] !== $quote['total']) {
+                throw new HttpResponseException(response()->json([
+                    'message' => __('The amount has changed since it was calculated: it is now :amount. Check it with the student and confirm again.', ['amount' => Money::format($quote['total'], PricingService::CURRENCY)]),
+                    'data' => ['quote' => $quote],
+                ], 409));
+            }
+
             $order = Order::create([
                 'user_id' => $user->id,
                 'course_id' => $course->id,
