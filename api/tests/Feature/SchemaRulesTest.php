@@ -46,8 +46,8 @@ it('takes in each status-like column the values the code writes, and nothing els
         'conversation_id' => DB::table('assistant_conversations')->insertGetId(['user_id' => User::factory()->create()->id, 'title' => 'Pregunta']),
         'role' => 'user', 'content' => '¿Qué es el ITP?',
     ])],
-    'trace routes' => ['assistant_traces', 'route', ['small', 'medium', 'large', 'cache', 'blocked', 'refused', 'unavailable'], fn () => DB::table('assistant_traces')->insertGetId(['route' => 'small', 'status' => 'ok'])],
-    'trace statuses' => ['assistant_traces', 'status', ['ok', 'blocked', 'refusal', 'error'], fn () => DB::table('assistant_traces')->insertGetId(['route' => 'small', 'status' => 'ok'])],
+    'trace routes' => ['assistant_traces', 'route', ['pending', 'small', 'medium', 'large', 'cache', 'blocked', 'refused', 'unavailable', 'error'], fn () => DB::table('assistant_traces')->insertGetId(['route' => 'small', 'status' => 'ok'])],
+    'trace statuses' => ['assistant_traces', 'status', ['pending', 'ok', 'blocked', 'refusal', 'error'], fn () => DB::table('assistant_traces')->insertGetId(['route' => 'small', 'status' => 'ok'])],
 ]);
 
 it('gives a content block one owner, its module or its lesson', function () {
@@ -94,4 +94,43 @@ it('refuses a second access to the same module with the functional key alone', f
     expect(Schema::hasIndex('enrollments', 'enrollments_user_id_course_id_module_id_unique'))->toBeFalse()
         ->and(fn () => Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $module->course_id, 'module_id' => $module->id]))
         ->toThrow(QueryException::class);
+});
+
+it('keeps one posting per word, piece and language, and compares the words exactly as the index wrote them', function () {
+    $chunk = DB::table('assistant_chunks')->insertGetId(['locale' => 'ru', 'source_type' => 'lesson', 'source_id' => 1, 'access' => 'full',
+        'title' => 'Урок', 'text' => 'Платёж по договору.', 'length' => 19]);
+    $posting = fn (string $term) => ['locale' => 'ru', 'term' => $term, 'chunk_id' => $chunk, 'tf' => 1];
+
+    DB::table('assistant_postings')->insert($posting('платеж'));
+    expect(fn () => DB::table('assistant_postings')->insert($posting('платеж')))->toThrow(QueryException::class);
+
+    // What a reader takes for the same letter, the tokenizer folds (Tokenizer::terms), the same way on
+    // every database: to the database, as to SQLite, two spellings are two words.
+    DB::table('assistant_postings')->insert($posting('платёж'));
+    expect(DB::table('assistant_postings')->where('term', 'платеж')->count())->toBe(1)
+        ->and(DB::table('assistant_postings')->where('term', 'ПЛАТЕЖ')->count())->toBe(0);
+});
+
+it('lets a trace outlive the answer it names, and keeps a student\'s credit ledger whole', function () {
+    $student = User::factory()->create();
+    $conversation = DB::table('assistant_conversations')->insertGetId(['user_id' => $student->id, 'title' => 'Pregunta']);
+    $answer = DB::table('assistant_messages')->insertGetId(['conversation_id' => $conversation, 'role' => 'assistant', 'content' => 'Respuesta']);
+    $trace = DB::table('assistant_traces')->insertGetId(['user_id' => $student->id, 'conversation_id' => $conversation, 'message_id' => $answer, 'route' => 'small', 'status' => 'ok']);
+
+    // A trace names an answer that is there, or none: deleting the conversation forgets it.
+    expect(fn () => DB::table('assistant_traces')->insert(['message_id' => $answer + 1000, 'route' => 'small', 'status' => 'ok']))->toThrow(QueryException::class);
+    DB::table('assistant_conversations')->where('id', $conversation)->delete();
+    expect((array) DB::table('assistant_traces')->where('id', $trace)->first(['conversation_id', 'message_id']))->toBe(['conversation_id' => null, 'message_id' => null]);
+
+    // The ledger is the record of what a student was given and spent: it holds no refund (a failed
+    // answer is never charged), and is never deleted with the student.
+    DB::table('assistant_credit_ledger')->insert(['user_id' => $student->id, 'delta' => 100, 'reason' => 'monthly', 'period' => '2026-12']);
+    expect(fn () => DB::table('assistant_credit_ledger')->insert(['user_id' => $student->id, 'delta' => 3, 'reason' => 'refund', 'period' => '2026-12']))->toThrow(QueryException::class)
+        ->and(fn () => DB::table('users')->where('id', $student->id)->delete())->toThrow(QueryException::class);
+
+    // A student with no line in it goes, and their traces stay, nameless.
+    $other = User::factory()->create();
+    $kept = DB::table('assistant_traces')->insertGetId(['user_id' => $other->id, 'route' => 'small', 'status' => 'ok']);
+    DB::table('users')->where('id', $other->id)->delete();
+    expect(DB::table('assistant_traces')->where('id', $kept)->value('user_id'))->toBeNull();
 });

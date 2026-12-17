@@ -1117,7 +1117,9 @@
         "escalated": "Pasada al siguiente",
         "blocked": "Bloqueada",
         "refused": "Sin créditos",
-        "unavailable": "No disponible"
+        "unavailable": "No disponible",
+        "pending": "Sin terminar",
+        "error": "Error"
       },
       "evals": "Evaluaciones",
       "evalPassed": "Superada",
@@ -1147,7 +1149,8 @@
         "ok": "Respondida",
         "blocked": "Bloqueada",
         "refusal": "Rechazada por el modelo",
-        "error": "Error"
+        "error": "Error",
+        "pending": "Sin terminar"
       }
     }
   },
@@ -2106,10 +2109,12 @@
     "noConversations": "Aún no has preguntado nada.",
     "delete": "Borrar la conversación",
     "deleteConfirm": "¿Borrar esta conversación? No se puede deshacer.",
+    "deleteFailed": "No se ha podido borrar la conversación. Inténtalo de nuevo.",
     "cancel": "Cancelar",
     "placeholder": "Pregunta a Nicolás sobre el curso…",
     "send": "Enviar",
     "thinking": "Nicolás está escribiendo…",
+    "answeringElsewhere": "Nicolás está respondiendo en otra conversación; podrás preguntar cuando llegue su respuesta.",
     "sources": "Fuentes del curso",
     "fromCache": "Respuesta frecuente: no ha gastado créditos.",
     "you": "Tú",

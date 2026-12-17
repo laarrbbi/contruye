@@ -10,11 +10,13 @@ use App\Models\Province;
 use App\Models\User;
 use App\Support\Markdown;
 use App\Support\Protection\ContentFingerprint;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Nicolás, start to end.
@@ -32,9 +34,19 @@ use Illuminate\Support\Str;
  * model that hands a question over stops there, for the price of that try.
  *
  * Every question leaves a trace, whatever happens to it: blocked by the
- * guard, answered from the cache, refused by the model, failed. The trace
- * holds what the admin needs (route, model, tokens, cost, credits, pieces of
- * the course retrieved, tools run, flags, time), never the key.
+ * guard, answered from the cache, refused by the model, failed, refused
+ * because the student's previous question is still running, or ended by an
+ * error nobody foresaw. The trace holds what the admin needs (route, model,
+ * tokens, cost, credits, pieces of the course retrieved, tools run, flags,
+ * time), never the key. A question that reaches the models has its trace
+ * written before the first call, and each call's cost is added to it as the
+ * call returns: the day's budget sees what a question still running has
+ * spent, and a question that never ends keeps its trace and its cost.
+ *
+ * A call is priced by the model that ran it (rates()): after a server-side
+ * fallback the declined attempt and the model that answered are billed
+ * apart, and a call cut after it went out is counted high, since the API
+ * bills what the model did with it and nobody knows how much.
  *
  * respond() is the answer alone, for a scope and a question, without a
  * student, a conversation or credits: the evaluation set runs through it, so
@@ -52,6 +64,13 @@ final class Assistant
 
     /** The wait before a call is sent again when the API did not say how long, in seconds. */
     private const RETRY_WAIT = 1.0;
+
+    /**
+     * An answer given in a lesser way than the cascade's best: a lower tier for want of credits or
+     * because the model was busy, another model after a refusal, cut at its length, its tool
+     * rounds or its time. Served to its student, never kept for anyone else (cacheable()).
+     */
+    private const DEGRADED = ['downgraded', 'fallback', 'server_fallback', 'max_tokens', 'tool_rounds', 'deadline_near'];
 
     public function __construct(
         private readonly Llm $llm,
@@ -90,6 +109,8 @@ final class Assistant
         // The lock outlasts the question: its deadline, then a minute to store and charge the answer.
         $lock = Cache::lock("assistant:ask:{$user->id}", (int) ceil((float) config('assistant.deadline')) + 60);
         if (! $lock->get()) {
+            $this->trace(['user_id' => $user->id, 'conversation_id' => $conversation?->id, 'route' => 'unavailable', 'status' => 'blocked', 'flags' => ['busy']], $started);
+
             throw new AssistantUnavailable('busy');
         }
 
@@ -106,9 +127,10 @@ final class Assistant
      * @param  list<array{role: string, content: string}>  $history
      * @param  ?int  $balance  the student's credits (null: no limit, for the evaluation)
      * @param  ?float  $deadline  when the question's time ends (self::clock(); null: no limit, for the evaluation)
+     * @param  ?Closure(float): mixed  $meter  given what the question has cost so far after every call (null: nobody to tell, for the evaluation)
      * @return array<string, mixed>
      */
-    public function respond(Scope $scope, Course $course, string $question, string $locale, array $history = [], ?int $balance = null, ?float $deadline = null): array
+    public function respond(Scope $scope, Course $course, string $question, string $locale, array $history = [], ?int $balance = null, ?float $deadline = null, ?Closure $meter = null): array
     {
         $result = [
             'route' => Router::cascade()[0], 'status' => 'ok', 'text' => '', 'sources' => [], 'model' => null, 'credits' => 0,
@@ -133,7 +155,7 @@ final class Assistant
 
         // The pieces of the course that go with the question, before the model sees it.
         $docs = $this->tools->search($checked['text'], $locale, $scope, []);
-        $result['chunks'] = array_map(fn (array $d) => ['id' => $d['id'], 'score' => $d['score']], $docs);
+        $result['chunks'] = self::chunks($docs);
         $turn = $this->turn($checked['text'], $locale, $scope, $course, $docs);
         $context = array_map(fn (array $d) => $d['text'], $docs);
 
@@ -142,7 +164,7 @@ final class Assistant
             $next = Router::next($tier);
             $canEscalate = $next !== null && ($balance === null || $balance >= Credits::cost($next));
             $messages = [...$this->historyMessages($history, $tier), ['role' => 'user', 'content' => $turn]];
-            $run = $this->run($tier, $canEscalate, $messages, $docs, $context, $scope, $course, $locale, $result, $deadline);
+            $run = $this->run($tier, $canEscalate, $messages, $docs, $context, $scope, $course, $locale, $result, $deadline, $meter);
             if (! ($run['escalate'] ?? false) || $next === null) {
                 break;
             }
@@ -187,53 +209,107 @@ final class Assistant
             throw new AssistantUnavailable('no_credits');
         }
 
-        $conversation ??= AssistantConversation::query()->create([
-            'user_id' => $user->id,
-            'title' => Str::limit(preg_replace('/\s+/u', ' ', $question) ?? $question, 80, '…'),
-        ]);
-        $asked = $conversation->messages()->create(['role' => 'user', 'content' => $question]);
+        // The question's trace, written before any model is called; what each call costs is added
+        // to it as the call returns: the day's budget sees a question still running, and one that
+        // never ends keeps its trace and what it spent.
+        $trace = $this->trace(['user_id' => $user->id, 'conversation_id' => $conversation?->id, 'route' => 'pending', 'status' => 'pending'], $started);
+        $meter = fn (float $cost) => AssistantTrace::query()->whereKey($trace->id)->update(['cost_usd' => round($cost, 6)]);
 
-        if ($hit !== null) {
-            $result = ['route' => 'cache', 'status' => 'ok', 'text' => $hit['answer'], 'sources' => $hit['sources'], 'model' => $hit['model'], 'credits' => 0,
-                'usage' => ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0], 'cost' => 0.0,
-                'chunks' => [], 'tools' => [], 'flags' => $checked['flags'], 'error' => null, 'used_template' => false];
-        } else {
-            $result = $this->respond($scope, $course, $question, $locale, $history, $balance, $deadline);
+        try {
+            if ($hit !== null) {
+                $result = ['route' => 'cache', 'status' => 'ok', 'text' => $hit['answer'], 'sources' => $hit['sources'], 'model' => $hit['model'], 'credits' => 0,
+                    'usage' => ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0], 'cost' => 0.0,
+                    'chunks' => [], 'tools' => [], 'flags' => $checked['flags'], 'error' => null, 'used_template' => false];
+            } else {
+                $result = $this->respond($scope, $course, $question, $locale, $history, $balance, $deadline, $meter);
+            }
+
+            // The question is stored with its answer, never without one, and a new conversation only
+            // once it holds both.
+            return DB::transaction(function () use ($user, $scope, $conversation, $question, $trace, $result, $started, $first, $cacheKey, $locale, $checked) {
+                if ($conversation === null) {
+                    $conversation = AssistantConversation::query()->create([
+                        'user_id' => $user->id,
+                        'title' => Str::limit(preg_replace('/\s+/u', ' ', $question) ?? $question, 80, '…'),
+                    ]);
+                    $this->keepConversations($user, $conversation);
+                }
+                $asked = $conversation->messages()->create(['role' => 'user', 'content' => $question]);
+                $answer = $conversation->messages()->create([
+                    'role' => 'assistant',
+                    'content' => $result['text'],
+                    'sources' => $result['sources'],
+                    'route' => $result['status'] === 'ok' ? $result['route'] : $result['status'],
+                ]);
+                $conversation->touch();
+
+                $trace->update(self::traceFields([
+                    'user_id' => $user->id,
+                    'conversation_id' => $conversation->id,
+                    'message_id' => $answer->id,
+                ] + $result, $started));
+
+                // At most what the student has left: a balance never goes below zero.
+                $spent = $this->credits->spend($user, $scope, $result['credits'], $trace->id, 'Respuesta ('.$result['route'].')');
+                if ($spent !== $result['credits']) {
+                    $trace->update(['credits' => $spent]);
+                }
+
+                if ($first && $cacheKey !== null && self::cacheable($result)) {
+                    $this->cache->put($cacheKey, $locale, $checked['text'], $result['text'], $result['sources'], $result['model']);
+                }
+
+                return [
+                    'conversation' => $conversation,
+                    'question' => $asked,
+                    'answer' => $answer,
+                    'balance' => $this->credits->peek($user, $scope),
+                    'spent' => $spent,
+                ];
+            });
+        } catch (Throwable $e) {
+            // Whatever went wrong, the trace says so, by the kind of failure and never its message
+            // (it may quote the question); what the calls cost is in it already.
+            try {
+                $trace->update(['route' => 'error', 'status' => 'error', 'error' => 'exception:'.class_basename($e), 'latency_ms' => self::since($started)]);
+            } catch (Throwable) {
+                // The database itself failed: the failure to report is the first one.
+            }
+
+            throw $e;
         }
+    }
 
-        return DB::transaction(function () use ($user, $scope, $conversation, $asked, $result, $started, $first, $cacheKey, $locale, $checked) {
-            $answer = $conversation->messages()->create([
-                'role' => 'assistant',
-                'content' => $result['text'],
-                'sources' => $result['sources'],
-                'route' => $result['status'] === 'ok' ? $result['route'] : $result['status'],
-            ]);
-            $conversation->touch();
+    /**
+     * Whether an answer may be served again to whoever asks the same, word for
+     * word, with the same access (assistant.answer_cache): only the cascade's
+     * own whole answer. Not one from the cache, nor one that ran a template
+     * (it holds the student's figures), nor one given in a lesser way
+     * (DEGRADED), nor one the guard warned about.
+     *
+     * @param  array<string, mixed>  $result
+     */
+    private static function cacheable(array $result): bool
+    {
+        return $result['status'] === 'ok' && $result['route'] !== 'cache' && ! $result['used_template']
+            && array_intersect([...self::DEGRADED, ...Guard::warnings()], $result['flags']) === [];
+    }
 
-            $trace = $this->trace([
-                'user_id' => $user->id,
-                'conversation_id' => $conversation->id,
-                'message_id' => $answer->id,
-            ] + $result, $started);
-
-            // At most what the student has left: a balance never goes below zero.
-            $spent = $this->credits->spend($user, $scope, $result['credits'], $trace->id, 'Respuesta ('.$result['route'].')');
-            if ($spent !== $result['credits']) {
-                $trace->update(['credits' => $spent]);
-            }
-
-            if ($first && $cacheKey !== null && $result['status'] === 'ok' && $result['route'] !== 'cache' && ! $result['used_template']) {
-                $this->cache->put($cacheKey, $locale, $checked['text'], $result['text'], $result['sources'], $result['model']);
-            }
-
-            return [
-                'conversation' => $conversation,
-                'question' => $asked,
-                'answer' => $answer,
-                'balance' => $this->credits->peek($user, $scope),
-                'spent' => $spent,
-            ];
-        });
+    /**
+     * A student keeps their latest conversations (assistant.limits.conversations):
+     * once a new one is stored, the oldest beyond that go, as a chat app does,
+     * rather than a refusal. Only then, so a question refused, or one that
+     * ends in an error nobody foresaw, deletes nothing.
+     */
+    private function keepConversations(User $user, AssistantConversation $new): void
+    {
+        $over = AssistantConversation::query()->where('user_id', $user->id)->count() - max(1, (int) config('assistant.limits.conversations'));
+        if ($over <= 0) {
+            return;
+        }
+        $oldest = AssistantConversation::query()->where('user_id', $user->id)->whereKeyNot($new->id)
+            ->oldest('updated_at')->oldest('id')->limit($over)->pluck('id');
+        AssistantConversation::query()->whereKey($oldest)->delete();
     }
 
     /**
@@ -246,9 +322,10 @@ final class Assistant
      * @param  list<array<string, mixed>>  $docs
      * @param  list<string>  $context
      * @param  array<string, mixed>  $result
+     * @param  ?Closure(float): mixed  $meter  given the question's cost so far after every call
      * @return array{result: array<string, mixed>, text: string, docs: list<array<string, mixed>>, context: list<string>, escalate?: bool}
      */
-    private function run(string $tier, bool $canEscalate, array $messages, array $docs, array $context, Scope $scope, Course $course, string $locale, array $result, ?float $deadline = null): array
+    private function run(string $tier, bool $canEscalate, array $messages, array $docs, array $context, Scope $scope, Course $course, string $locale, array $result, ?float $deadline = null, ?Closure $meter = null): array
     {
         $config = config("assistant.models.{$tier}");
         $request = [
@@ -268,6 +345,19 @@ final class Assistant
         $maxRounds = min((int) config('assistant.max_tool_rounds'), (int) ($config['tool_rounds'] ?? PHP_INT_MAX));
         $text = '';
         $took = null;
+        // What the turn was given: a tier that stands in for this one starts from it, not from what
+        // this one found (its search leaves out the pieces given, so those would be lost to it).
+        $given = [$docs, $context];
+        // A call cut after it went out, counted high (send()): the API bills it, and does not say how much.
+        $cut = function (float $usd) use (&$result, $meter): void {
+            $result['cost'] += $usd;
+            if (! in_array('cost_estimated', $result['flags'], true)) {
+                $result['flags'][] = 'cost_estimated';
+            }
+            if ($meter !== null) {
+                $meter($result['cost']);
+            }
+        };
 
         for ($round = 0; ; $round++) {
             // The tier has spent its tool rounds: this call carries the tools switched off, so the
@@ -281,7 +371,7 @@ final class Assistant
             }
             $began = self::clock();
             try {
-                $reply = $this->send($last || $late ? ['tools_off' => true] + $request : $request, $deadline);
+                $reply = $this->send($last || $late ? ['tools_off' => true] + $request : $request, $deadline, $cut);
             } catch (LlmError $e) {
                 // What the API said, for whoever has to fix it (never the question, never the key).
                 Log::warning('Nicolás: the model call failed', ['tier' => $tier, 'model' => $request['model'], 'kind' => $e->kind, 'detail' => $e->getMessage()]);
@@ -290,7 +380,7 @@ final class Assistant
                 if ($lower !== null && $e->retryable && ! in_array('fallback', $result['flags'], true)) {
                     $result['flags'] = [...$result['flags'], 'fallback', 'fallback_'.$lower];
 
-                    return $this->run($lower, false, $messages, $docs, $context, $scope, $course, $locale, $result, $deadline);
+                    return $this->run($lower, false, $messages, $given[0], $given[1], $scope, $course, $locale, $result, $deadline, $meter);
                 }
 
                 return ['result' => ['status' => 'error', 'error' => $e->kind, 'text' => self::refusal('error', $locale), 'credits' => 0] + $result, 'text' => '', 'docs' => $docs, 'context' => $context];
@@ -299,10 +389,20 @@ final class Assistant
             $took = self::clock() - $began;
             $result['model'] = $reply->model;
             $result['rounds'] = ($result['rounds'] ?? 0) + 1;
-            foreach ($reply->usage as $kind => $tokens) {
-                $result['usage'][$kind] += $tokens;
+            // Every attempt the call ran, at the price of the model that ran it: a request declined
+            // and answered by another model (a server-side fallback) bills both.
+            foreach ($reply->attempts as $attempt) {
+                foreach ($attempt['usage'] as $kind => $tokens) {
+                    $result['usage'][$kind] += $tokens;
+                }
+                $result['cost'] += self::price($attempt['model'], $attempt['usage']);
+                if ($attempt['fallback'] && ! in_array('server_fallback', $result['flags'], true)) {
+                    $result['flags'][] = 'server_fallback';
+                }
             }
-            $result['cost'] += self::price($tier, $reply->usage);
+            if ($meter !== null) {
+                $meter($result['cost']);
+            }
 
             if ($reply->stopReason === 'refusal') {
                 return ['result' => ['status' => 'refusal', 'text' => self::refusal('refusal', $locale), 'credits' => 0] + $result, 'text' => '', 'docs' => $docs, 'context' => $context];
@@ -339,7 +439,7 @@ final class Assistant
             $request['messages'][] = ['role' => 'user', 'content' => $results];
         }
 
-        $result['chunks'] = array_values(array_map(fn (array $d) => ['id' => $d['id'], 'score' => $d['score']], $docs));
+        $result['chunks'] = self::chunks($docs);
 
         return ['result' => $result, 'text' => $text, 'docs' => $docs, 'context' => $context];
     }
@@ -349,13 +449,15 @@ final class Assistant
      * the time left, none starts that would be cut before it can answer, and
      * one cut, refused for a moment or failed on the model's side is sent
      * again (config assistant.anthropic.max_retries), after the wait the API
-     * asked for, while the question still has time for it.
+     * asked for, while the question still has time for it. Each try cut after
+     * it went out is handed to `$cut` at what it may have cost (estimate()).
      *
      * @param  array<string, mixed>  $request
+     * @param  Closure(float): void  $cut
      *
      * @throws LlmError
      */
-    private function send(array $request, ?float $deadline): LlmReply
+    private function send(array $request, ?float $deadline, Closure $cut): LlmReply
     {
         $timeout = (float) config('assistant.anthropic.timeout');
         for ($try = 0; ; $try++) {
@@ -366,6 +468,9 @@ final class Assistant
             try {
                 return $this->llm->send(['timeout' => min($timeout, $left)] + $request);
             } catch (LlmError $e) {
+                if ($e->kind === 'timeout') {
+                    $cut(self::estimate($request));
+                }
                 $wait = $e->wait ?? self::RETRY_WAIT;
                 $fits = $deadline === null || $deadline - self::clock() - $wait >= self::LEAST_CALL;
                 if (! $e->again || $try >= (int) config('assistant.anthropic.max_retries') || ! $fits) {
@@ -381,6 +486,45 @@ final class Assistant
     private static function clock(): float
     {
         return now()->getPreciseTimestamp(6) / 1_000_000;
+    }
+
+    /**
+     * The pieces of the course a question was given, as its trace keeps them:
+     * each one's id in the index the trace names (`index_version`; a rebuild
+     * makes new ones), the place in the course it comes from, which outlives
+     * the index, and its score.
+     *
+     * @param  list<array<string, mixed>>  $docs
+     * @return list<array{id: int, path: ?string, score: float}>
+     */
+    private static function chunks(array $docs): array
+    {
+        return array_values(array_map(fn (array $d) => ['id' => (int) $d['id'], 'path' => $d['path'] ?? null, 'score' => (float) $d['score']], $docs));
+    }
+
+    /** The milliseconds since a question started (hrtime). */
+    private static function since(int $started): int
+    {
+        return (int) ((hrtime(true) - $started) / 1_000_000);
+    }
+
+    /**
+     * What a call cut after it went out may have cost. The API bills what the
+     * model did with it and does not say how much, so it is counted high: the
+     * whole request read, none of it from the cache (a token for every three
+     * characters, more than the course's Spanish takes), and as much written
+     * as the model may write.
+     *
+     * @param  array<string, mixed>  $request
+     */
+    private static function estimate(array $request): float
+    {
+        $sent = (string) json_encode([$request['system'], $request['tools'], $request['messages']],
+            JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR);
+
+        return self::price((string) $request['model'], [
+            'input' => intdiv(mb_strlen($sent), 3), 'output' => (int) $request['max_tokens'], 'cache_read' => 0, 'cache_write' => 0,
+        ]);
     }
 
     /**
@@ -553,7 +697,18 @@ final class Assistant
      */
     public function trace(array $data, int $started): AssistantTrace
     {
-        return AssistantTrace::query()->create([
+        return AssistantTrace::query()->create(self::traceFields($data, $started));
+    }
+
+    /**
+     * A trace's columns, from what is known of the question.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function traceFields(array $data, int $started): array
+    {
+        return [
             'user_id' => $data['user_id'] ?? null,
             'conversation_id' => $data['conversation_id'] ?? null,
             'message_id' => $data['message_id'] ?? null,
@@ -568,21 +723,54 @@ final class Assistant
             'cache_write_tokens' => $data['usage']['cache_write'] ?? 0,
             'cost_usd' => round((float) ($data['cost'] ?? 0), 6),
             'credits' => (int) ($data['credits'] ?? 0),
-            'latency_ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            'latency_ms' => self::since($started),
             'chunks' => $data['chunks'] ?? [],
             'tools' => $data['tools'] ?? [],
             'flags' => array_values(array_unique([...($data['flags'] ?? []), ...(($data['rounds'] ?? 0) > 1 ? ['rounds:'.$data['rounds']] : [])])),
             'error' => isset($data['error']) ? mb_substr((string) $data['error'], 0, 255) : null,
-        ]);
+        ];
+    }
+
+    /**
+     * What a model's tokens cost, in US dollars per million: a tier's own model
+     * at its `price`, a model the API fell back to at `assistant.fallback_prices`.
+     * By the model that ran, never by the tier that asked. One named nowhere is
+     * counted at the dearest rates known, with a line in the log: the day's
+     * budget never counts less than was spent.
+     *
+     * @return array{input: float, output: float, cache_read: float, cache_write: float}
+     */
+    public static function rates(string $model): array
+    {
+        $known = [];
+        foreach ((array) config('assistant.models') as $tier) {
+            $known[(string) $tier['id']] ??= $tier['price'];
+        }
+        $known += (array) config('assistant.fallback_prices');
+
+        // A dated id («claude-opus-5-20261001») is its model's.
+        $rates = $known[$model] ?? $known[(string) preg_replace('/-\d{8}$/', '', $model)] ?? null;
+        if ($rates === null) {
+            Log::warning('Nicolás: a model with no price ran; it is counted at the dearest rates known', ['model' => mb_substr($model, 0, 64)]);
+            $rates = [];
+            foreach (['input', 'output', 'cache_read', 'cache_write'] as $kind) {
+                $rates[$kind] = max(array_map(fn (array $prices) => (float) $prices[$kind], $known));
+            }
+        }
+
+        return [
+            'input' => (float) $rates['input'], 'output' => (float) $rates['output'],
+            'cache_read' => (float) $rates['cache_read'], 'cache_write' => (float) $rates['cache_write'],
+        ];
     }
 
     /** @param array{input: int, output: int, cache_read: int, cache_write: int} $usage */
-    public static function price(string $tier, array $usage): float
+    public static function price(string $model, array $usage): float
     {
-        $price = config("assistant.models.{$tier}.price");
+        $rates = self::rates($model);
 
-        return ($usage['input'] * $price['input'] + $usage['output'] * $price['output']
-            + $usage['cache_read'] * $price['cache_read'] + $usage['cache_write'] * $price['cache_write']) / 1_000_000;
+        return ($usage['input'] * $rates['input'] + $usage['output'] * $rates['output']
+            + $usage['cache_read'] * $rates['cache_read'] + $usage['cache_write'] * $rates['cache_write']) / 1_000_000;
     }
 
     /** The answer when the guard, the model or the network says no, in the student's language. */

@@ -14,6 +14,7 @@ use App\Services\Assistant\Guard;
 use App\Services\Assistant\Indexer;
 use App\Services\Assistant\Prompt;
 use App\Services\Assistant\Router;
+use App\Services\Assistant\Scope;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -154,10 +155,15 @@ class AssistantController extends Controller
         $entry = $credits->grant($user, (int) $data['credits'], $data['note']);
         AuditLog::record($request->user(), 'assistant.credits_granted', $user, ['credits' => (int) $data['credits'], 'entry' => $entry->id]);
 
+        // The balance as the student sees it (Credits::peek): with this month's allowance, written or not.
+        $course = Indexer::course();
+
         return response()->json(['data' => [
             'user' => ['id' => $user->id, 'email' => $user->email],
             'credits' => (int) $data['credits'],
-            'balance' => (int) AssistantCreditEntry::query()->where('user_id', $user->id)->where('period', Credits::period())->sum('delta'),
+            'balance' => $course === null
+                ? (int) AssistantCreditEntry::query()->where('user_id', $user->id)->where('period', Credits::period())->sum('delta')
+                : $credits->peek($user, Scope::for($user, $course)),
         ]], 201);
     }
 }

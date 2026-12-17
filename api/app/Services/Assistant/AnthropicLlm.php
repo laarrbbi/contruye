@@ -8,8 +8,11 @@ use Anthropic\Core\Exceptions\APIStatusException;
 use Anthropic\Core\Exceptions\AuthenticationException;
 use Anthropic\Core\Exceptions\BadRequestException;
 use Anthropic\Core\Exceptions\RateLimitException;
+use ArrayAccess;
 use Closure;
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
 use Psr\Http\Client\ClientInterface;
 
 /**
@@ -39,7 +42,14 @@ use Psr\Http\Client\ClientInterface;
  *   the first thing to read when an evaluation fails with «model not reached».
  * - One try per call, cut at its time limit: the assistant decides whether to
  *   send it again, within the time the question has left (the SDK's own
- *   retries wait as long as the API asks, whatever is left).
+ *   retries wait as long as the API asks, whatever is left). A call cut after
+ *   its request went out is a «timeout», not a network failure: the model may
+ *   have answered it, and the API bills what it answered, so the assistant
+ *   counts it as spent (Assistant::send).
+ * - The reply carries every attempt the call ran, with its model and tokens
+ *   (`usage.iterations`): after a server-side fallback the declined attempt
+ *   and the one that answered are billed apart, each at its own model's
+ *   price, and the top-level usage is the answering attempt's alone.
  * - Thinking is adaptive (the default on the three models); effort sets its
  *   depth, and is the same on every request of a tier (a change of effort
  *   would start its cache over).
@@ -101,7 +111,11 @@ final class AnthropicLlm implements Llm
             throw new LlmError('The model is rate limited.', true, 'rate_limit', self::again($e), self::wait($e));
         } catch (APIStatusException $e) {
             throw new LlmError('The model answered with an error: '.self::describe($e), true, 'status', self::again($e), self::wait($e));
-        } catch (APIConnectionException) {
+        } catch (APIConnectionException $e) {
+            if (self::cutAfterSending($e)) {
+                throw new LlmError('The model did not answer in time.', true, 'timeout', true);
+            }
+
             throw new LlmError('The model could not be reached.', true, 'connection', true);
         }
 
@@ -114,18 +128,86 @@ final class AnthropicLlm implements Llm
             };
         }
 
+        $usage = [
+            'input' => $response->usage->inputTokens,
+            'output' => $response->usage->outputTokens,
+            'cache_read' => (int) ($response->usage->cacheReadInputTokens ?? 0),
+            'cache_write' => (int) ($response->usage->cacheCreationInputTokens ?? 0),
+        ];
+
         return new LlmReply(
             blocks: $blocks,
             replay: $response->content,
             stopReason: $response->stopReason,
             model: $response->model,
-            usage: [
-                'input' => $response->usage->inputTokens,
-                'output' => $response->usage->outputTokens,
-                'cache_read' => (int) ($response->usage->cacheReadInputTokens ?? 0),
-                'cache_write' => (int) ($response->usage->cacheCreationInputTokens ?? 0),
-            ],
+            usage: $usage,
+            attempts: self::attempts($response->usage, (string) $request['model'], $response->model, $usage),
         );
+    }
+
+    /**
+     * Every attempt the call ran, with the model that ran it and its tokens,
+     * as the API lists them (`usage.iterations`): a request declined by a
+     * safety classifier and answered on another model is billed for both, the
+     * fallback at its own model's rates. Read field by field from what came
+     * back, so a kind of attempt the SDK does not know yet is counted all the
+     * same. A plain attempt that names no model ran on the one asked for; no
+     * list, the call was the one attempt that answered.
+     *
+     * @param  array{input: int, output: int, cache_read: int, cache_write: int}  $answered
+     * @return list<array{model: string, usage: array{input: int, output: int, cache_read: int, cache_write: int}, fallback: bool}>
+     */
+    public static function attempts(mixed $usage, string $asked, string $model, array $answered): array
+    {
+        $iterations = self::field($usage, 'iterations', 'iterations');
+        if (! is_array($iterations) || $iterations === []) {
+            return [['model' => $model, 'usage' => $answered, 'fallback' => false]];
+        }
+
+        $attempts = [];
+        foreach ($iterations as $iteration) {
+            $ran = self::field($iteration, 'model', 'model');
+            $attempts[] = [
+                'model' => is_string($ran) && $ran !== '' ? $ran : $asked,
+                'usage' => [
+                    'input' => (int) self::field($iteration, 'inputTokens', 'input_tokens'),
+                    'output' => (int) self::field($iteration, 'outputTokens', 'output_tokens'),
+                    'cache_read' => (int) self::field($iteration, 'cacheReadInputTokens', 'cache_read_input_tokens'),
+                    'cache_write' => (int) self::field($iteration, 'cacheCreationInputTokens', 'cache_creation_input_tokens'),
+                ],
+                'fallback' => self::field($iteration, 'type', 'type') === 'fallback_message',
+            ];
+        }
+
+        return $attempts;
+    }
+
+    /**
+     * A field of what the SDK returned: of one of its objects by the property's
+     * name (array access, which never throws for a field the object lacks), or
+     * of a payload it kept as it came by the field's name on the wire.
+     */
+    private static function field(mixed $item, string $property, string $wire): mixed
+    {
+        if (is_array($item)) {
+            return $item[$wire] ?? $item[$property] ?? null;
+        }
+
+        return $item instanceof ArrayAccess ? ($item[$property] ?? null) : null;
+    }
+
+    /**
+     * Whether a call was cut at its time limit after its request had gone out
+     * (curl's error 28, with the body sent), rather than never reaching the
+     * API: the one failure the model may have answered, and the API billed.
+     */
+    private static function cutAfterSending(APIConnectionException $e): bool
+    {
+        $previous = $e->getPrevious();
+        $context = $previous instanceof ConnectException || $previous instanceof RequestException ? $previous->getHandlerContext() : [];
+
+        // 28: CURLE_OPERATION_TIMEDOUT, written as a number so the check holds without ext-curl.
+        return (int) ($context['errno'] ?? 0) === 28 && (float) ($context['size_upload'] ?? 0) > 0;
     }
 
     /**

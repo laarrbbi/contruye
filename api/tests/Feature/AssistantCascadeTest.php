@@ -4,6 +4,7 @@ use Anthropic\Core\Exceptions\BadRequestException;
 use App\Models\AssistantConversation;
 use App\Models\AssistantCreditEntry;
 use App\Models\AssistantEvalRun;
+use App\Models\AssistantMessage;
 use App\Models\AssistantTrace;
 use App\Models\Course;
 use App\Models\Enrollment;
@@ -23,6 +24,7 @@ use App\Services\Assistant\Router;
 use App\Services\Assistant\Scope;
 use App\Services\Assistant\Tools;
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
@@ -440,7 +442,9 @@ it('keeps a student to one question at a time for as long as a question can run'
     });
 
     cascadeAsk($student, '¿Dónde pido la nota simple?')->assertCreated();
-    expect(AssistantTrace::query()->count())->toBe(1);
+    // The question refused leaves its own trace, beside the one that was answered.
+    expect(AssistantTrace::query()->where('route', 'small')->count())->toBe(1)
+        ->and(AssistantTrace::query()->where('route', 'unavailable')->sole()->only('status', 'flags'))->toBe(['status' => 'blocked', 'flags' => ['busy']]);
 });
 
 it('ends a question before any server in front of the app gives up on it', function () {
@@ -458,7 +462,7 @@ it('ends a question before any server in front of the app gives up on it', funct
 })->skip(fn () => ! is_file(base_path('../vercel.json')), 'The repository root is not here (Docker mounts api/ alone).');
 
 it('cuts a call to a model that does not answer at its time limit, and tries it once', function () {
-    // A model that never answers: a port on this machine that takes the connection and says nothing.
+    // A model that never answers: a port on this machine that takes the connection and the request, and says nothing.
     $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
     config(['assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000',
         'assistant.anthropic.base_url' => 'http://'.stream_socket_get_name($server, false)]);
@@ -484,10 +488,25 @@ it('cuts a call to a model that does not answer at its time limit, and tries it 
     }
     fclose($server);
 
-    expect($error?->kind)->toBe('connection')
+    // Cut after the request went out: the model may have answered it, and the API billed it.
+    expect($error?->kind)->toBe('timeout')
         ->and($error->again)->toBeTrue()
         ->and(microtime(true) - $started)->toBeLessThan(10.0)
         ->and($connections)->toBe(1);
+
+    // A port nobody listens on: the request never left, nothing was spent.
+    $closed = stream_socket_server('tcp://127.0.0.1:0', $errno, $message);
+    $address = stream_socket_get_name($closed, false);
+    fclose($closed);
+    config(['assistant.anthropic.base_url' => 'http://'.$address]);
+    $error = null;
+    try {
+        (new AnthropicLlm)->send($request);
+    } catch (LlmError $e) {
+        $error = $e;
+    }
+    expect($error?->kind)->toBe('connection')
+        ->and($error->again)->toBeTrue();
 });
 
 it('says, of a call the API turned down, whether to send it again and after how long', function () {
@@ -525,4 +544,213 @@ it('says, of a call the API turned down, whether to send it again and after how 
             ->and($mock->count())->toBe(1)
             ->and(array_unique($limits))->toContain(12.5);
     }
+});
+
+it('reads every attempt of a call from the API, the declined one and the one that answered, each with its model', function () {
+    config(['assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000']);
+    $request = ['tier' => 'large', 'model' => 'claude-opus-5-5', 'effort' => 'medium', 'max_tokens' => 10, 'fallbacks' => true,
+        'system' => [], 'tools' => [], 'messages' => [['role' => 'user', 'content' => 'Hola']], 'timeout' => 5.0];
+    $tokens = fn (int $in, int $out, int $read = 0) => ['input_tokens' => $in, 'output_tokens' => $out, 'cache_read_input_tokens' => $read,
+        'cache_creation_input_tokens' => 0, 'cache_creation' => null];
+    $reply = function (string $model, array $usage) use ($request) {
+        $content = [['type' => 'text', 'text' => 'En el Registro de la Propiedad.', 'citations' => null]];
+        if ($model !== $request['model']) {
+            array_unshift($content, ['type' => 'fallback', 'from' => ['model' => $request['model']], 'to' => ['model' => $model], 'trigger' => ['type' => 'refusal', 'category' => 'cyber']]);
+        }
+        $body = ['id' => 'msg_01', 'type' => 'message', 'role' => 'assistant', 'model' => $model, 'content' => $content,
+            'stop_reason' => 'end_turn', 'stop_sequence' => null, 'stop_details' => null, 'context_management' => null, 'container' => null, 'usage' => $usage];
+        $mock = new MockHandler([new Response(200, ['content-type' => 'application/json'], json_encode($body))]);
+
+        return (new AnthropicLlm(fn () => new GuzzleClient(['handler' => HandlerStack::create($mock)])))->send($request);
+    };
+
+    // Declined on the model asked for (an attempt that names no model ran on it), answered by another:
+    // both are billed, each by its model, and the top-level usage is the answering attempt's alone.
+    $fell = $reply('claude-opus-5', $tokens(1200, 300) + ['iterations' => [
+        ['type' => 'message', 'model' => null] + $tokens(1200, 40, 2000),
+        ['type' => 'fallback_message', 'model' => 'claude-opus-5'] + $tokens(1200, 300),
+        // A kind of attempt this version of the SDK does not know yet is counted all the same.
+        ['type' => 'a_kind_not_known_yet', 'input_tokens' => 10, 'output_tokens' => 5],
+    ]]);
+    expect($fell->model)->toBe('claude-opus-5')
+        ->and($fell->usage)->toBe(['input' => 1200, 'output' => 300, 'cache_read' => 0, 'cache_write' => 0])
+        ->and($fell->attempts)->toBe([
+            ['model' => 'claude-opus-5-5', 'usage' => ['input' => 1200, 'output' => 40, 'cache_read' => 2000, 'cache_write' => 0], 'fallback' => false],
+            ['model' => 'claude-opus-5', 'usage' => ['input' => 1200, 'output' => 300, 'cache_read' => 0, 'cache_write' => 0], 'fallback' => true],
+            ['model' => 'claude-opus-5-5', 'usage' => ['input' => 10, 'output' => 5, 'cache_read' => 0, 'cache_write' => 0], 'fallback' => false],
+        ])
+        ->and(array_column($fell->blocks, 'type'))->toBe(['fallback', 'text']);
+
+    // No list of attempts: the call was the one attempt, and it answered.
+    expect($reply('claude-opus-5-5', $tokens(900, 50, 3000))->attempts)
+        ->toBe([['model' => 'claude-opus-5-5', 'usage' => ['input' => 900, 'output' => 50, 'cache_read' => 3000, 'cache_write' => 0], 'fallback' => false]]);
+});
+
+it('tells a call cut after it went out from one that never reached the API', function () {
+    config(['assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000']);
+    $request = ['tier' => 'small', 'model' => 'claude-haiku-5-5', 'effort' => 'low', 'max_tokens' => 10, 'fallbacks' => false,
+        'system' => [], 'tools' => [], 'messages' => [['role' => 'user', 'content' => 'Hola']], 'timeout' => 5.0];
+
+    foreach ([
+        // Cut while the model had it: it may have answered, and the API bills what it did.
+        [['errno' => 28, 'size_upload' => 1843.0], 'timeout'],
+        // Cut while connecting, refused, or failed before anything was said: the request never left.
+        [['errno' => 28, 'size_upload' => 0.0], 'connection'],
+        [['errno' => 7, 'size_upload' => 0.0], 'connection'],
+        [[], 'connection'],
+    ] as [$context, $kind]) {
+        $cut = new ConnectException('cut', new Request('POST', 'https://api.anthropic.com/v1/messages'), null, $context);
+        $llm = new AnthropicLlm(fn () => new GuzzleClient(['handler' => HandlerStack::create(new MockHandler([$cut]))]));
+        $error = null;
+        try {
+            $llm->send($request);
+        } catch (LlmError $e) {
+            $error = $e;
+        }
+
+        expect($error?->kind)->toBe($kind)
+            ->and($error->again)->toBeTrue();
+    }
+});
+
+it('prices a call by the model that ran it, and one it has no price for at the dearest rates known', function () {
+    Log::spy();
+
+    expect(Assistant::rates('claude-opus-5'))->toBe(['input' => 5.0, 'output' => 25.0, 'cache_read' => 0.5, 'cache_write' => 6.25])
+        ->and(Assistant::rates('claude-opus-4-8'))->toBe(Assistant::rates('claude-opus-5'))
+        ->and(Assistant::rates('claude-sonnet-5'))->toBe(['input' => 2.0, 'output' => 10.0, 'cache_read' => 0.2, 'cache_write' => 2.5])
+        // A tier's own model at its price; a dated id at its model's.
+        ->and(Assistant::rates('claude-sonnet-5-5'))->toBe(['input' => 2.0, 'output' => 10.0, 'cache_read' => 0.1, 'cache_write' => 2.5])
+        ->and(Assistant::rates('claude-opus-5-20261001'))->toBe(Assistant::rates('claude-opus-5'));
+    Log::shouldNotHaveReceived('warning');
+
+    // A model named nowhere: never counted at less than it may have cost, and the log says so.
+    $known = [...array_column(config('assistant.models'), 'price'), ...array_values(config('assistant.fallback_prices'))];
+    $unknown = Assistant::rates('claude-que-no-existe-9');
+    foreach (['input', 'output', 'cache_read', 'cache_write'] as $kind) {
+        expect($unknown[$kind])->toBe(max(array_map(fn (array $prices) => (float) $prices[$kind], $known)));
+    }
+    Log::shouldHaveReceived('warning')->once()
+        ->withArgs(fn (string $message, array $context) => str_contains($message, 'no price') && $context === ['model' => 'claude-que-no-existe-9']);
+});
+
+it('bills a server-side fallback for both attempts, each at its model\'s price, and serves it to its student alone', function () {
+    [$course] = cascadeCourse();
+    $fake = cascadeOpen()->push(
+        FakeLlm::tool(Tools::ESCALATE, ['motivo' => 'Pide un análisis']),
+        FakeLlm::tool(Tools::ESCALATE, ['motivo' => 'Varios escenarios encadenados'], 'toolu_02'),
+        FakeLlm::fellBack('Con los tres escenarios, el margen queda en el 11 % [1].', 'claude-opus-5'),
+    );
+
+    $answer = cascadeAsk(cascadeStudent($course), '¿Me ayudas con mi promoción?')->assertCreated();
+
+    $tool = ['input' => 900, 'output' => 50, 'cache_read' => 3000, 'cache_write' => 0];
+    $cost = Assistant::price('claude-haiku-5-5', $tool) + Assistant::price('claude-sonnet-5-5', $tool)
+        + Assistant::price('claude-opus-5-5', ['input' => 1200, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0])
+        + Assistant::price('claude-opus-5', ['input' => 1200, 'output' => 300, 'cache_read' => 0, 'cache_write' => 0]);
+    $trace = AssistantTrace::query()->sole();
+    expect($trace->model)->toBe('claude-opus-5')
+        ->and($trace->flags)->toContain('server_fallback')
+        ->and((float) $trace->cost_usd)->toEqualWithDelta($cost, 0.000001)
+        ->and($trace->input_tokens)->toBe(900 + 900 + 1200 + 1200)
+        ->and($trace->output_tokens)->toBe(50 + 50 + 300)
+        ->and($answer->json('data.credits.spent'))->toBe(5);
+
+    // Another model's answer is not the cascade's: the next student to ask the same gets the cascade's own,
+    // and that one is kept for whoever asks after.
+    $fake->push(FakeLlm::tool(Tools::ESCALATE, ['motivo' => 'x']), FakeLlm::tool(Tools::ESCALATE, ['motivo' => 'x'], 'toolu_02'), FakeLlm::text('El margen queda en el 11 % [1].'));
+    cascadeAsk(cascadeStudent($course), '¿Me ayudas con mi promoción?')->assertCreated();
+    cascadeAsk(cascadeStudent($course), '¿Me ayudas con mi promoción?')->assertCreated();
+    expect($fake->requests)->toHaveCount(6)
+        ->and(AssistantTrace::query()->pluck('route')->all())->toBe(['large', 'large', 'cache']);
+});
+
+it('counts high a call cut after it went out, since the API bills it and nobody knows how much', function () {
+    [$course] = cascadeCourse();
+    $this->freezeTime();
+    Sleep::fake(syncWithCarbon: true);
+    $fake = cascadeOpen()->push(new LlmError('The model did not answer in time.', true, 'timeout', true), FakeLlm::text('En el Registro de la Propiedad [1].'));
+
+    cascadeAsk(cascadeStudent($course), '¿Dónde pido la nota simple?')->assertCreated();
+
+    $answered = Assistant::price('claude-haiku-5-5', ['input' => 900, 'output' => 200, 'cache_read' => 3000, 'cache_write' => 0]);
+    $longest = Assistant::price('claude-haiku-5-5', ['input' => 0, 'output' => (int) config('assistant.models.small.max_tokens'), 'cache_read' => 0, 'cache_write' => 0]);
+    $trace = AssistantTrace::query()->sole();
+    expect($fake->requests)->toHaveCount(2)
+        ->and($trace->flags)->toContain('cost_estimated')
+        // The answer's own cost, and for the call that was cut, at least all the model may have written.
+        ->and((float) $trace->cost_usd)->toBeGreaterThan($answered + $longest);
+});
+
+it('writes a question\'s trace before the model is called, and adds each call\'s cost as it returns', function () {
+    [$course] = cascadeCourse();
+    $seen = [];
+    $fake = cascadeOpen()->push(
+        function () use (&$seen) {
+            $seen[] = AssistantTrace::query()->sole()->only('route', 'status', 'cost_usd');
+
+            return FakeLlm::tool(Tools::SEARCH, ['consulta' => 'nota simple']);
+        },
+        function () use (&$seen) {
+            $seen[] = AssistantTrace::query()->sole()->only('route', 'status', 'cost_usd');
+
+            return FakeLlm::text('En el Registro de la Propiedad [1].');
+        },
+    );
+
+    cascadeAsk(cascadeStudent($course), '¿Dónde pido la nota simple?')->assertCreated();
+
+    // While it runs, the day's budget sees it, at what it has cost so far.
+    $round = Assistant::price('claude-haiku-5-5', ['input' => 900, 'output' => 50, 'cache_read' => 3000, 'cache_write' => 0]);
+    expect($seen[0])->toBe(['route' => 'pending', 'status' => 'pending', 'cost_usd' => 0.0])
+        ->and($seen[1]['status'])->toBe('pending')
+        ->and($seen[1]['cost_usd'])->toEqualWithDelta($round, 0.000001)
+        ->and(app(Availability::class)->spentToday())->toBeGreaterThan($round)
+        ->and(AssistantTrace::query()->sole()->only('route', 'status'))->toBe(['route' => 'small', 'status' => 'ok']);
+    expect($fake->requests)->toHaveCount(2);
+});
+
+it('keeps the trace of a question that ends in an error nobody foresaw, with what it cost, and stores no question without its answer', function () {
+    [$course] = cascadeCourse();
+    $student = cascadeStudent($course);
+    cascadeOpen()->push(
+        FakeLlm::tool(Tools::SEARCH, ['consulta' => 'nota simple']),
+        fn () => throw new RuntimeException('Something nobody foresaw: «'.str_repeat('pregunta ', 3).'»'),
+    );
+
+    expect(fn () => app(Assistant::class)->ask($student, null, '¿Dónde pido la nota simple?', 'es'))->toThrow(RuntimeException::class);
+
+    $trace = AssistantTrace::query()->sole();
+    expect($trace->only('route', 'status', 'error'))->toBe(['route' => 'error', 'status' => 'error', 'error' => 'exception:RuntimeException'])
+        ->and((float) $trace->cost_usd)->toBeGreaterThan(0)
+        ->and($trace->latency_ms)->toBeGreaterThanOrEqual(0)
+        ->and(AssistantConversation::query()->count())->toBe(0)
+        ->and(AssistantMessage::query()->count())->toBe(0)
+        ->and(AssistantCreditEntry::query()->where('reason', 'spend')->count())->toBe(0);
+
+    // The student may ask again at once: the question let go of its lock.
+    cascadeOpen()->push(FakeLlm::text('En el Registro de la Propiedad [1].'));
+    cascadeAsk($student, '¿Dónde pido la nota simple?')->assertCreated();
+});
+
+it('counts a model that another one answered for, after a refusal, as not evaluated', function () {
+    cascadeCourse();
+    config(['assistant.enabled' => true, 'assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000']);
+    app()->instance(Llm::class, $fake = new FakeLlm);
+    $evals = tempnam(sys_get_temp_dir(), 'eval').'.json';
+    $search = tempnam(sys_get_temp_dir(), 'retrieval').'.json';
+    file_put_contents($evals, json_encode(['cases' => [
+        ['id' => 'analisis', 'as' => 'full', 'locale' => 'es', 'question' => 'Analiza la viabilidad de esta promoción', 'expect' => ['status' => 'ok', 'route' => ['medium']]],
+    ]]));
+    file_put_contents($search, json_encode(['cases' => [['id' => 'nota-simple', 'q' => '¿Dónde pido la nota simple?', 'expect' => ['lesson' => '1.3']]]]));
+    config(['assistant.eval.file' => $evals, 'assistant.retrieval.file' => $search]);
+
+    // The medium model declined and an older one answered: a good answer, but not the medium model's.
+    $fake->push(FakeLlm::fellBack('El margen sale del 18 % [1].', 'claude-sonnet-5'));
+    $this->artisan('assistant:eval')->expectsOutputToContain('1 without their model')->assertFailed();
+    expect(collect(AssistantEvalRun::query()->latest('id')->first()->report)->firstWhere('id', 'analisis'))
+        ->toMatchArray(['unreached' => true, 'passed' => false])
+        ->and(app(Availability::class)->launched())->toBeFalse();
+    unlink($evals);
+    unlink($search);
 });

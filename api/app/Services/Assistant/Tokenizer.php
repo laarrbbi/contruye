@@ -33,11 +33,24 @@ final class Tokenizer
         'can', 'does', 'did', 'have', 'has', 'my', 'me', 'need', 'should', 'which', 'when', 'where', 'who', 'why', 'this', 'that', 'there', 'at', 'by', 'from', 'if', 'as', 'was', 'will', 'you', 'your', 'we',
         'que', 'quel', 'quelle', 'quels', 'quelles', 'quand', 'comment', 'dois', 'faut', 'puis', 'peux', 'ai', 'un', 'en', 'dans', 'par', 'avec', 'on', 'se', 'sa', 'son', 'ses', 'la', 'le', 'ma',
         // ru
-        'что', 'такое', 'как', 'где', 'когда', 'кто', 'куда', 'какой', 'какая', 'какие', 'какое', 'ли', 'для', 'за', 'на', 'по', 'из', 'от', 'до', 'при', 'об', 'это', 'этот', 'эта', 'или', 'если', 'не', 'мне', 'мой', 'моя', 'нужно', 'надо', 'можно', 'её', 'ее', 'его', 'их', 'же', 'бы', 'так', 'есть', 'быть', 'также', 'то', 'во', 'со', 'ко', 'мы', 'вы', 'он', 'она', 'они',
+        'что', 'такое', 'как', 'где', 'когда', 'кто', 'куда', 'какой', 'какая', 'какие', 'какое', 'ли', 'для', 'за', 'на', 'по', 'из', 'от', 'до', 'при', 'об', 'это', 'этот', 'эта', 'или', 'если', 'не', 'мне', 'мой', 'моя', 'нужно', 'надо', 'можно', 'ее', 'его', 'их', 'же', 'бы', 'так', 'есть', 'быть', 'также', 'то', 'во', 'со', 'ко', 'мы', 'вы', 'он', 'она', 'они',
         // uk
         'що', 'таке', 'як', 'де', 'коли', 'хто', 'куди', 'який', 'яка', 'які', 'яке', 'чи', 'та', 'або', 'якщо', 'це', 'цей', 'ця', 'мені', 'мій', 'моя', 'треба', 'потрібно', 'можна', 'її', 'його', 'їх', 'ж', 'би', 'так', 'є', 'бути', 'також', 'те', 'зі', 'із', 'ми', 'ви', 'він', 'вона', 'вони', 'і', 'й', 'в', 'у', 'з', 'до', 'від', 'про', 'під',
         // ar
         'ما', 'ماذا', 'هي', 'هو', 'هل', 'من', 'في', 'على', 'إلى', 'الى', 'عن', 'مع', 'كيف', 'متى', 'أين', 'اين', 'لماذا', 'أو', 'او', 'ثم', 'هذا', 'هذه', 'ذلك', 'التي', 'الذي', 'أن', 'ان', 'إن', 'كان', 'يكون', 'لي', 'له', 'لها', 'بعد', 'قبل', 'عند', 'كل', 'أي', 'اي', 'لا', 'لم', 'لن', 'قد',
+    ];
+
+    /**
+     * One letter for what a reader takes for the same, in the course's
+     * languages: Russian «ё» as «е» (as Russian is mostly written), Ukrainian
+     * «ґ» as «г» (as it is often typed), French «œ» and «æ» as «oe» and «ae»,
+     * and the digits of an Arabic or a Persian keyboard as 0–9. The letters a
+     * language tells apart stay apart: «й» and «и», «ї» and «і».
+     */
+    private const FOLD = [
+        'ё' => 'е', 'ґ' => 'г', 'œ' => 'oe', 'æ' => 'ae',
+        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
     ];
 
     /**
@@ -61,10 +74,22 @@ final class Tokenizer
         return $counts;
     }
 
-    /** @return list<string> */
+    /**
+     * The words of a text as the index holds them and a question looks them up:
+     * an exact match, the same on every database (the index's terms compare
+     * byte for byte). What a reader takes for the same letter is folded into
+     * one, however the question is typed (self::FOLD; MySQL's old collation
+     * folded these by itself, SQLite never did): «платеж» finds «платёж»,
+     * «грунт» finds «ґрунт», «maître d'oeuvre» finds «maître d'œuvre», «٢٠٢٦»
+     * finds «2026». A mark left on a letter (an Arabic vowel sign, a Russian
+     * stress mark) is dropped and the word kept whole: «سِعْر» is «سعر».
+     *
+     * @return list<string>
+     */
     public static function terms(string $text): array
     {
-        $text = mb_strtolower(self::plain($text));
+        $text = strtr(mb_strtolower(self::plain($text)), self::FOLD);
+        $text = preg_replace('/\p{Mn}+/u', '', $text) ?? $text;
         $words = preg_split('/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $terms = [];
         foreach ($words as $word) {

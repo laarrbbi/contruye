@@ -795,3 +795,87 @@ it('stops giving a lesson the admin deletes, at once and from the cache too', fu
         ->and(FakeLlm::lastUserText($fake->requests[1]))->not->toContain('esmeralda')
         ->and(collect(app(Retriever::class)->search('esmeralda', 'es', Scope::for($admin, $course), 10))->pluck('text')->implode(' '))->not->toContain('esmeralda');
 });
+
+it('keeps out of the cache an answer given in a lesser way than the cascade\'s best, or one the guard warned about', function (Closure $replies, string $question, string $flag) {
+    [$course] = assistantCourse();
+    $fake = openAssistant()->push(...$replies());
+
+    ask(assistantStudent($course), $question)->assertCreated();
+    expect(AssistantTrace::query()->sole()->flags)->toContain($flag);
+
+    // The next student to ask the same gets the cascade's own answer, not that one.
+    $sent = count($fake->requests);
+    $fake->push(FakeLlm::text('La nota simple se pide en el Registro de la Propiedad [1].'));
+    ask(assistantStudent($course), $question)->assertCreated();
+    expect($fake->requests)->toHaveCount($sent + 1)
+        ->and(AssistantTrace::query()->where('route', 'cache')->count())->toBe(0);
+})->with([
+    'by the tier below, the one asked being busy' => [fn () => [new LlmError('overloaded', true, 'status'), FakeLlm::text('Respuesta del modelo pequeño [1].')], 'Analiza la viabilidad y compara escenarios', 'fallback'],
+    'cut at its length' => [fn () => [FakeLlm::text('La nota simple se pide en', stop: 'max_tokens')], '¿Qué es la nota simple?', 'max_tokens'],
+    'with a link nobody gave taken out' => [fn () => [FakeLlm::text('Mira https://phishing.example/login [1].')], '¿Qué es la nota simple?', 'link'],
+]);
+
+it('gives the tier that stands in for a busy one the documents the question came with, and lets its search find the rest', function () {
+    [$course] = assistantCourse();
+    $fake = openAssistant()->push(
+        FakeLlm::tool(Tools::SEARCH, ['consulta' => 'esmeralda']),
+        new LlmError('overloaded', true, 'status'),
+        FakeLlm::tool(Tools::SEARCH, ['consulta' => 'esmeralda']),
+        FakeLlm::text('El coste de construcción por metro cuadrado.'),
+    );
+
+    ask(assistantStudent($course), 'Analiza la viabilidad y compara escenarios')->assertCreated();
+
+    // What the busy tier found never reached the one below: its own search finds it, numbered on
+    // from the documents the question came with.
+    $given = substr_count(FakeLlm::lastUserText($fake->requests[0]), '<documento n="');
+    expect(array_column($fake->requests, 'model'))->toBe(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-haiku-5-5'])
+        ->and(FakeLlm::lastUserText($fake->requests[1]))->toContain('<documento n="'.($given + 1).'"')->toContain('esmeralda')
+        ->and(FakeLlm::lastUserText($fake->requests[3]))->toContain('<documento n="'.($given + 1).'"')->toContain('esmeralda')
+        ->and(AssistantTrace::query()->sole()->flags)->toContain('fallback');
+});
+
+it('keeps a student\'s latest conversations, letting the oldest go only once a new one is stored, and lists them all', function () {
+    [$course, $one] = assistantCourse();
+    config(['assistant.limits.conversations' => 2]);
+    $fake = openAssistant();
+    $student = assistantStudent($course, $one);
+    $scope = Scope::for($student, $course);
+    $first = ask($student, 'Primera')->json('data.conversation.id');
+    $this->travel(1)->minutes();
+    $second = ask($student, 'Segunda')->json('data.conversation.id');
+    $this->travel(1)->minutes();
+    $kept = fn () => AssistantConversation::query()->orderBy('id')->pluck('id')->all();
+
+    // Refused for want of credits: nothing is stored, nothing goes.
+    app(Credits::class)->grant($student, -app(Credits::class)->balance($student, $scope), 'Prueba');
+    ask($student, 'Tercera')->assertStatus(402);
+    expect($kept())->toBe([$first, $second]);
+
+    // Ended by an error nobody foresaw: the same.
+    app(Credits::class)->grant($student, 10, 'Prueba');
+    $fake->push(fn () => throw new RuntimeException('x'));
+    ask($student, 'Tercera')->assertServerError();
+    expect($kept())->toBe([$first, $second]);
+
+    // Answered: the third is stored, and the oldest goes.
+    $third = ask($student, 'Tercera')->assertCreated()->json('data.conversation.id');
+    expect($kept())->toBe([$second, $third]);
+
+    // The list shows every conversation kept, newest first, up to the limit.
+    AssistantConversation::query()->create(['user_id' => $student->id, 'title' => 'Una más, de antes del límite']);
+    expect(collect($this->actingAs($student)->getJson('/api/assistant/conversations')->assertOk()->json('data'))->pluck('id')->all())
+        ->toHaveCount(2)->toContain($third);
+});
+
+it('tells the admin the balance a grant leaves, as the student sees it', function () {
+    [$course, $one] = assistantCourse();
+    openAssistant();
+    // A student of one module who has not asked this month: the month's 100 credits are not written yet.
+    $student = assistantStudent($course, $one);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->postJson('/api/admin/assistant/credits', ['email' => $student->email, 'credits' => 5, 'note' => 'Bienvenida'])
+        ->assertCreated()->assertJsonPath('data.balance', 105);
+    expect($this->actingAs($student)->getJson('/api/assistant')->json('data.credits.balance'))->toBe(105);
+});

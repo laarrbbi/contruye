@@ -1117,13 +1117,16 @@
         "escalated": "Handed to the next one",
         "blocked": "Blocked",
         "refused": "No credits",
-        "unavailable": "Unavailable"
+        "unavailable": "Unavailable",
+        "pending": "Not finished",
+        "error": "Error"
       },
       "statuses": {
         "ok": "Answered",
         "blocked": "Blocked",
         "refusal": "Declined by the model",
-        "error": "Error"
+        "error": "Error",
+        "pending": "Not finished"
       },
       "evals": "Evaluations",
       "evalPassed": "Passed",
@@ -2106,10 +2109,12 @@
     "noConversations": "You have not asked anything yet.",
     "delete": "Delete the conversation",
     "deleteConfirm": "Delete this conversation? This cannot be undone.",
+    "deleteFailed": "The conversation could not be deleted. Try again.",
     "cancel": "Cancel",
     "placeholder": "Ask Nicolás about the course…",
     "send": "Send",
     "thinking": "Nicolás is writing…",
+    "answeringElsewhere": "Nicolás is answering in another conversation; you can ask once that answer arrives.",
     "sources": "Sources in the course",
     "fromCache": "Frequent answer: no credits used.",
     "you": "You",

@@ -6,9 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 /**
- * One line of the credits ledger: the monthly allowance, a spend, a refund,
- * a grant. Append-only, like the invoices (constitution IV): a balance is
- * the sum of its lines, and a mistake is corrected by a new line.
+ * One line of the credits ledger: the monthly allowance, a spend, an admin's
+ * grant. Append-only, like the invoices (constitution IV): a balance is the
+ * sum of its lines, and a mistake is corrected by a new line. The database
+ * keeps it too: no line is deleted with its student (2026_12_17_170000).
  */
 class AssistantCreditEntry extends Model
 {

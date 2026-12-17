@@ -97,3 +97,17 @@ it('hears a template named and a question that asks where, in the course\'s lang
         ->and(Retriever::asksWhere('Куда обращаться за разрешением?'))->toBeTrue()
         ->and(Retriever::asksWhere('¿Qué es el seguro decenal?'))->toBeFalse();
 });
+
+it('reads as one the letters a reader takes for the same, however the question is typed', function () {
+    $terms = fn (string $words) => array_values(array_unique(Tokenizer::terms($words)));
+
+    expect($terms('платёж платеж ПЛАТЁЖ'))->toBe(['платеж'])
+        ->and($terms('ґрунт грунт'))->toBe(['грунт'])
+        ->and($terms("maître d'œuvre, maitre d'oeuvre, MAÎTRE D'ŒUVRE"))->toBe(['maitr', 'oeuvr'])
+        ->and($terms('٢٠٢٦ ۲۰۲۶ 2026'))->toBe(['2026'])
+        // A mark left on a letter does not cut the word in pieces: the word is the letters.
+        ->and($terms('سِعْر سعر'))->toBe(['سعر'])
+        ->and($terms('за́мок замок'))->toBe(['замок'])
+        // The letters a language tells apart stay apart.
+        ->and($terms('бой бои'))->toBe(['бой', 'бои']);
+});

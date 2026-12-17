@@ -70,12 +70,16 @@ class AssistantController extends Controller
         ]]);
     }
 
+    /**
+     * The student's conversations, newest first: every one kept
+     * (assistant.limits.conversations), so none is kept that the list does not show.
+     */
     public function conversations(Request $request): JsonResponse
     {
         $conversations = AssistantConversation::query()
             ->where('user_id', $request->user()->id)
             ->latest('updated_at')->latest('id')
-            ->limit(50)
+            ->limit(max(1, (int) config('assistant.limits.conversations')))
             ->get(['id', 'title', 'updated_at']);
 
         return response()->json(['data' => $conversations->map(fn (AssistantConversation $c) => [
@@ -122,11 +126,9 @@ class AssistantController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        // A new conversation is stored with its first answer, and the oldest beyond the student's
+        // limit go then (Assistant::keepConversations): a question refused deletes nothing.
         $conversation = isset($data['conversation_id']) ? $this->own($request, (int) $data['conversation_id']) : null;
-        if ($conversation === null && AssistantConversation::query()->where('user_id', $user->id)->count() >= (int) config('assistant.limits.conversations')) {
-            // The oldest goes, as a chat app does, rather than a refusal.
-            AssistantConversation::query()->where('user_id', $user->id)->oldest('updated_at')->oldest('id')->first()?->delete();
-        }
 
         try {
             $result = $this->assistant->ask($user, $conversation, $data['question'], app()->getLocale());

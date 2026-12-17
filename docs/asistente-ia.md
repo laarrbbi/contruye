@@ -13,9 +13,9 @@ nombre es el del profesor, hace falta su consentimiento para usarlo (`ASSISTANT_
 
 ```
 pregunta → disponibilidad → una pregunta a la vez → filtro de entrada → caché de preguntas frecuentes
-        → créditos → enrutador → búsqueda en el curso (solo lo que el alumno puede leer)
+        → créditos → rastro, abierto → enrutador → búsqueda en el curso (solo lo que el alumno puede leer)
         → cascada de modelos (pequeño → mediano → grande), cada uno con sus herramientas y su presupuesto
-        → filtro de salida → fuentes citadas → créditos gastados → rastro
+        → filtro de salida → fuentes citadas → créditos gastados → rastro, cerrado
 ```
 
 - **El curso, troceado** (`Indexer`, `Chunker`, `php artisan assistant:index`): las lecciones, los
@@ -62,6 +62,12 @@ pregunta → disponibilidad → una pregunta a la vez → filtro de entrada → 
     provincias no cuentan, o «registro» y «ayuntamiento» no pesarían nada para nadie);
   - las palabras de relleno de una pregunta («cómo», «puedo», «necesito»…) no cuentan, en los seis
     idiomas, y los plurales y las formas de una misma palabra se buscan juntos;
+  - lo que un lector toma por la misma letra se busca junto, se escriba como se escriba:
+    «платеж» encuentra «платёж», «грунт» «ґрунт», «maître d'oeuvre» «maître d'œuvre», «٢٠٢٦»
+    «2026»; una vocal marcada del árabe se quita sin partir la palabra («سِعْر» es «سعر»). Lo hace
+    el `Tokenizer`, igual en MySQL que en SQLite: el índice compara las palabras tal cual
+    (colación binaria) y guarda una sola entrada por palabra, trozo e idioma. «й» e «и», «ї» e
+    «і» siguen siendo letras distintas;
   - una palabra del título, de un encabezado o del arranque en negrita de un trozo vale por varias;
   - no más de tres trozos de la misma lección: el resto de los sitios va a otras fuentes;
   - la plantilla que la pregunta nombra («plantilla 2») va primero entre las fichas de plantillas;
@@ -111,8 +117,14 @@ El mediano cuesta veinte veces el pequeño y el grande, cuarenta. De ahí el ord
    contesta, la pasa al siguiente, que empieza de cero con la misma pregunta y los mismos
    documentos. Probar primero con el pequeño cuesta unas centésimas de céntimo. **El alumno paga
    los créditos del modelo que contestó, nunca los de los intentos.**
-4. **Si un modelo está saturado**, contesta el de debajo, una vez. Si al alumno no le llegan los
-   créditos para el nivel que tocaba, la pregunta entra por el que sí puede pagar.
+4. **Si un modelo está saturado**, contesta el de debajo, una vez, también desde el principio: con
+   la pregunta y los documentos con que llegó, no con lo que el saturado buscó. Si al alumno no le
+   llegan los créditos para el nivel que tocaba, la pregunta entra por el que sí puede pagar.
+5. **Si la API declina la pregunta** en el mediano o el grande (sus filtros de seguridad), ella
+   misma la pasa a un modelo anterior de la misma familia (`fallbacks`; el pequeño no tiene ese
+   relevo). Se cobran los dos intentos, cada uno al precio del modelo que lo hizo
+   (`assistant.fallback_prices`); el alumno paga los créditos del nivel, y el rastro lo marca
+   (`server_fallback`).
 
 Y dentro de cada llamada:
 
@@ -153,6 +165,13 @@ Con un reparto supuesto de 90 % pequeño, 8 % mediano y 2 % grande, cien pregunt
 gastados enteros en el modelo grande son 60 respuestas, unos 3 a 5 $; gastados en el pequeño, menos
 de 0,20 $. Y el tope de toda la plataforma, el presupuesto diario (`ASSISTANT_DAILY_BUDGET_USD`,
 20 $).
+
+Lo que se cuenta es lo que la API cobra. Cada llamada se suma al rastro de la pregunta y al gasto
+del día en cuanto vuelve, al precio del modelo que la hizo (la API dice cuál en
+`usage.iterations`); un modelo que no tiene precio en `config/assistant.php` se cuenta a los precios
+más caros que se conocen y deja una línea en el registro. Una llamada que se corta después de salir
+puede haberse cobrado: se cuenta alta, la entrada estimada (un *token* por cada tres caracteres) y
+todo el techo de salida, con la marca `cost_estimated`.
 
 `/admin/assistant` enseña lo que pasa de verdad: los tres niveles con su modelo y su precio, y por
 cada ruta de los últimos 30 días, cuántas preguntas, lo que costaron, el coste medio por
@@ -207,22 +226,36 @@ pequeño gasta 1, del mediano 3, del grande 5, una pregunta frecuente servida de
 o una negativa del modelo, 0. Si el saldo no llega al nivel que tocaba, contesta uno que sí alcanza;
 el chat dice lo que cuesta cada uno. Nunca se cobra más de lo que queda: el saldo se lee y se cobra
 con la fila del alumno bloqueada, y no baja de cero. El libro de créditos
-(`assistant_credit_ledger`) solo admite líneas nuevas, como las facturas. El administrador da o
-corrige créditos en `/admin/assistant` o con `php artisan assistant:credits correo@… 50 --note="…"`.
+(`assistant_credit_ledger`) solo admite líneas nuevas, como las facturas: las del mes, los gastos y
+lo que da el administrador (no hay devoluciones: lo que falla no se cobra). Y, como los pedidos, no
+deja borrar de la base a un alumno que tiene líneas en él. El administrador da o corrige créditos en
+`/admin/assistant` o con `php artisan assistant:credits correo@… 50 --note="…"`, y ve el saldo que
+le queda al alumno tal como lo ve el alumno (con el mes renovado, si toca).
+
+**Conversaciones**: cada alumno guarda sus 200 últimas (`assistant.limits.conversations`), y el chat
+las lista todas. La más antigua se va solo cuando se guarda una nueva: una pregunta rechazada o que
+falla no borra nada.
 
 **Preguntas frecuentes** (`AnswerCache`): la primera pregunta de una conversación, repetida palabra
 por palabra (sin contar mayúsculas, acentos ni signos), en el mismo idioma, por un alumno que puede
 leer exactamente la misma parte del curso, recibe la respuesta ya dada. La clave incluye las
 instrucciones, los modelos, el índice y los parámetros legales: si algo cambia, no se sirve nada
-viejo. Nunca para una continuación ni para un cálculo con las cifras del alumno.
+viejo. Nunca para una continuación ni para un cálculo con las cifras del alumno. Y solo se guarda
+una respuesta dada entera, por el modelo que tocaba: no la de un nivel que sustituía a uno saturado
+o a uno que la API declinó, ni la cortada por el techo de salida, las rondas de herramientas o el
+plazo, ni una a la que los filtros quitaron algo.
 
 ## El rastro
 
 Cada pregunta deja una línea en `assistant_traces`, pase lo que pase (bloqueada, de la caché,
-rechazada, fallida, sin créditos): quién, la ruta, el modelo que contestó, la versión de las
-instrucciones y del índice, los *tokens*, el coste, los créditos, los trozos del curso usados, las
-herramientas, los avisos de los filtros y el tiempo. Nunca la clave; la pregunta y la respuesta
-están en la conversación del alumno, que puede borrarla. `/admin/assistant` lo muestra, con un
+rechazada, fallida, sin créditos, la que llega mientras otra del alumno se contesta): quién, la
+ruta, el modelo que contestó, la versión de las instrucciones y del índice, los *tokens*, el coste,
+los créditos, los trozos del curso usados, las herramientas, los avisos de los filtros y el tiempo.
+Se escribe antes de llamar a ningún modelo, «sin terminar» (`pending`), y cada llamada le suma lo
+que cuesta al volver: el presupuesto del día ve lo gastado aunque la pregunta no acabe. Una pregunta
+que acaba en un error que nadie previó queda como «error», con la clase de la excepción y lo gastado;
+una que se queda «sin terminar» es un proceso que murió a medias. Nunca la clave; la pregunta y la
+respuesta están en la conversación del alumno, que puede borrarla: el rastro se queda, sin ella. `/admin/assistant` lo muestra, con un
 filtro «solo con avisos»: los de los filtros (`Guard::warnings()`: un intento de saltarse las
 instrucciones, una clave, un correo o un enlace quitados…), no las marcas del camino de la pregunta
 (`route:…`, `escalated`, `fallback`, `deadline_near`). `php artisan assistant:prune` (cada día)

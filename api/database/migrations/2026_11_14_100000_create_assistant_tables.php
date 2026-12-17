@@ -41,8 +41,8 @@ return new class extends Migration
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('conversation_id')->nullable()->constrained('assistant_conversations')->nullOnDelete();
             $table->unsignedBigInteger('message_id')->nullable();
-            $table->string('route', 16); // cache | small | large | escalated | blocked | refused | error | unavailable
-            $table->string('status', 16); // ok | blocked | refusal | error
+            $table->string('route', 16); // pending | cache | small | medium | large | escalated | blocked | refused | error | unavailable (2026_12_17_170000)
+            $table->string('status', 16); // pending | ok | blocked | refusal | error (2026_12_17_170000)
             $table->string('model', 64)->nullable();
             $table->string('prompt_version', 16)->nullable();
             $table->string('index_version', 16)->nullable();
@@ -67,7 +67,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->integer('delta');
-            $table->string('reason', 24); // monthly | spend | refund | grant
+            $table->string('reason', 24); // monthly | spend | grant (2026_12_17_170000)
             $table->char('period', 7); // YYYY-MM, Europe/Madrid
             $table->unsignedBigInteger('trace_id')->nullable();
             $table->string('note', 160)->nullable();

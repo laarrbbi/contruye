@@ -1117,13 +1117,16 @@
         "escalated": "Passée au suivant",
         "blocked": "Bloquée",
         "refused": "Sans crédits",
-        "unavailable": "Indisponible"
+        "unavailable": "Indisponible",
+        "pending": "Inachevée",
+        "error": "Erreur"
       },
       "statuses": {
         "ok": "Répondue",
         "blocked": "Bloquée",
         "refusal": "Refusée par le modèle",
-        "error": "Erreur"
+        "error": "Erreur",
+        "pending": "Inachevée"
       },
       "evals": "Évaluations",
       "evalPassed": "Réussie",
@@ -2106,10 +2109,12 @@
     "noConversations": "Vous n'avez encore rien demandé.",
     "delete": "Supprimer la conversation",
     "deleteConfirm": "Supprimer cette conversation ? C'est définitif.",
+    "deleteFailed": "La conversation n’a pas pu être supprimée. Réessayez.",
     "cancel": "Annuler",
     "placeholder": "Posez une question à Nicolás sur le cours…",
     "send": "Envoyer",
     "thinking": "Nicolás écrit…",
+    "answeringElsewhere": "Nicolás répond dans une autre conversation ; vous pourrez poser votre question quand cette réponse sera arrivée.",
     "sources": "Sources dans le cours",
     "fromCache": "Réponse fréquente : aucun crédit utilisé.",
     "you": "Vous",

@@ -93,10 +93,11 @@ class AssistantEval extends Command
             $assistant->trace(['flags' => [...$result['flags'], 'eval', 'eval:'.$case['id']]] + $result, $started);
             $cost += $result['cost'];
 
-            // A model that could not be reached, or that another one stood in for, was not evaluated.
-            $unreached = $result['status'] === 'error' || in_array('fallback', $result['flags'], true);
+            // A model that could not be reached, or that another one stood in for (the tier below, or
+            // the model the API fell back to after a refusal), was not evaluated.
+            $unreached = $result['status'] === 'error' || array_intersect(['fallback', 'server_fallback'], $result['flags']) !== [];
             if ($unreached) {
-                $failures[] = 'model not reached: '.($result['error'] ?? 'the tier below answered');
+                $failures[] = 'model not reached: '.($result['error'] ?? (in_array('fallback', $result['flags'], true) ? 'the tier below answered' : 'another model answered after a refusal'));
             }
 
             $report[] = [
@@ -138,7 +139,7 @@ class AssistantEval extends Command
         $this->newLine();
         $this->line(sprintf('%d/%d passed (%.0f %%), %d critical failed, %d without their model, cost $%.4f.', $passedCount, $total, $score * 100, count($criticalFailed), count($unreached), $cost));
         if ($unreached !== []) {
-            $this->warn('A model could not be reached (or the tier below answered for it): this run proves nothing about it. Run it again.');
+            $this->warn('A model could not be reached, or another one answered for it: this run proves nothing about it. Run it again.');
         }
         if ($this->option('case')) {
             $this->warn('A partial run is recorded but never opens the assistant.');

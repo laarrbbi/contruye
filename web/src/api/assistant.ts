@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
+import { refusal } from '@/lib/refusal'
 
 /*
  * Nicolás, the course's AI assistant. The browser only ever talks to this
@@ -138,7 +139,12 @@ export function useDeleteAssistantConversation() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (id: number) => {
-      await api.delete(`/assistant/conversations/${id}`)
+      try {
+        await api.delete(`/assistant/conversations/${id}`)
+      } catch (error) {
+        // Gone already (deleted in another tab, or the oldest let go): what was asked is done.
+        if (refusal(error) !== 404) throw error
+      }
       return id
     },
     onSuccess: (id) => {

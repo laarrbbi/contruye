@@ -116,6 +116,23 @@ return [
         ],
     ],
 
+    /*
+    | What the models a request may fall back to cost, per million tokens: with
+    | server-side fallbacks (`fallbacks` above) a request a safety classifier
+    | declines is answered by the model Anthropic recommends, billed at that
+    | model's rates, and the declined attempt is billed too. Every attempt is
+    | priced by the model that ran it (Assistant::rates): a tier's own model by
+    | its `price`, these by theirs, and one named nowhere at the dearest rates
+    | known, with a line in the log. Claude API list prices, checked 2026-12-17
+    | (Claude Opus 5.5 falls back to Claude Opus 5 or Claude Opus 4.8; Claude
+    | Sonnet 5.5 to Claude Sonnet 5).
+    */
+    'fallback_prices' => [
+        'claude-opus-5' => ['input' => 5.00, 'output' => 25.00, 'cache_read' => 0.50, 'cache_write' => 6.25],
+        'claude-opus-4-8' => ['input' => 5.00, 'output' => 25.00, 'cache_read' => 0.50, 'cache_write' => 6.25],
+        'claude-sonnet-5' => ['input' => 2.00, 'output' => 10.00, 'cache_read' => 0.20, 'cache_write' => 2.50],
+    ],
+
     // The order of the cascade: who a model hands a question to is the next one here.
     'cascade' => ['small', 'medium', 'large'],
 
@@ -142,8 +159,9 @@ return [
     | by plan, spent per answer (the small model 1, the medium one 3, the
     | large one 5, a frequent question answered from the cache 0), shown to
     | the student.
-    | The ledger is append-only, like the invoices: a grant, a spend, a
-    | refund when the call fails. The month is Europe/Madrid's.
+    | The ledger is append-only, like the invoices: the month's allowance, a
+    | spend, an admin's grant. An answer that failed is never charged, so it
+    | has nothing to refund. The month is Europe/Madrid's.
     */
     'credits' => [
         'monthly' => [

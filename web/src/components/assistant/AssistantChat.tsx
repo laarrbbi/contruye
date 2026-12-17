@@ -13,7 +13,6 @@ import {
   type AssistantMessage,
   type AssistantStatus,
 } from '@/api/assistant'
-import { apiErrorMessage } from '@/api/orders'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { ProtectedArea } from '@/components/protection/ProtectedArea'
 import {
@@ -28,6 +27,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { cn, intlLocale } from '@/lib/utils'
 import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
+import { serverMessage } from '@/lib/refusal'
+import { afterAnswer, belongsHere, failed, opened, restoreDraft, type Failure, type Pending } from '@/lib/assistantChat'
 
 const SUGGESTIONS = ['one', 'two', 'three'] as const
 
@@ -39,13 +40,17 @@ const SUGGESTIONS = ['one', 'two', 'three'] as const
  * the pieces of the course it cites, linked to the lesson. A long
  * conversation comes a page at a time, the latest first; the earlier ones
  * are added above on request, without moving what the reader is looking at.
+ * A question belongs to the conversation it was asked in: while it waits, its
+ * answer and its failure are shown there, and a reader who opened another
+ * conversation meanwhile is left where they are.
  */
 export function AssistantChat({ status }: { status: AssistantStatus }) {
   const { t, i18n } = useTranslation()
   const [conversationId, setConversationId] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
-  const [pending, setPending] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const [deleteFailure, setDeleteFailure] = useState<{ in: number; message: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [earlier, setEarlier] = useState<'idle' | 'loading' | 'failed'>('idle')
   const queryClient = useQueryClient()
@@ -61,6 +66,8 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
   const messages: AssistantMessage[] = conversationId === null ? [] : (conversation.data?.messages ?? [])
   const max = status.max_question_chars ?? 2000
   const latest = messages[messages.length - 1]?.id
+  const waiting = belongsHere(pending, conversationId) ? pending.question : null
+  const error = belongsHere(failure, conversationId) ? failure.message : null
 
   useEffect(() => {
     shown.current = conversationId
@@ -71,7 +78,7 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
   useEffect(() => {
     const element = thread.current
     if (element) element.scrollTop = element.scrollHeight
-  }, [latest, pending])
+  }, [latest, waiting])
 
   // Earlier messages added above: what the reader was looking at stays where it was.
   useLayoutEffect(() => {
@@ -103,23 +110,51 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
   const send = (text: string) => {
     const question = text.trim()
     if (!question || ask.isPending || question.length > max) return
-    setPending(question)
-    setError(null)
+    const asked = conversationId
+    setPending({ question, in: asked })
+    setFailure(null)
     setDraft('')
     ask.mutate(
-      { question, conversation_id: conversationId },
+      { question, conversation_id: asked },
       {
+        // The answer opens where it was asked (a new conversation, once it has one); a reader who
+        // went to another conversation meanwhile stays there, and finds it in the list.
         onSuccess: (result) => {
-          setConversationId(result.conversation.id)
           setPending(null)
+          setConversationId(afterAnswer(shown.current, asked, result.conversation.id))
         },
-        onError: (failure) => {
+        // The question goes back into the box where it was asked: now, or when the reader returns.
+        onError: (problem) => {
+          const { failure: kept, restore } = failed(shown.current, asked, question, serverMessage(problem) ?? t('assistantChat.error'))
           setPending(null)
-          setDraft(question)
-          setError(apiErrorMessage(failure) ?? t('assistantChat.error'))
+          setFailure(kept)
+          if (restore !== null) setDraft((current) => restoreDraft(current, restore))
         },
       },
     )
+  }
+
+  const open = (id: number | null) => {
+    const { failure: kept, restore } = opened(failure, id)
+    setConversationId(id)
+    setDeleteFailure(null)
+    setFailure(kept)
+    if (restore !== null) setDraft((current) => restoreDraft(current, restore))
+  }
+
+  const removeConversation = () => {
+    const id = conversationId
+    if (id === null) return
+    setDeleteFailure(null)
+    remove.mutate(id, {
+      onSuccess: () => {
+        setFailure((current) => (current?.in === id ? null : current))
+        if (shown.current === id) setConversationId(null)
+      },
+      onError: (problem) => {
+        if (shown.current === id) setDeleteFailure({ in: id, message: serverMessage(problem) ?? t('assistantChat.deleteFailed') })
+      },
+    })
   }
 
   const onSubmit = (event: FormEvent) => {
@@ -136,8 +171,7 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
   }
 
   const startNew = () => {
-    setConversationId(null)
-    setError(null)
+    open(null)
     input.current?.focus()
   }
 
@@ -160,10 +194,7 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
               <li key={item.id} className="shrink-0 lg:shrink">
                 <button
                   type="button"
-                  onClick={() => {
-                    setConversationId(item.id)
-                    setError(null)
-                  }}
+                  onClick={() => open(item.id)}
                   aria-current={item.id === conversationId ? 'true' : undefined}
                   className={cn(
                     'min-h-10 w-full max-w-[16rem] truncate rounded-md px-3 py-2 text-start text-sm transition-colors',
@@ -182,14 +213,27 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
         {conversationId !== null && (
           <div className="flex items-center justify-between gap-3 border-b px-4 py-2">
             <p className="truncate text-sm font-medium">{conversation.data?.title}</p>
-            <Button type="button" variant="ghost" size="icon" onClick={() => setConfirmDelete(true)} aria-label={t('assistantChat.delete')} title={t('assistantChat.delete')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setConfirmDelete(true)}
+              disabled={waiting !== null}
+              aria-label={t('assistantChat.delete')}
+              title={t('assistantChat.delete')}
+            >
               <Trash2 className="h-4 w-4" aria-hidden />
             </Button>
           </div>
         )}
+        {belongsHere(deleteFailure, conversationId) && (
+          <p role="alert" className="border-b px-4 py-2 text-sm text-destructive">
+            {deleteFailure.message}
+          </p>
+        )}
 
         <div ref={thread} className="h-[min(62svh,40rem)] overflow-y-auto overscroll-contain px-4 py-5 sm:px-6" aria-live="polite">
-          {messages.length === 0 && pending === null ? (
+          {messages.length === 0 && waiting === null ? (
             <div className="mx-auto flex h-full max-w-lg flex-col justify-center text-center">
               <h2 className="text-xl font-semibold">{t('assistantChat.emptyTitle')}</h2>
               <p className="mt-2 text-sm text-muted-foreground">{t('assistantChat.emptyLead')}</p>
@@ -199,7 +243,8 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
                     key={key}
                     type="button"
                     onClick={() => send(t(`assistantChat.suggestions.${key}`))}
-                    className="min-h-10 rounded-lg border px-4 py-2.5 text-start text-sm transition-colors hover:bg-muted active:bg-muted"
+                    disabled={ask.isPending}
+                    className="min-h-10 rounded-lg border px-4 py-2.5 text-start text-sm transition-colors hover:bg-muted active:bg-muted disabled:pointer-events-none disabled:opacity-50"
                   >
                     {t(`assistantChat.suggestions.${key}`)}
                   </button>
@@ -223,9 +268,9 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
               {messages.map((message) => (
                 <Message key={message.id} message={message} />
               ))}
-              {pending !== null && (
+              {waiting !== null && (
                 <>
-                  <Question text={pending} />
+                  <Question text={waiting} />
                   <p className="flex items-center gap-2 text-sm text-muted-foreground">
                     <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
                     {t('assistantChat.thinking')}
@@ -242,6 +287,7 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
               {error}
             </p>
           )}
+          {pending !== null && waiting === null && <p className="mb-2 text-sm text-muted-foreground">{t('assistantChat.answeringElsewhere')}</p>}
           <div className="flex items-end gap-2">
             <textarea
               ref={input}
@@ -285,12 +331,7 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('assistantChat.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (conversationId === null) return
-                remove.mutate(conversationId, { onSuccess: () => setConversationId(null) })
-              }}
-            >
+            <AlertDialogAction onClick={removeConversation}>
               {t('assistantChat.delete')}
             </AlertDialogAction>
           </AlertDialogFooter>

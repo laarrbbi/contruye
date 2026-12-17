@@ -11,7 +11,7 @@ import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn, intlLocale } from '@/lib/utils'
 
-const ROUTES = ['small', 'medium', 'large', 'cache', 'blocked', 'refused', 'unavailable'] as const
+const ROUTES = ['small', 'medium', 'large', 'cache', 'blocked', 'refused', 'unavailable', 'pending', 'error'] as const
 
 function money(value: number, locale: string) {
   return new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(value)
