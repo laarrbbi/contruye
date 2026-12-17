@@ -2,6 +2,7 @@
 
 use Anthropic\Core\Exceptions\BadRequestException;
 use App\Models\AssistantConversation;
+use App\Models\AssistantCreditEntry;
 use App\Models\AssistantEvalRun;
 use App\Models\AssistantTrace;
 use App\Models\Course;
@@ -10,16 +11,24 @@ use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\User;
 use App\Services\Assistant\AnthropicLlm;
+use App\Services\Assistant\Assistant;
+use App\Services\Assistant\AssistantUnavailable;
 use App\Services\Assistant\Availability;
+use App\Services\Assistant\Credits;
 use App\Services\Assistant\Indexer;
 use App\Services\Assistant\Llm;
 use App\Services\Assistant\LlmError;
 use App\Services\Assistant\Prompt;
 use App\Services\Assistant\Router;
+use App\Services\Assistant\Scope;
 use App\Services\Assistant\Tools;
+use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Tests\Support\FakeLlm;
 
 /*
@@ -294,4 +303,226 @@ it('keeps what the API said about a refused request for the log, and never the k
     expect($answer->json('data.credits.spent'))->toBe(0)
         ->and($trace->status)->toBe('error')
         ->and($trace->error)->toBe('bad_request');
+});
+
+/*
+ * A question has its time: nginx gives up on it after 120 s (60 on the Vercel
+ * preview), and the student with it. What the model has not answered by the
+ * deadline is not answered, nor charged; a call is given only the time left,
+ * and sent again only while there is time for it.
+ */
+it('ends a question at its deadline, charging nothing, and never starts a call that would be cut', function () {
+    [$course] = cascadeCourse();
+    $this->freezeTime();
+    $student = cascadeStudent($course);
+    $fake = cascadeOpen()->push(function () {
+        test()->travel(87)->seconds();
+
+        return FakeLlm::tool(Tools::SEARCH, ['consulta' => 'nota simple']);
+    });
+
+    $answer = cascadeAsk($student, '¿Dónde pido la nota simple?')->assertCreated();
+
+    $trace = AssistantTrace::query()->sole();
+    expect($fake->requests)->toHaveCount(1)
+        ->and($answer->json('data.credits.spent'))->toBe(0)
+        ->and($answer->json('data.credits.balance'))->toBe(Credits::allowance('full'))
+        ->and($answer->json('data.answer.content'))->toBe(Assistant::refusal('error', 'es'))
+        ->and($trace->status)->toBe('error')
+        ->and($trace->error)->toBe('deadline')
+        ->and($trace->credits)->toBe(0)
+        ->and(AssistantCreditEntry::query()->where('reason', 'spend')->exists())->toBeFalse();
+});
+
+it('gives each call only the time the question has left, and answers before a round it has no time for', function () {
+    [$course] = cascadeCourse();
+    $this->freezeTime();
+    $student = cascadeStudent($course);
+    $slow = fn (int $seconds, string $id) => function () use ($seconds, $id) {
+        test()->travel($seconds)->seconds();
+
+        return FakeLlm::tool(Tools::SEARCH, ['consulta' => 'nota simple'], $id);
+    };
+
+    // Time for another round: the second call has its tools, and the whole time limit.
+    $fake = cascadeOpen()->push($slow(10, 'toolu_01'), FakeLlm::text('En el Registro de la Propiedad [1].'));
+    cascadeAsk($student, '¿Dónde pido la nota simple?')->assertCreated();
+    expect($fake->requests[0]['timeout'])->toBe(45.0)
+        ->and($fake->requests[1]['timeout'])->toBe(45.0)
+        ->and($fake->requests[1])->not->toHaveKey('tools_off');
+
+    // 50 s gone: 40 left, too little for a round (two calls of 50 s), so this call is the answer, in 40 s at most.
+    $fake->requests = [];
+    $fake->push($slow(50, 'toolu_02'), FakeLlm::text('Antes de firmar, en el Registro [1].'));
+    $answer = cascadeAsk($student, '¿Y cuándo la pido?')->assertCreated();
+    $trace = AssistantTrace::query()->latest('id')->first();
+    expect($fake->requests[1]['timeout'])->toBe(40.0)
+        ->and($fake->requests[1]['tools_off'])->toBeTrue()
+        ->and($trace->flags)->toContain('deadline_near')
+        ->and($answer->json('data.answer.content'))->toContain('Antes de firmar')
+        ->and($answer->json('data.credits.spent'))->toBe(1);
+});
+
+it('sends a call again when the model is busy for a moment, after the wait the API asked for, while there is time', function () {
+    [$course] = cascadeCourse();
+    $this->freezeTime();
+    Sleep::fake(syncWithCarbon: true);
+    $student = cascadeStudent($course);
+
+    // Busy, «come back in 20 s»: sent again to the same model, 20 s later, with the 70 s left.
+    $fake = cascadeOpen()->push(new LlmError('busy', true, 'rate_limit', true, 20.0), FakeLlm::text('En el Registro de la Propiedad [1].'));
+    $answer = cascadeAsk($student, '¿Dónde pido la nota simple?')->assertCreated();
+    expect($fake->requests)->toHaveCount(2)
+        ->and(array_column($fake->requests, 'model'))->toBe(['claude-haiku-5-5', 'claude-haiku-5-5'])
+        ->and($fake->requests[1]['timeout'])->toBe(45.0)
+        ->and($answer->json('data.credits.spent'))->toBe(1)
+        ->and(AssistantTrace::query()->latest('id')->first()->flags)->not->toContain('fallback');
+    Sleep::assertSequence([Sleep::for(20.0)->seconds()]);
+
+    // Once only (config assistant.anthropic.max_retries), and never when the wait leaves no time for the call,
+    // nor for an error that sending again cannot mend: then the student is told to try later, at no credits.
+    foreach ([
+        [new LlmError('busy', true, 'rate_limit', true), new LlmError('busy', true, 'rate_limit', true)],
+        [new LlmError('busy', true, 'rate_limit', true, 86.0)],
+        [new LlmError('no such model', true, 'status', false)],
+    ] as $i => $errors) {
+        $fake->requests = [];
+        $fake->push(...$errors);
+        $failed = cascadeAsk($student, "Pregunta {$i} sobre la nota simple")->assertCreated();
+        expect($fake->requests)->toHaveCount(count($errors))
+            ->and($failed->json('data.credits.spent'))->toBe(0)
+            ->and(AssistantTrace::query()->latest('id')->first()->error)->toBe($errors[0]->kind);
+    }
+    Sleep::assertSleptTimes(2);
+});
+
+it('never charges more than the student has left, whatever ran beside the question', function () {
+    [$course] = cascadeCourse();
+    $student = cascadeStudent($course);
+    $credits = app(Credits::class);
+    $scope = Scope::for($student, $course);
+    $credits->grant($student, 1 - $credits->balance($student, $scope), 'Prueba: un crédito');
+
+    // While the model answers, the last credit goes elsewhere (a question whose lock was lost, a correction).
+    cascadeOpen()->push(function () use ($credits, $student, $scope) {
+        $credits->spend($student, $scope, 1, null, 'Otra pregunta');
+
+        return FakeLlm::text('En el Registro de la Propiedad [1].');
+    });
+    $answer = cascadeAsk($student, '¿Dónde pido la nota simple?')->assertCreated();
+
+    expect($answer->json('data.credits.spent'))->toBe(0)
+        ->and($answer->json('data.credits.balance'))->toBe(0)
+        ->and($credits->balance($student, $scope))->toBe(0)
+        ->and(AssistantTrace::query()->sole()->credits)->toBe(0)
+        ->and(AssistantCreditEntry::query()->where('reason', 'spend')->count())->toBe(1);
+
+    // A medium answer (3) with 2 left is charged 2, and the balance stops at zero.
+    $credits->grant($student, 2, 'Prueba: dos créditos');
+    expect($credits->spend($student, $scope, 3, null, 'Respuesta (medium)'))->toBe(2)
+        ->and($credits->balance($student, $scope))->toBe(0)
+        ->and($credits->spend($student, $scope, 1, null, 'Respuesta (small)'))->toBe(0);
+});
+
+it('keeps a student to one question at a time for as long as a question can run', function () {
+    [$course] = cascadeCourse();
+    $this->freezeTime();
+    config(['assistant.deadline' => 200]);
+    $student = cascadeStudent($course);
+
+    // 190 s into a question (more than the 180 s the lock used to last), a second one is still refused.
+    cascadeOpen()->push(function () use ($student) {
+        test()->travel(190)->seconds();
+        expect(fn () => app(Assistant::class)->ask($student, null, '¿Y la licencia de obras?', 'es'))
+            ->toThrow(AssistantUnavailable::class, 'busy');
+
+        return FakeLlm::text('En el Registro de la Propiedad [1].');
+    });
+
+    cascadeAsk($student, '¿Dónde pido la nota simple?')->assertCreated();
+    expect(AssistantTrace::query()->count())->toBe(1);
+});
+
+it('ends a question before any server in front of the app gives up on it', function () {
+    $root = base_path('..');
+    preg_match("/env\('ASSISTANT_DEADLINE', (\d+)\)/", file_get_contents(config_path('assistant.php')), $deadline);
+    preg_match("/'ASSISTANT_DEADLINE' => '(\d+)'/", file_get_contents(base_path('vercel.php')), $vercel);
+    $maxDuration = json_decode(file_get_contents("{$root}/vercel.json"), true)['functions']['api/vercel.php']['maxDuration'];
+
+    // The deadline is when the last call to the model ends; then the answer is stored and charged.
+    foreach (['deploy/nginx/construye.conf', 'docker/nginx/default.conf', 'docker/nginx/preview.conf'] as $conf) {
+        preg_match('/fastcgi_read_timeout (\d+);/', file_get_contents("{$root}/{$conf}"), $nginx);
+        expect((int) $deadline[1] + 20)->toBeLessThanOrEqual((int) $nginx[1]);
+    }
+    expect((int) $vercel[1] + 10)->toBeLessThanOrEqual($maxDuration);
+})->skip(fn () => ! is_file(base_path('../vercel.json')), 'The repository root is not here (Docker mounts api/ alone).');
+
+it('cuts a call to a model that does not answer at its time limit, and tries it once', function () {
+    // A model that never answers: a port on this machine that takes the connection and says nothing.
+    $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+    config(['assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000',
+        'assistant.anthropic.base_url' => 'http://'.stream_socket_get_name($server, false)]);
+    $request = ['tier' => 'small', 'model' => 'claude-haiku-5-5', 'effort' => 'low', 'max_tokens' => 10, 'fallbacks' => false,
+        'system' => [], 'tools' => [], 'messages' => [['role' => 'user', 'content' => 'Hola']], 'timeout' => 1.0];
+
+    // The client a call goes through carries the limit (without one, the call below would wait for ever).
+    $transport = AnthropicLlm::transport(1.0);
+    expect($transport)->toBeInstanceOf(GuzzleClient::class)
+        ->and($transport->getConfig('timeout'))->toBe(1.0)
+        ->and($transport->getConfig('connect_timeout'))->toBe(1.0);
+
+    $started = microtime(true);
+    $error = null;
+    try {
+        (new AnthropicLlm)->send($request);
+    } catch (LlmError $e) {
+        $error = $e;
+    }
+    $connections = 0;
+    while (@stream_socket_accept($server, 0)) {
+        $connections++;
+    }
+    fclose($server);
+
+    expect($error?->kind)->toBe('connection')
+        ->and($error->again)->toBeTrue()
+        ->and(microtime(true) - $started)->toBeLessThan(10.0)
+        ->and($connections)->toBe(1);
+});
+
+it('says, of a call the API turned down, whether to send it again and after how long', function () {
+    config(['assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000']);
+    $request = ['tier' => 'small', 'model' => 'claude-haiku-5-5', 'effort' => 'low', 'max_tokens' => 10, 'fallbacks' => false,
+        'system' => [], 'tools' => [], 'messages' => [['role' => 'user', 'content' => 'Hola']], 'timeout' => 12.5];
+    $body = fn (string $type) => json_encode(['type' => 'error', 'error' => ['type' => $type, 'message' => 'x']]);
+
+    foreach ([
+        [new Response(429, ['retry-after' => '20'], $body('rate_limit_error')), 'rate_limit', true, 20.0],
+        [new Response(529, ['retry-after-ms' => '1500'], $body('overloaded_error')), 'status', true, 1.5],
+        [new Response(500, ['x-should-retry' => 'false'], $body('api_error')), 'status', false, null],
+        [new Response(404, [], $body('not_found_error')), 'status', false, null],
+        [new Response(400, [], $body('invalid_request_error')), 'bad_request', false, null],
+    ] as [$response, $kind, $again, $wait]) {
+        $mock = new MockHandler([$response, new Response(200, [], '{}')]);
+        $limits = [];
+        $llm = new AnthropicLlm(function (float $timeout) use ($mock, &$limits) {
+            $limits[] = $timeout;
+
+            return new GuzzleClient(['handler' => HandlerStack::create($mock)]);
+        });
+
+        $error = null;
+        try {
+            $llm->send($request);
+        } catch (LlmError $e) {
+            $error = $e;
+        }
+
+        // One try, at the call's time limit: whether to send it again is the assistant's call, within the question's time.
+        expect($error?->kind)->toBe($kind)
+            ->and($error->again)->toBe($again)
+            ->and($error->wait)->toBe($wait)
+            ->and($mock->count())->toBe(1)
+            ->and(array_unique($limits))->toContain(12.5);
+    }
 });

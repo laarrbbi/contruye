@@ -46,6 +46,14 @@ export interface AssistantConversationSummary {
   updated_at: string | null
 }
 
+/** A conversation as read: its latest messages (a page), and whether there are earlier ones. */
+export interface AssistantConversationPage {
+  id: number
+  title: string
+  messages: AssistantMessage[]
+  has_earlier: boolean
+}
+
 /** Whether Nicolás has opened to students: the menu drops its «Pronto». */
 export function usePublicAssistant() {
   return useQuery({
@@ -86,9 +94,15 @@ export function useAssistantConversation(id: number | null) {
     enabled: id !== null,
     queryFn: async () => {
       const { data } = await api.get(`/assistant/conversations/${id}`)
-      return data.data as { id: number; title: string; messages: AssistantMessage[] }
+      return data.data as AssistantConversationPage
     },
   })
+}
+
+/** The page of a conversation above a message (its oldest on screen). */
+export async function fetchEarlierMessages(id: number, before: number) {
+  const { data } = await api.get(`/assistant/conversations/${id}`, { params: { before } })
+  return data.data as AssistantConversationPage
 }
 
 export interface AskResult {
@@ -106,10 +120,11 @@ export function useAskAssistant() {
       return data.data as AskResult
     },
     onSuccess: (result) => {
-      queryClient.setQueryData(['assistant-conversation', result.conversation.id], (old: { id: number; title: string; messages: AssistantMessage[] } | undefined) => ({
+      queryClient.setQueryData(['assistant-conversation', result.conversation.id], (old: AssistantConversationPage | undefined) => ({
         id: result.conversation.id,
         title: result.conversation.title,
         messages: [...(old?.messages ?? []), result.question, result.answer],
+        has_earlier: old?.has_earlier ?? false,
       }))
       queryClient.setQueryData(['assistant-status'], (old: AssistantStatus | undefined) =>
         old?.credits ? { ...old, credits: { ...old.credits, balance: result.credits.balance } } : old,

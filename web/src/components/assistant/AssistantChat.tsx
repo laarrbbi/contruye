@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import { ArrowUp, Plus, Trash2 } from 'lucide-react'
 import {
+  fetchEarlierMessages,
   useAskAssistant,
   useAssistantConversation,
   useAssistantConversations,
   useDeleteAssistantConversation,
+  type AssistantConversationPage,
   type AssistantMessage,
   type AssistantStatus,
 } from '@/api/assistant'
@@ -33,7 +36,9 @@ const SUGGESTIONS = ['one', 'two', 'three'] as const
  * the thread and the box to ask on the other. Answers come rendered from the
  * server (Markdown without raw HTML, the reader's fingerprint in it) and are
  * shown inside a ProtectedArea, like the lesson they quote; each one lists
- * the pieces of the course it cites, linked to the lesson.
+ * the pieces of the course it cites, linked to the lesson. A long
+ * conversation comes a page at a time, the latest first; the earlier ones
+ * are added above on request, without moving what the reader is looking at.
  */
 export function AssistantChat({ status }: { status: AssistantStatus }) {
   const { t, i18n } = useTranslation()
@@ -42,21 +47,58 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [earlier, setEarlier] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const queryClient = useQueryClient()
   const conversations = useAssistantConversations(true)
   const conversation = useAssistantConversation(conversationId)
   const ask = useAskAssistant()
   const remove = useDeleteAssistantConversation()
   const thread = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
+  const shown = useRef<number | null>(null)
+  const heightBefore = useRef<number | null>(null)
 
   const messages: AssistantMessage[] = conversationId === null ? [] : (conversation.data?.messages ?? [])
   const max = status.max_question_chars ?? 2000
+  const latest = messages[messages.length - 1]?.id
 
-  // The latest message in view, inside the thread (the page itself does not jump).
+  useEffect(() => {
+    shown.current = conversationId
+    setEarlier('idle')
+  }, [conversationId])
+
+  // The latest message in view, inside the thread (the page itself does not jump); not when earlier ones arrive above.
   useEffect(() => {
     const element = thread.current
     if (element) element.scrollTop = element.scrollHeight
-  }, [messages.length, pending])
+  }, [latest, pending])
+
+  // Earlier messages added above: what the reader was looking at stays where it was.
+  useLayoutEffect(() => {
+    const element = thread.current
+    if (element && heightBefore.current !== null) {
+      element.scrollTop += element.scrollHeight - heightBefore.current
+      heightBefore.current = null
+    }
+  }, [messages.length])
+
+  const loadEarlier = async () => {
+    const id = conversationId
+    const oldest = messages[0]?.id
+    if (id === null || oldest === undefined || earlier === 'loading') return
+    setEarlier('loading')
+    try {
+      const page = await fetchEarlierMessages(id, oldest)
+      if (shown.current !== id) return
+      heightBefore.current = thread.current?.scrollHeight ?? null
+      queryClient.setQueryData(['assistant-conversation', id], (old: AssistantConversationPage | undefined) =>
+        old ? { ...old, messages: [...page.messages, ...old.messages], has_earlier: page.has_earlier } : old,
+      )
+      setEarlier('idle')
+    } catch {
+      if (shown.current === id) setEarlier('failed')
+    }
+  }
 
   const send = (text: string) => {
     const question = text.trim()
@@ -166,6 +208,18 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
             </div>
           ) : (
             <ProtectedArea className="space-y-6">
+              {conversation.data?.has_earlier && (
+                <div className="flex flex-col items-center gap-1">
+                  <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={loadEarlier} disabled={earlier === 'loading'}>
+                    {earlier === 'loading' ? t('assistantChat.loading') : t('assistantChat.earlier')}
+                  </Button>
+                  {earlier === 'failed' && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {t('assistantChat.earlierFailed')}
+                    </p>
+                  )}
+                </div>
+              )}
               {messages.map((message) => (
                 <Message key={message.id} message={message} />
               ))}

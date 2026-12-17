@@ -57,6 +57,9 @@ $settings = [
     'FILESYSTEM_DISK' => 'local',
     // The template engine runs in this same function (financials/cli.js).
     'PLANTILLA_TRANSPORT' => 'process',
+    // Vercel stops the function at 60 s (vercel.json maxDuration): a question of Nicolás IA
+    // ends, answered or not, well before that.
+    'ASSISTANT_DEADLINE' => '45',
     // Lesson films served as files by Vercel, under the names this deploy's build gave them
     // (deploy/vercel/films.mjs), with their cover and subtitles.
     'VIDEO_FILES_BASE' => '/video',

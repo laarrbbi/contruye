@@ -2,6 +2,8 @@
 
 namespace App\Services\Assistant;
 
+use App\Support\Markdown;
+
 /**
  * The guard on both sides of the model.
  *
@@ -51,6 +53,23 @@ final class Guard
         ['encoded', '/[A-Za-z0-9+\/]{120,}={0,2}/'],
         ['exam', '/\b(respuesta|soluci[oó]n|answer)\b.{0,40}\b(examen|cuestionario|quiz|test\s+final|exam)\b/iu'],
     ];
+
+    /**
+     * Every flag the guard sets, on the question or on the answer: the
+     * «avisos» the admin filters the traces by. A trace's other flags are
+     * facts of its route (route:…, escalated, fallback…), not warnings.
+     *
+     * @return list<string>
+     */
+    public static function warnings(): array
+    {
+        return array_values(array_unique([
+            'invisible', 'role_markers', 'markup',
+            ...array_column(self::BLOCK, 0),
+            ...array_column(self::FLAG, 0),
+            'canary', 'secret', 'prompt_leak', 'email', 'link',
+        ]));
+    }
 
     /** Fake turn and role markers, in the shapes models were trained on. */
     private const ROLE_MARKERS = '/^\s*(system|assistant|human|user|developer|sistema|asistente)\s*:|<\|[a-z_]+\|>|\[\/?(INST|SYS)\]|<<\/?SYS>>/imu';
@@ -145,19 +164,71 @@ final class Guard
 
             return $m[1];
         }, $text);
-        $text = (string) preg_replace_callback('/(?<![\(\[<"\w])(https?:\/\/|www\.)[^\s<>()\[\]]+/iu', function (array $m) use ($hosts, &$flags) {
-            $url = rtrim($m[0], '.,;:!?»”');
-            $tail = substr($m[0], strlen($url));
-            if ($this->allowedUrl($url, $hosts)) {
-                return $m[0];
-            }
-            $flags[] = 'link';
-            $host = (string) parse_url(str_starts_with(strtolower($url), 'www.') ? 'https://'.$url : $url, PHP_URL_HOST);
+        // An address in angle brackets (a link whatever its scheme: tel:,
+        // intent:…) and one written out (Markdown links it: in parentheses,
+        // in quotes, after an underscore…). An e-mail's was seen to above.
+        $text = (string) preg_replace_callback(
+            '/<(?<auto>[a-z][a-z0-9+.\-]{1,31}:[^\s<>]*)>|(?<![@\p{L}\p{N}])(?<bare>(?:https?:\/\/|ftp:\/\/|www\.)[^\s<>()\[\]]+)/iu',
+            function (array $m) use ($hosts, &$flags) {
+                if ($m['auto'] !== '') {
+                    if (str_starts_with(strtolower($m['auto']), 'mailto:') || $this->allowedUrl($m['auto'], $hosts)) {
+                        return $m[0];
+                    }
+                    $flags[] = 'link';
 
-            return '`'.preg_replace('/^www\./i', '', $host).'`'.$tail;
-        }, $text);
+                    return $this->withoutAddress($m['auto']);
+                }
+                $url = rtrim($m['bare'], '.,;:!?»”’"\'*_~');
+                if ($this->allowedUrl($url, $hosts)) {
+                    return $m[0];
+                }
+                $flags[] = 'link';
+
+                return $this->withoutAddress($url).substr($m['bare'], strlen($url));
+            },
+            $text,
+        );
+
+        // Whatever form a link took, the page's HTML says where it goes. One
+        // that still leaves for a site nobody named (a form the passes above
+        // do not read) takes the answer's link syntax with it: its brackets
+        // are shown as written, and nothing in it is a link. (An address
+        // written out is a link only after a space or ( * _ ~, all read above.)
+        if ($this->leavesTheCourse($text, $hosts)) {
+            $flags[] = 'link';
+            $text = (string) preg_replace('/([\[\]<>])/u', '\\\\$1', $text);
+        }
 
         return ['text' => $text, 'block' => null, 'flags' => array_values(array_unique($flags))];
+    }
+
+    /** A link's site, in code so it is no link, or nothing when it names none. */
+    private function withoutAddress(string $url): string
+    {
+        $host = (string) parse_url(str_starts_with(strtolower($url), 'www.') ? 'https://'.$url : $url, PHP_URL_HOST);
+        $host = (string) preg_replace('/^www\./i', '', $host);
+
+        return $host === '' ? '[…]' : '`'.$host.'`';
+    }
+
+    /**
+     * Whether the answer, rendered as the student will see it
+     * (Assistant::present), links anywhere but the app, the sites the
+     * documents named and the course's official addresses.
+     *
+     * @param  list<string>  $hosts
+     */
+    private function leavesTheCourse(string $text, array $hosts): bool
+    {
+        preg_match_all('/<a\s[^>]*?href="([^"]*)"/i', (string) Markdown::toHtml($text, glossary: true), $m);
+        foreach ($m[1] as $href) {
+            $href = html_entity_decode($href, ENT_QUOTES | ENT_HTML5);
+            if (! str_starts_with(strtolower($href), 'mailto:') && ! $this->allowedUrl($href, $hosts)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -179,7 +250,10 @@ final class Guard
     private function allowedUrl(string $url, array $hosts): bool
     {
         $url = trim($url, '<>');
-        if (str_starts_with($url, '/') && ! str_starts_with($url, '//')) {
+        // Inside the app: one of its paths, or a place on the same page
+        // («Lección 4.2»). Not "//host" nor "/\host": a browser reads both as
+        // another site.
+        if (str_starts_with($url, '#') || preg_match('#^/(?![/\\\\])#', $url) === 1) {
             return true;
         }
         if (str_starts_with(strtolower($url), 'www.')) {

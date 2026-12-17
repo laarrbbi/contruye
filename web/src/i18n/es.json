@@ -2127,6 +2127,8 @@
       "three": "¿Qué garantías doy si cobro entregas a cuenta?"
     },
     "error": "No se ha podido enviar. Inténtalo de nuevo.",
+    "earlier": "Ver mensajes anteriores",
+    "earlierFailed": "No se han podido cargar los mensajes anteriores. Inténtalo de nuevo.",
     "loading": "Cargando…"
   },
   "world3d": {

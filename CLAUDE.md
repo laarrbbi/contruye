@@ -169,7 +169,10 @@ makes that work lives in `docker/mysql-test/`.
   whole course is indexed in the six languages): a question the search answers badly becomes a
   case there. Tools with the student's rights only (search, a template's cells and its calculation
   for owned modules, legal parameters); a guard on both sides; monthly credits in an append-only
-  ledger; a frequent-question cache keyed by scope and version; a daily budget; a trace for every
+  ledger, never charged below zero; a frequent-question cache keyed by scope and version; a daily
+  budget; one question at a time per student, within a deadline under the web server's limit
+  (`assistant.deadline`: each call to the model gets at most the time left and is sent again only
+  while there is time; the SDK enforces no timeout itself, `AnthropicLlm::transport` does); a trace for every
   question (`/admin/assistant`, with the cost and tokens of each route). Students get a version
   only when `ASSISTANT_ENABLED`, the key, and `assistant:eval` passed for it (the search check
   first, then every model of the cascade answering its own cases); a version is the prompt, the

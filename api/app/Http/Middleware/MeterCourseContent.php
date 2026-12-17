@@ -71,18 +71,27 @@ class MeterCourseContent
         }
     }
 
+    /**
+     * Each page counts once a day, and the count is kept by the store itself.
+     * A list read, changed and written back lost the pages of the requests
+     * that ran beside it (20 of 30 recorded): a script reading in parallel
+     * stayed under the alert line.
+     */
     private function countDistinct(User $user, Request $request): void
     {
         $day = now()->format('Y-m-d');
-        $key = "content:pages:{$user->id}:{$day}";
+        $ttl = now()->addDay();
 
-        /** @var array<string, true> $pages */
-        $pages = Cache::get($key, []);
-        $pages[$request->path()] = true;
-        Cache::put($key, $pages, now()->addDay());
+        if (! Cache::add("content:page:{$user->id}:{$day}:".sha1($request->path()), true, $ttl)) {
+            return; // read already today
+        }
 
-        if (count($pages) > config('protection.daily_alert')) {
-            $this->recordOnce($user, 'content.unusual_reading', 'day', ['pages_today' => count($pages)]);
+        $counter = "content:distinct:{$user->id}:{$day}";
+        Cache::add($counter, 0, $ttl);
+        $pages = (int) Cache::increment($counter);
+
+        if ($pages > config('protection.daily_alert')) {
+            $this->recordOnce($user, 'content.unusual_reading', 'day', ['pages_today' => $pages]);
         }
     }
 }

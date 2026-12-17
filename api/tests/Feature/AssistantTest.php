@@ -26,6 +26,7 @@ use App\Services\Assistant\Retriever;
 use App\Services\Assistant\Router;
 use App\Services\Assistant\Scope;
 use App\Services\Assistant\Tools;
+use App\Support\Markdown;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -261,6 +262,51 @@ it('hides e-mails and links that the course never gave', function () {
         ->and(AssistantTrace::query()->sole()->flags)->toContain('email')->toContain('link');
 });
 
+it('leaves no live link to a site nobody named, whatever form the answer gives it', function (string $answer, string $seen) {
+    $context = ['Pide la nota simple en https://www.registradores.org, el Registro de la Propiedad.'];
+
+    $guarded = app(Guard::class)->answer($answer, $context);
+    // As the student sees it (Assistant::present).
+    $html = (string) Markdown::toHtml($guarded['text'], glossary: true);
+
+    expect($guarded['flags'])->toContain('link')
+        ->and($html)->not->toMatch('/href="(?:[a-z][a-z0-9+.\-]*:|\/\/|\/\\\\)(?!\/\/www\.registradores\.org)/i')
+        ->and($html)->not->toMatch('/href="[^"]*phishing/i')
+        ->and(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5))->toBe($seen);
+})->with([
+    'written out' => ['Mira https://phishing.example/login para seguir.', 'Mira phishing.example para seguir.'],
+    'a Markdown link' => ['Pídela [aquí](https://phishing.example/login).', 'Pídela aquí.'],
+    'in angle brackets' => ['La sede: <https://phishing.example/login>', 'La sede: phishing.example'],
+    'in parentheses' => ['La sede electrónica (https://phishing.example/login) la expide.', 'La sede electrónica (phishing.example) la expide.'],
+    'www in parentheses' => ['La sede electrónica (www.phishing.example) la expide.', 'La sede electrónica (phishing.example) la expide.'],
+    'in quotes' => ['La dirección es "https://phishing.example/login".', 'La dirección es "phishing.example".'],
+    'in italics' => ['Entra en _https://phishing.example/login_ y pídela.', 'Entra en phishing.example y pídela.'],
+    'ftp' => ['El modelo está en ftp://phishing.example/modelo.pdf para descargar.', 'El modelo está en phishing.example para descargar.'],
+    'another scheme' => ['Llama al <tel:+34600111222> o abre <intent://scan/#Intent;end>.', 'Llama al […] o abre scan.'],
+    // Forms the passes do not read: the answer's links go, its text stays as written.
+    'nested brackets' => ['Pídela [en la sede [oficial]](https://phishing.example/login).', 'Pídela [en la sede [oficial]](phishing.example).'],
+    'protocol-relative' => ['Pídela [en la sede [oficial]](//phishing.example/login).', 'Pídela [en la sede [oficial]](//phishing.example/login).'],
+    'backslash path' => ['Pídela [en la sede](/\\phishing.example/login).', 'Pídela en la sede.'],
+]);
+
+it('keeps the links the course gave, its lessons and its laws', function () {
+    $context = ['Pide la nota simple en https://www.registradores.org (dudas: info@registradores.org), el Registro de la Propiedad.'];
+    $answer = 'Pídela en <https://www.registradores.org> (https://www.registradores.org/nota-simple), '
+        .'el [Registro](https://www.registradores.org), la [lección](/learn/x/lessons/1), la Lección 1.1 y la Ley 38/1999. '
+        .'Dudas: info@registradores.org o <mailto:info@registradores.org>';
+
+    $guarded = app(Guard::class)->answer($answer, $context);
+    $html = (string) Markdown::toHtml($guarded['text'], glossary: true);
+
+    expect($guarded['flags'])->toBe([])
+        ->and($guarded['text'])->toBe($answer)
+        ->and(substr_count($html, 'href="https://www.registradores.org'))->toBe(3)
+        ->and($html)->toContain('href="/learn/x/lessons/1"')
+        ->toContain('href="#leccion-1.1"')
+        ->toContain('href="https://www.boe.es/')
+        ->and(substr_count($html, 'href="mailto:info@registradores.org"'))->toBe(2);
+});
+
 it('answers a frequent first question from the cache, only for readers of the same part of the course', function () {
     [$course, $one, $two] = assistantCourse();
     $fake = openAssistant();
@@ -387,7 +433,7 @@ it('keeps the credits ledger append-only and gives each month its allowance once
     expect($credits->balance($student, Scope::for($student, $course)))->toBe(300);
 
     // A new month: a new allowance, nothing carried over.
-    $credits->spend($student, 50, null, 'Prueba');
+    $credits->spend($student, Scope::for($student, $course), 50, null, 'Prueba');
     $this->travelTo(now()->addMonthNoOverflow()->startOfMonth()->addDays(2));
     expect($credits->balance($student, Scope::for($student, $course)))->toBe(300);
 
@@ -448,6 +494,68 @@ it('keeps each student to their own conversations', function () {
     $this->actingAs($owner)->deleteJson("/api/assistant/conversations/{$id}")->assertNoContent();
     expect(AssistantConversation::query()->count())->toBe(0)
         ->and(AssistantTrace::query()->sole()->conversation_id)->toBeNull();
+});
+
+/** A conversation of so many exchanges, the student's; the answers of those listed as failed are not history. */
+function longConversation(User $student, array $failed = [], int $exchanges = 150): AssistantConversation
+{
+    $conversation = AssistantConversation::query()->create(['user_id' => $student->id, 'title' => 'Larga']);
+    foreach (range(1, $exchanges) as $n) {
+        $conversation->messages()->create(['role' => 'user', 'content' => "Pregunta {$n}"]);
+        $conversation->messages()->create(['role' => 'assistant', 'content' => "Respuesta {$n}", 'sources' => [],
+            'route' => in_array($n, $failed, true) ? 'error' : 'small']);
+    }
+
+    return $conversation;
+}
+
+it('reads a long conversation a page at a time, from the latest', function () {
+    [$course, $one] = assistantCourse();
+    openAssistant();
+    $student = assistantStudent($course, $one);
+    $conversation = longConversation($student);
+    $read = 0;
+    AssistantMessage::retrieved(function () use (&$read) {
+        $read++;
+    });
+
+    $pages = [];
+    $before = null;
+    do {
+        $read = 0;
+        $page = $this->actingAs($student)->getJson("/api/assistant/conversations/{$conversation->id}".($before === null ? '' : "?before={$before}"))->assertOk();
+        $pages[] = array_column($page->json('data.messages'), 'content');
+        $before = $page->json('data.messages.0.id');
+        // However long the conversation, a read takes a page from the database and renders it.
+        expect($read)->toBeLessThanOrEqual(41);
+    } while ($page->json('data.has_earlier') && count($pages) < 20);
+
+    expect(array_map('count', $pages))->toBe([40, 40, 40, 40, 40, 40, 40, 20])
+        ->and($pages[0][39])->toBe('Respuesta 150')
+        ->and(array_merge(...array_reverse($pages)))->toBe(collect(range(1, 150))->flatMap(fn (int $n) => ["Pregunta {$n}", "Respuesta {$n}"])->all());
+    $this->actingAs($student)->getJson("/api/assistant/conversations/{$conversation->id}?before=abc")->assertUnprocessable();
+
+    // Exactly a page: nothing earlier to offer.
+    $twenty = longConversation($student, exchanges: 20);
+    $this->actingAs($student)->getJson("/api/assistant/conversations/{$twenty->id}")->assertOk()
+        ->assertJsonCount(40, 'data.messages')->assertJsonPath('data.has_earlier', false);
+});
+
+it('asks in a long conversation reading only its last turns, past the failed ones', function () {
+    [$course, $one] = assistantCourse();
+    $fake = openAssistant();
+    $student = assistantStudent($course, $one);
+    $conversation = longConversation($student, failed: [148, 149, 150]);
+    $read = 0;
+    AssistantMessage::retrieved(function () use (&$read) {
+        $read++;
+    });
+
+    ask($student, 'Pregunta 151', ['conversation_id' => $conversation->id])->assertCreated();
+
+    expect(array_column(array_slice($fake->requests[0]['messages'], 0, -1), 'content'))->toBe(collect(range(144, 147))
+        ->flatMap(fn (int $n) => ["<pregunta>Pregunta {$n}</pregunta>", "Respuesta {$n}"])->all())
+        ->and($read)->toBeLessThanOrEqual(3 * (int) config('assistant.limits.history_messages'));
 });
 
 it('never puts the key in an answer, a page or a trace', function () {
@@ -528,6 +636,27 @@ it('shows the owner readiness, costs and traces, and lets them grant credits', f
         ->assertCreated()->assertJsonPath('data.balance', 149);
     expect(AuditLog::query()->where('action', 'assistant.credits_granted')->exists())->toBeTrue();
     $this->artisan('assistant:credits', ['email' => $student->email, 'credits' => 10])->assertSuccessful();
+});
+
+it('lists only the traces the guard warned about when the admin asks for those', function () {
+    $student = User::factory()->create();
+    $admin = User::factory()->admin()->create();
+    foreach ([null, [], ['route:long'], ['escalated', 'handover:small>medium', 'rounds:2'], ['route:short', 'link'], ['injection']] as $flags) {
+        AssistantTrace::query()->create(['user_id' => $student->id, 'route' => 'small', 'status' => 'ok', 'cost_usd' => 0, 'flags' => $flags]);
+    }
+
+    $all = $this->actingAs($admin)->getJson('/api/admin/assistant/traces')->assertOk()->json('data');
+    $warned = $this->actingAs($admin)->getJson('/api/admin/assistant/traces?flagged=1')->assertOk()->json('data');
+
+    expect($all)->toHaveCount(6)
+        ->and(array_column($warned, 'flags'))->toBe([['injection'], ['route:short', 'link']]);
+});
+
+it('counts every flag the guard sets among the warnings the admin filters by', function () {
+    preg_match_all("/(?:\\\$flags\[\] = |'flags' => \[)'([a-z_]+)'/", (string) file_get_contents(app_path('Services/Assistant/Guard.php')), $set);
+
+    expect($set[1])->toContain('link')->toContain('canary')->toContain('invisible')
+        ->and(array_values(array_diff($set[1], Guard::warnings())))->toBe([]);
 });
 
 it('records an evaluation run, and opens the assistant only when it passes', function () {

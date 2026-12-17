@@ -56,19 +56,36 @@ final class Credits
         return $this->sum($user) + max(0, self::allowance($scope->tier()) - $granted);
     }
 
-    public function spend(User $user, int $credits, ?int $traceId, string $note): void
+    /**
+     * An answer charged: its credits, or what the student has left if that is
+     * less, so a balance never goes below zero, whatever ran beside it (a
+     * question that outlived its lock, an admin's correction). The student's
+     * row is locked while the balance is read and the line written. Returns
+     * what was charged.
+     */
+    public function spend(User $user, Scope $scope, int $credits, ?int $traceId, string $note): int
     {
         if ($credits <= 0) {
-            return;
+            return 0;
         }
-        AssistantCreditEntry::query()->create([
-            'user_id' => $user->id,
-            'delta' => -$credits,
-            'reason' => 'spend',
-            'period' => self::period(),
-            'trace_id' => $traceId,
-            'note' => mb_substr($note, 0, 160),
-        ]);
+
+        return DB::transaction(function () use ($user, $scope, $credits, $traceId, $note) {
+            User::query()->whereKey($user->id)->lockForUpdate()->first(['id']);
+
+            $charge = min($credits, max(0, $this->balance($user, $scope)));
+            if ($charge > 0) {
+                AssistantCreditEntry::query()->create([
+                    'user_id' => $user->id,
+                    'delta' => -$charge,
+                    'reason' => 'spend',
+                    'period' => self::period(),
+                    'trace_id' => $traceId,
+                    'note' => mb_substr($note, 0, 160),
+                ]);
+            }
+
+            return $charge;
+        });
     }
 
     /** An admin's grant (or, negative, a correction) for this month. */

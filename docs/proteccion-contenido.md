@@ -23,7 +23,9 @@ que el curso no salga nunca de golpe y que cualquier copia diga de qué cuenta s
   y `X-Robots-Tag: noindex`.
 - **Marca invisible del lector** (`ContentFingerprint`): en el HTML de cada lección, módulo y
   documento va el identificador del alumno, escrito con caracteres que no ocupan sitio
-  (U+2061–U+2063) después del primer espacio de cada párrafo, elemento de lista y celda. No cambia
+  (U+2061–U+2063) después del primer espacio de cada párrafo, elemento de lista y celda (también la
+  cabecera de una tabla, y el que empieza en negrita, con un enlace o con un término del glosario,
+  cuya explicación oculta se salta: la marca va entre las palabras que se ven). No cambia
   nada de lo que se ve ni de cómo se corta una línea, y sobrevive a copiar y pegar. Para saber de
   quién es un texto encontrado fuera:
 

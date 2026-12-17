@@ -25,6 +25,9 @@ use Illuminate\Http\Response;
  */
 class AssistantController extends Controller
 {
+    /** The messages a read of a conversation carries at most. */
+    private const PAGE = 40;
+
     public function __construct(
         private readonly Assistant $assistant,
         private readonly Availability $availability,
@@ -82,15 +85,24 @@ class AssistantController extends Controller
         ])]);
     }
 
+    /**
+     * A conversation, a page at a time: its latest messages, or those before
+     * `before` (a message id) for the page above. However long it grows, a
+     * read renders at most a page.
+     */
     public function show(Request $request, int $conversation): JsonResponse
     {
         $found = $this->own($request, $conversation);
-        $messages = $found->messages()->orderBy('id')->get();
+        $before = $request->validate(['before' => ['nullable', 'integer', 'min:1']])['before'] ?? null;
+        $page = $found->messages()
+            ->when($before !== null, fn ($q) => $q->where('id', '<', (int) $before))
+            ->orderByDesc('id')->limit(self::PAGE + 1)->get();
 
         return response()->json(['data' => [
             'id' => $found->id,
             'title' => $found->title,
-            'messages' => $messages->map(fn ($m) => Assistant::present($m, $request->user()))->values(),
+            'messages' => $page->take(self::PAGE)->reverse()->map(fn ($m) => Assistant::present($m, $request->user()))->values(),
+            'has_earlier' => $page->count() > self::PAGE,
         ]]);
     }
 

@@ -2127,6 +2127,8 @@
       "three": "Quelles garanties donner si j'encaisse des acomptes ?"
     },
     "error": "L'envoi a échoué. Réessayez.",
+    "earlier": "Voir les messages précédents",
+    "earlierFailed": "Les messages précédents n’ont pas pu être chargés. Réessayez.",
     "loading": "Chargement…"
   },
   "world3d": {

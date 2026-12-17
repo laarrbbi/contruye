@@ -85,6 +85,35 @@ it('marks the text with its reader, invisibly, and reads the mark back', functio
     unlink($file);
 });
 
+it('marks every paragraph, item and cell, also one that opens in bold, with a link or a term', function () {
+    config(['protection.fingerprint' => true]);
+    ['course' => $course, 'lesson' => $lesson, 'student' => $student] = protectedCourse();
+    $lesson->update(['content_es' => <<<'MD'
+        **Objetivo:** comprar bien el solar.
+
+        ITP del solar, según la comunidad.
+
+        - [Registro de la Propiedad](https://www.registradores.org) para pedir la nota simple.
+        - *Plazo:* dos meses.
+
+        | Concepto del gasto | Importe total |
+        |---|---|
+        | **Solar** neto | 1.000.000 € |
+        MD]);
+
+    $html = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/lessons/{$lesson->id}/content")
+        ->assertOk()->json('data.content_html');
+
+    preg_match_all('#<(p|li|th|td)\b[^>]*>(.*?)</\1>#s', $html, $blocks);
+    expect($blocks[1])->toBe(['p', 'p', 'li', 'li', 'th', 'th', 'td', 'td']);
+    foreach ($blocks[2] as $inner) {
+        // Among the words a reader sees, never in a term's explanation (out of sight).
+        $seen = preg_replace('#<span class="term-(?:i|tip)".*?</span>(?:</span>)?#s', '', $inner);
+        expect(ContentFingerprint::trace(strip_tags($seen)))->toBe([$student->id => 1]);
+    }
+    expect(preg_replace('/[\x{2061}-\x{2063}]/u', '', $html))->toContain('<strong>Objetivo:</strong> comprar bien el solar.');
+});
+
 it('stops a script walking the course, and tells the owner once', function () {
     config(['protection.per_minute' => 3]);
     ['course' => $course, 'lesson' => $lesson, 'student' => $student] = protectedCourse();
@@ -108,11 +137,16 @@ it('flags an account that opens an unusual number of pages in a day', function (
 
     $this->actingAs($student)->getJson("/api/courses/{$course->slug}/lessons/{$lesson->id}/content")->assertOk();
     $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$owned->id}/content")->assertOk();
+    // A page read again is the same page.
+    foreach (range(1, 3) as $i) {
+        $this->actingAs($student)->getJson("/api/courses/{$course->slug}/lessons/{$lesson->id}/content")->assertOk();
+    }
     expect(AuditLog::query()->where('action', 'content.unusual_reading')->exists())->toBeFalse();
 
     // A third distinct page crosses the line; reading goes on.
     $this->actingAs($student)->getJson("/api/courses/{$course->slug}/checklists")->assertOk();
-    expect(AuditLog::query()->where('action', 'content.unusual_reading')->where('user_id', $student->id)->count())->toBe(1);
+    $alert = AuditLog::query()->where('action', 'content.unusual_reading')->where('user_id', $student->id)->sole();
+    expect($alert->meta['pages_today'] ?? null)->toBe(3);
 });
 
 it('does not meter the people who write the course', function () {

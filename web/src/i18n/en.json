@@ -2127,6 +2127,8 @@
       "three": "What guarantees do I give if I take deposits from buyers?"
     },
     "error": "It could not be sent. Try again.",
+    "earlier": "Show earlier messages",
+    "earlierFailed": "The earlier messages could not be loaded. Try again.",
     "loading": "Loading…"
   },
   "world3d": {

@@ -14,9 +14,11 @@ class ProvinceController extends Controller
      */
     public function index(): JsonResponse
     {
+        // Every column: the name in each language. With only the Spanish and
+        // English ones read, `name` fell back to Spanish for the others.
         $provinces = Province::query()
             ->orderBy('code')
-            ->get(['id', 'code', 'name_es', 'name_en'])
+            ->get()
             ->map(fn (Province $province) => [
                 'id' => $province->id,
                 'code' => $province->code,

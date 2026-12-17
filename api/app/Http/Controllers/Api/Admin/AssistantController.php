@@ -10,6 +10,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\Assistant\Availability;
 use App\Services\Assistant\Credits;
+use App\Services\Assistant\Guard;
 use App\Services\Assistant\Indexer;
 use App\Services\Assistant\Prompt;
 use App\Services\Assistant\Router;
@@ -107,7 +108,14 @@ class AssistantController extends Controller
             ->with('user:id,name,email')
             ->when($filters['route'] ?? null, fn ($q, $route) => $q->where('route', $route))
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
-            ->when($filters['flagged'] ?? false, fn ($q) => $q->whereNotNull('flags')->where('flags', '!=', '[]'))
+            // «Solo con avisos»: a trace the guard flagged. Comparing the JSON
+            // with '[]' let every trace through, and routing facts (route:…,
+            // escalated) are flags too, not warnings.
+            ->when($filters['flagged'] ?? false, fn ($q) => $q->where(function ($q) {
+                foreach (Guard::warnings() as $warning) {
+                    $q->orWhereJsonContains('flags', $warning);
+                }
+            }))
             ->latest('id')
             ->paginate(50);
 

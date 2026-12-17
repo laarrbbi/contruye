@@ -13,6 +13,7 @@ use App\Support\Protection\ContentFingerprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 
 /**
@@ -46,6 +47,12 @@ final class Assistant
     /** The routes whose answers are the model's (or the cache's): the ones the conversation keeps as history. */
     private const ANSWERED = ['small', 'medium', 'large', 'escalated', 'cache'];
 
+    /** No call to the model starts with less of the question's time left, in seconds: it would be cut before it answers. */
+    private const LEAST_CALL = 5.0;
+
+    /** The wait before a call is sent again when the API did not say how long, in seconds. */
+    private const RETRY_WAIT = 1.0;
+
     public function __construct(
         private readonly Llm $llm,
         private readonly Tools $tools,
@@ -66,6 +73,7 @@ final class Assistant
     public function ask(User $user, ?AssistantConversation $conversation, string $question, string $locale): array
     {
         $started = hrtime(true);
+        $deadline = self::clock() + (float) config('assistant.deadline');
         $course = Indexer::course();
         if ($course === null) {
             throw new AssistantUnavailable('not_configured');
@@ -79,13 +87,14 @@ final class Assistant
         }
 
         // One question at a time per student: no parallel requests to empty the credits or the budget.
-        $lock = Cache::lock("assistant:ask:{$user->id}", (int) ceil((float) config('assistant.anthropic.timeout') * 4));
+        // The lock outlasts the question: its deadline, then a minute to store and charge the answer.
+        $lock = Cache::lock("assistant:ask:{$user->id}", (int) ceil((float) config('assistant.deadline')) + 60);
         if (! $lock->get()) {
             throw new AssistantUnavailable('busy');
         }
 
         try {
-            return $this->askLocked($user, $course, $scope, $conversation, $question, $locale, $started);
+            return $this->askLocked($user, $course, $scope, $conversation, $question, $locale, $started, $deadline);
         } finally {
             $lock->release();
         }
@@ -96,9 +105,10 @@ final class Assistant
      *
      * @param  list<array{role: string, content: string}>  $history
      * @param  ?int  $balance  the student's credits (null: no limit, for the evaluation)
+     * @param  ?float  $deadline  when the question's time ends (self::clock(); null: no limit, for the evaluation)
      * @return array<string, mixed>
      */
-    public function respond(Scope $scope, Course $course, string $question, string $locale, array $history = [], ?int $balance = null): array
+    public function respond(Scope $scope, Course $course, string $question, string $locale, array $history = [], ?int $balance = null, ?float $deadline = null): array
     {
         $result = [
             'route' => Router::cascade()[0], 'status' => 'ok', 'text' => '', 'sources' => [], 'model' => null, 'credits' => 0,
@@ -132,7 +142,7 @@ final class Assistant
             $next = Router::next($tier);
             $canEscalate = $next !== null && ($balance === null || $balance >= Credits::cost($next));
             $messages = [...$this->historyMessages($history, $tier), ['role' => 'user', 'content' => $turn]];
-            $run = $this->run($tier, $canEscalate, $messages, $docs, $context, $scope, $course, $locale, $result);
+            $run = $this->run($tier, $canEscalate, $messages, $docs, $context, $scope, $course, $locale, $result, $deadline);
             if (! ($run['escalate'] ?? false) || $next === null) {
                 break;
             }
@@ -160,7 +170,7 @@ final class Assistant
     }
 
     /** @return array{conversation: AssistantConversation, question: AssistantMessage, answer: AssistantMessage, balance: int, spent: int} */
-    private function askLocked(User $user, Course $course, Scope $scope, ?AssistantConversation $conversation, string $question, string $locale, int $started): array
+    private function askLocked(User $user, Course $course, Scope $scope, ?AssistantConversation $conversation, string $question, string $locale, int $started, float $deadline): array
     {
         $question = trim($question);
         $history = $conversation === null ? [] : $this->history($conversation);
@@ -188,7 +198,7 @@ final class Assistant
                 'usage' => ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_write' => 0], 'cost' => 0.0,
                 'chunks' => [], 'tools' => [], 'flags' => $checked['flags'], 'error' => null, 'used_template' => false];
         } else {
-            $result = $this->respond($scope, $course, $question, $locale, $history, $balance);
+            $result = $this->respond($scope, $course, $question, $locale, $history, $balance, $deadline);
         }
 
         return DB::transaction(function () use ($user, $scope, $conversation, $asked, $result, $started, $first, $cacheKey, $locale, $checked) {
@@ -206,8 +216,11 @@ final class Assistant
                 'message_id' => $answer->id,
             ] + $result, $started);
 
-            $spent = $result['credits'];
-            $this->credits->spend($user, $spent, $trace->id, 'Respuesta ('.$result['route'].')');
+            // At most what the student has left: a balance never goes below zero.
+            $spent = $this->credits->spend($user, $scope, $result['credits'], $trace->id, 'Respuesta ('.$result['route'].')');
+            if ($spent !== $result['credits']) {
+                $trace->update(['credits' => $spent]);
+            }
 
             if ($first && $cacheKey !== null && $result['status'] === 'ok' && $result['route'] !== 'cache' && ! $result['used_template']) {
                 $this->cache->put($cacheKey, $locale, $checked['text'], $result['text'], $result['sources'], $result['model']);
@@ -226,7 +239,8 @@ final class Assistant
     /**
      * One model's turn(s): its tool calls run until it answers; its hand-over
      * stops it, so the next model of the cascade starts afresh. Each tier
-     * within its own budget (config assistant.models.<tier>).
+     * within its own budget (config assistant.models.<tier>), all of them
+     * within the question's time (`$deadline`).
      *
      * @param  list<array<string, mixed>>  $messages
      * @param  list<array<string, mixed>>  $docs
@@ -234,7 +248,7 @@ final class Assistant
      * @param  array<string, mixed>  $result
      * @return array{result: array<string, mixed>, text: string, docs: list<array<string, mixed>>, context: list<string>, escalate?: bool}
      */
-    private function run(string $tier, bool $canEscalate, array $messages, array $docs, array $context, Scope $scope, Course $course, string $locale, array $result): array
+    private function run(string $tier, bool $canEscalate, array $messages, array $docs, array $context, Scope $scope, Course $course, string $locale, array $result, ?float $deadline = null): array
     {
         $config = config("assistant.models.{$tier}");
         $request = [
@@ -253,13 +267,21 @@ final class Assistant
         $result['route'] = $tier;
         $maxRounds = min((int) config('assistant.max_tool_rounds'), (int) ($config['tool_rounds'] ?? PHP_INT_MAX));
         $text = '';
+        $took = null;
 
         for ($round = 0; ; $round++) {
             // The tier has spent its tool rounds: this call carries the tools switched off, so the
             // model answers with what it has gathered instead of asking for a tool nobody would run.
             $last = $round >= $maxRounds;
+            // Nor is a round started that the question has no time to finish (this call and the
+            // answer after it, each as long as the last call): the model answers now.
+            $late = ! $last && $deadline !== null && $took !== null && self::clock() + 2 * $took > $deadline;
+            if ($late) {
+                $result['flags'][] = 'deadline_near';
+            }
+            $began = self::clock();
             try {
-                $reply = $this->llm->send($last ? ['tools_off' => true] + $request : $request);
+                $reply = $this->send($last || $late ? ['tools_off' => true] + $request : $request, $deadline);
             } catch (LlmError $e) {
                 // What the API said, for whoever has to fix it (never the question, never the key).
                 Log::warning('Nicolás: the model call failed', ['tier' => $tier, 'model' => $request['model'], 'kind' => $e->kind, 'detail' => $e->getMessage()]);
@@ -268,12 +290,13 @@ final class Assistant
                 if ($lower !== null && $e->retryable && ! in_array('fallback', $result['flags'], true)) {
                     $result['flags'] = [...$result['flags'], 'fallback', 'fallback_'.$lower];
 
-                    return $this->run($lower, false, $messages, $docs, $context, $scope, $course, $locale, $result);
+                    return $this->run($lower, false, $messages, $docs, $context, $scope, $course, $locale, $result, $deadline);
                 }
 
                 return ['result' => ['status' => 'error', 'error' => $e->kind, 'text' => self::refusal('error', $locale), 'credits' => 0] + $result, 'text' => '', 'docs' => $docs, 'context' => $context];
             }
 
+            $took = self::clock() - $began;
             $result['model'] = $reply->model;
             $result['rounds'] = ($result['rounds'] ?? 0) + 1;
             foreach ($reply->usage as $kind => $tokens) {
@@ -291,7 +314,7 @@ final class Assistant
             if ($last) {
                 $result['flags'][] = 'tool_rounds';
             }
-            $calls = $last ? [] : $reply->toolCalls();
+            $calls = $last || $late ? [] : $reply->toolCalls();
             if ($reply->stopReason !== 'tool_use' || $calls === []) {
                 $text = $reply->text();
                 break;
@@ -319,6 +342,45 @@ final class Assistant
         $result['chunks'] = array_values(array_map(fn (array $d) => ['id' => $d['id'], 'score' => $d['score']], $docs));
 
         return ['result' => $result, 'text' => $text, 'docs' => $docs, 'context' => $context];
+    }
+
+    /**
+     * One call to the model within the question's time: it is given at most
+     * the time left, none starts that would be cut before it can answer, and
+     * one cut, refused for a moment or failed on the model's side is sent
+     * again (config assistant.anthropic.max_retries), after the wait the API
+     * asked for, while the question still has time for it.
+     *
+     * @param  array<string, mixed>  $request
+     *
+     * @throws LlmError
+     */
+    private function send(array $request, ?float $deadline): LlmReply
+    {
+        $timeout = (float) config('assistant.anthropic.timeout');
+        for ($try = 0; ; $try++) {
+            $left = $deadline === null ? INF : $deadline - self::clock();
+            if ($left < self::LEAST_CALL) {
+                throw new LlmError('The question ran out of time.', false, 'deadline');
+            }
+            try {
+                return $this->llm->send(['timeout' => min($timeout, $left)] + $request);
+            } catch (LlmError $e) {
+                $wait = $e->wait ?? self::RETRY_WAIT;
+                $fits = $deadline === null || $deadline - self::clock() - $wait >= self::LEAST_CALL;
+                if (! $e->again || $try >= (int) config('assistant.anthropic.max_retries') || ! $fits) {
+                    throw $e;
+                }
+                Log::info('Nicolás: the model call is sent again', ['model' => $request['model'], 'kind' => $e->kind, 'wait' => $wait]);
+                Sleep::for($wait)->seconds();
+            }
+        }
+    }
+
+    /** Now, in seconds: the test clock in tests, where a slow model is a jump in time. */
+    private static function clock(): float
+    {
+        return now()->getPreciseTimestamp(6) / 1_000_000;
     }
 
     /**
@@ -424,13 +486,17 @@ final class Assistant
 
     /**
      * The conversation so far, as pairs the model answered: blocked and
-     * failed turns are not history.
+     * failed turns are not history. Only its last turns are read (three times
+     * what is kept, for the failed ones among them): a long conversation does
+     * not make each further question slower.
      *
      * @return list<array{role: string, content: string}>
      */
     private function history(AssistantConversation $conversation): array
     {
-        $messages = $conversation->messages()->orderBy('id')->get(['role', 'content', 'route'])->all();
+        $keep = max(2, (int) config('assistant.limits.history_messages'));
+        $messages = $conversation->messages()->orderByDesc('id')->limit(3 * $keep)
+            ->get(['id', 'role', 'content', 'route'])->reverse()->values()->all();
         $pairs = [];
         for ($i = 0; $i < count($messages) - 1; $i++) {
             if ($messages[$i]->role === 'user' && $messages[$i + 1]->role === 'assistant' && in_array($messages[$i + 1]->route, self::ANSWERED, true)) {
@@ -440,7 +506,7 @@ final class Assistant
             }
         }
 
-        return array_slice($pairs, -max(2, (int) config('assistant.limits.history_messages')));
+        return array_slice($pairs, -$keep);
     }
 
     /**

@@ -34,10 +34,20 @@ return [
         // otherwise take the machine's ANTHROPIC_BASE_URL: a variable some hosts set for their own
         // tools would send the key to them. Change it only for a gateway of your own.
         'base_url' => env('ASSISTANT_API_BASE_URL', 'https://api.anthropic.com'),
-        // A request that takes longer is cut, and the student's credits come back.
+        // One call to the model that takes longer is cut (and never longer than the question has
+        // left, `deadline` below). A call cut, refused for a moment (busy, rate limited) or failed
+        // on the model's side is sent again this many times, while the question has time for it.
         'timeout' => (float) env('ASSISTANT_TIMEOUT', 45),
         'max_retries' => (int) env('ASSISTANT_MAX_RETRIES', 1),
     ],
+
+    // The most a student's question may take, in seconds, model calls and retries included: no
+    // call starts that would end after it, and a question that runs out of time answers with
+    // what the model has or fails without charging. Below the web server's own limit
+    // (fastcgi_read_timeout 120 in deploy/nginx/construye.conf; 60 on the Vercel preview, which
+    // sets its own in api/vercel.php), so the student never waits for an answer that the server
+    // keeps and charges after the page has given up. The evaluation has none.
+    'deadline' => (float) env('ASSISTANT_DEADLINE', 90),
 
     /*
     | A cascade of three models, the cheapest that can answer first. Per

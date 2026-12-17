@@ -126,7 +126,9 @@ Y dentro de cada llamada:
   trozos por si acaso: de ahí el trabajo en la búsqueda.
 - **Un presupuesto por nivel** (`assistant.models.<nivel>`): cuánta conversación acompaña a la
   pregunta (`history_chars`: el último intercambio siempre entero, los anteriores mientras quepan;
-  una conversación larga no encarece cada pregunta), cuántas veces puede usar sus herramientas
+  una conversación larga no encarece cada pregunta, ni la hace más lenta: solo se leen sus últimos
+  turnos, y la página la muestra por partes, los 40 últimos mensajes y «Ver mensajes anteriores»),
+  cuántas veces puede usar sus herramientas
   (`tool_rounds`; agotadas, se le pide que conteste con lo que tiene, sin gastar una llamada en
   pedir otra herramienta), el techo de salida (`max_tokens`) y el esfuerzo (`effort`: bajo en el
   pequeño, medio en los otros dos).
@@ -178,11 +180,23 @@ es quitar uno de `assistant.cascade`. Cualquiera de esos cambios es una versión
   y queda marcado en el rastro.
 - **Filtro de salida** (`Guard::answer`): una respuesta con el código canario de las instrucciones,
   una clave o un pasaje de las instrucciones no se entrega; los correos que el curso no contiene se
-  ocultan; un enlace a un sitio que ningún documento ni herramienta dio pierde su dirección.
+  ocultan; un enlace a un sitio que ningún documento ni herramienta dio pierde su dirección, se
+  escriba como se escriba (la dirección tal cual, entre paréntesis o entre ángulos, en Markdown, con
+  otro esquema como `tel:`): queda el nombre del sitio, sin enlace. Los enlaces del curso siguen
+  (los sitios que dieron los documentos, las lecciones, las leyes, los correos que el curso da).
 - **Abuso**: 6 preguntas por minuto y 120 al día por alumno, una a la vez, 2.000 caracteres por
   pregunta, y un presupuesto diario de toda la plataforma (`ASSISTANT_DAILY_BUDGET_USD`, 20 $):
   alcanzado, Nicolás descansa para los alumnos hasta el día siguiente. La ruta lleva el contador
   del material del curso (`content`) y cada respuesta, la huella invisible del lector.
+- **Tiempo**: una pregunta tiene 90 s (`ASSISTANT_DEADLINE`), menos que los 120 s tras los que
+  nginx deja de esperar (`fastcgi_read_timeout`; en la vista previa de Vercel, 45 s de sus 60).
+  Ninguna llamada al modelo empieza sin tiempo para contestar, cada una tiene como mucho lo que
+  queda (`ASSISTANT_TIMEOUT`, 45 s, que el cliente HTTP aplica: el SDK no lo hace), y una cortada
+  o rechazada un momento (modelo ocupado, límite de peticiones, fallo del servidor) se repite una
+  vez (`ASSISTANT_MAX_RETRIES`) tras la espera que pida la API, si aún cabe. Sin tiempo para otra
+  ronda de herramientas, el modelo contesta con lo que tiene (marca `deadline_near`); sin tiempo
+  para ninguna llamada, la pregunta falla sin cobrar (error `deadline`). El bloqueo que deja al
+  alumno una pregunta a la vez dura el plazo más un minuto: nunca corren dos.
 
 ## Créditos
 
@@ -191,7 +205,8 @@ curso entero, `ASSISTANT_CREDITS_MODULES` 100 para quien tiene módulos, 2.000 p
 administrador), que se renueva el día 1 (mes de Madrid) y no se acumula. Una respuesta del modelo
 pequeño gasta 1, del mediano 3, del grande 5, una pregunta frecuente servida de la caché 0; un error
 o una negativa del modelo, 0. Si el saldo no llega al nivel que tocaba, contesta uno que sí alcanza;
-el chat dice lo que cuesta cada uno. El libro de créditos
+el chat dice lo que cuesta cada uno. Nunca se cobra más de lo que queda: el saldo se lee y se cobra
+con la fila del alumno bloqueada, y no baja de cero. El libro de créditos
 (`assistant_credit_ledger`) solo admite líneas nuevas, como las facturas. El administrador da o
 corrige créditos en `/admin/assistant` o con `php artisan assistant:credits correo@… 50 --note="…"`.
 
@@ -208,8 +223,10 @@ rechazada, fallida, sin créditos): quién, la ruta, el modelo que contestó, la
 instrucciones y del índice, los *tokens*, el coste, los créditos, los trozos del curso usados, las
 herramientas, los avisos de los filtros y el tiempo. Nunca la clave; la pregunta y la respuesta
 están en la conversación del alumno, que puede borrarla. `/admin/assistant` lo muestra, con un
-filtro «solo con avisos». `php artisan assistant:prune` (cada día) borra los rastros de más de 180
-días.
+filtro «solo con avisos»: los de los filtros (`Guard::warnings()`: un intento de saltarse las
+instrucciones, una clave, un correo o un enlace quitados…), no las marcas del camino de la pregunta
+(`route:…`, `escalated`, `fallback`, `deadline_near`). `php artisan assistant:prune` (cada día)
+borra los rastros de más de 180 días.
 
 ## Cada cambio se prueba antes de salir
 

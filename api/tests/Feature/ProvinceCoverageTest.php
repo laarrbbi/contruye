@@ -52,6 +52,11 @@ it('caches the province list privately for a day and varies it on the language',
     // The Vary is not decorative: the body really does change with the header.
     expect($this->getJson('/api/provinces', ['Accept-Language' => 'en'])->json('data.40.name'))->toBe('Seville')
         ->and($this->getJson('/api/provinces', ['Accept-Language' => 'es'])->json('data.40.name'))->toBe('Sevilla');
+
+    // Every language reads its own names, not the Spanish ones.
+    foreach (['fr' => 'Séville', 'ar' => 'إشبيلية', 'ru' => 'Севилья', 'uk' => 'Севілья'] as $locale => $name) {
+        expect($this->getJson('/api/provinces', ['Accept-Language' => $locale])->json('data.40.name'))->toBe($name);
+    }
 });
 
 it('matches partners by explicit coverage and treats national ones as everywhere', function () {

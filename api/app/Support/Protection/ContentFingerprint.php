@@ -11,8 +11,9 @@ use App\Models\User;
  * The mark is the user's id and a short keyed check, written in characters
  * that take no space and change nothing in the layout (U+2061…U+2063,
  * invisible operators): a start sign, then one character per bit. It goes
- * after the first space of each paragraph, list item and table cell, at a
- * word boundary, so no word is cut, no Arabic letter loses its join and no
+ * after the first space of each paragraph, list item and table cell (its
+ * heading too), also when it opens in bold or with a link, at a word
+ * boundary, so no word is cut, no Arabic letter loses its join and no
  * line breaks differently. It survives copy and paste, which is the point;
  * `php artisan content:trace` reads it back.
  *
@@ -31,6 +32,20 @@ final class ContentFingerprint
 
     private const CHECK_BITS = 8;
 
+    /**
+     * A paragraph, list item or table cell, then what comes before the first
+     * space of its text: words, the tags of bold, italics and links, which are
+     * stepped over, and a glossary term's explanation (GlossaryTermRenderer),
+     * out of sight and stepped over whole, so the mark goes among the words a
+     * reader sees. Most of the course's paragraphs open in bold
+     * («**Objetivo:** …»): read only from a first word in plain text, they
+     * went unmarked.
+     */
+    private const BEFORE_FIRST_SPACE = '/(<(?:p|li|td|th)(?:\s[^>]*+)?>'
+        .'(?:<span class="term-tip"[^>]*+><strong>[^<]*+<\/strong><span>[^<]*+<\/span><\/span>'
+        .'|<\/?(?:strong|em|b|i|a|span|sup|sub|small|mark|abbr|del|s|u)\b[^>]*+>'
+        .'|[^< ])++) /u';
+
     public static function enabled(): bool
     {
         return (bool) config('protection.fingerprint', true);
@@ -45,8 +60,8 @@ final class ContentFingerprint
         $mark = self::mark($user->id);
 
         return (string) preg_replace_callback(
-            '/(<(?:p|li|td)(?:\s[^>]*)?>)([^<\s][^< ]*) /u',
-            fn (array $m) => $m[1].$m[2].' '.$mark,
+            self::BEFORE_FIRST_SPACE,
+            fn (array $m) => $m[1].' '.$mark,
             $html,
         );
     }
