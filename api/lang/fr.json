@@ -90,6 +90,7 @@
     "You have reached the maximum number of saved scenarios. Delete one first.": "Vous avez atteint le nombre maximal de scénarios enregistrés. Supprimez-en un d'abord.",
     "Scenario deleted.": "Scénario supprimé.",
     "The inputs do not match the financial template.": "Les données ne correspondent pas au modèle financier.",
+    "The financial template has no sheet :name.": "Le modèle financier n'a pas de feuille :name.",
     "See the offer": "Voir l'offre",
     "Available until :date.": "Disponible jusqu'au :date.",
     "You receive this e-mail because you are a student of Construye Academy.": "Vous recevez cet e-mail parce que vous êtes élève de Construye Academy.",

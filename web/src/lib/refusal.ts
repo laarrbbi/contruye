@@ -13,3 +13,24 @@ export function refusal(...errors: unknown[]): 403 | 404 | undefined {
   }
   return undefined
 }
+
+/**
+ * What the server said about a request it did not carry out, in its own
+ * words, which are in the reader's language: the first message for one of
+ * `fields` (in that order), else for any other field, else its message. Null
+ * when no answer came back (offline, a connection cut) or the answer holds no
+ * words: the page then says it in its own.
+ */
+export function serverMessage(error: unknown, fields: string[] = []): string | null {
+  const data: unknown = isAxiosError(error) ? error.response?.data : undefined
+  if (typeof data !== 'object' || data === null) return null
+  const { errors, message } = data as { errors?: unknown; message?: unknown }
+  if (typeof errors === 'object' && errors !== null) {
+    const byField = errors as Record<string, unknown>
+    for (const field of [...fields, ...Object.keys(byField)]) {
+      const first: unknown = Array.isArray(byField[field]) ? byField[field][0] : undefined
+      if (typeof first === 'string' && first !== '') return first
+    }
+  }
+  return typeof message === 'string' && message !== '' ? message : null
+}

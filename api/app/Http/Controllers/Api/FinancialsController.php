@@ -16,6 +16,7 @@ use App\Support\Financials\TemplateHelp;
 use App\Support\Financials\XlsxFiller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -142,15 +143,23 @@ class FinancialsController extends Controller
             'inputs' => ['present', 'array'],
         ]);
 
-        if (FinancialScenario::query()->where('user_id', $user->id)->count() >= self::MAX_SCENARIOS) {
-            throw ValidationException::withMessages(['name' => [__('You have reached the maximum number of saved scenarios. Delete one first.')]]);
-        }
+        $inputs = $this->scenarioInputs($data['inputs']);
 
-        $scenario = FinancialScenario::query()->create([
-            'user_id' => $user->id,
-            'name' => $data['name'],
-            'inputs' => $this->scenarioInputs($data['inputs']),
-        ]);
+        // Counted and saved under a lock on the student's row: two saves sent
+        // at once (two tabs, a double click) are counted one after the other.
+        $scenario = DB::transaction(function () use ($user, $data, $inputs) {
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+
+            if (FinancialScenario::query()->where('user_id', $user->id)->count() >= self::MAX_SCENARIOS) {
+                throw ValidationException::withMessages(['name' => [__('You have reached the maximum number of saved scenarios. Delete one first.')]]);
+            }
+
+            return FinancialScenario::query()->create([
+                'user_id' => $user->id,
+                'name' => $data['name'],
+                'inputs' => $inputs,
+            ]);
+        });
 
         return response()->json(['data' => $scenario->only(['id', 'name', 'inputs', 'updated_at'])], 201);
     }

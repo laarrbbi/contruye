@@ -5,8 +5,11 @@ use App\Models\Enrollment;
 use App\Models\FinancialScenario;
 use App\Models\Module;
 use App\Models\User;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -81,8 +84,12 @@ it('passes the inputs to the template service and returns its result untouched',
     });
 });
 
-it('refuses inputs outside the template before they reach it, and relays the template\'s own refusal', function () {
-    Http::fake(['*/calcular' => Http::response(['error' => 'La celda Datos de Partida!A1 no es una entrada de la plantilla'], 422)]);
+it('refuses inputs outside the template before they reach it, and says which value the template itself refuses', function () {
+    Http::fake(['*/calcular' => Http::response([
+        'error' => 'La celda Datos de Partida!A1 no es una entrada de la plantilla',
+        'campo' => 'datos',
+        'celda' => 'Datos de Partida!A1',
+    ], 422)]);
     [$course, , $financials] = financialsCourse();
     $student = enrolledIn($course, $financials);
 
@@ -102,10 +109,11 @@ it('refuses inputs outside the template before they reach it, and relays the tem
     }
     Http::assertNothingSent();
 
-    // What the template itself refuses comes back as it says it.
-    $this->actingAs($student)->postJson("/api/courses/{$course->slug}/financials/calculate", ['datos' => ['Datos de Partida' => ['C9' => 24]]])
+    // What the template itself refuses comes back naming the value, in the reader's language.
+    $this->actingAs($student)->withHeader('Accept-Language', 'es')
+        ->postJson("/api/courses/{$course->slug}/financials/calculate", ['datos' => ['Datos de Partida' => ['C9' => 24]]])
         ->assertUnprocessable()
-        ->assertJsonPath('errors.datos.0', 'La celda Datos de Partida!A1 no es una entrada de la plantilla');
+        ->assertJsonPath('errors.datos.0', 'El valor de Datos de Partida!A1 no es válido.');
 });
 
 it('says the calculator is unavailable instead of failing when the service is down', function () {
@@ -139,6 +147,54 @@ it('keeps each student\'s scenarios to themselves', function () {
 
     $this->actingAs($alice)->deleteJson("/api/courses/{$course->slug}/financials/scenarios/{$id}")->assertOk();
     expect(FinancialScenario::query()->count())->toBe(0);
+});
+
+it('keeps fifty scenarios a student, counted under a lock so two saves at once cannot both pass', function () {
+    [$course, , $financials] = financialsCourse();
+    $student = enrolledIn($course, $financials);
+    $url = "/api/courses/{$course->slug}/financials/scenarios";
+    $fill = function (User $user, int $count) {
+        foreach (range(1, $count) as $i) {
+            FinancialScenario::query()->create(['user_id' => $user->id, 'name' => "Escenario {$i}", 'inputs' => []]);
+        }
+    };
+
+    // Fifty saved: the next is refused, with what to do, until one is deleted.
+    $fill($student, 50);
+    $this->actingAs($student)->withHeader('Accept-Language', 'es')
+        ->postJson($url, ['name' => 'Uno más', 'inputs' => []])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.name.0', 'Has llegado al máximo de escenarios guardados. Borra uno antes.');
+    expect(FinancialScenario::query()->where('user_id', $student->id)->count())->toBe(50);
+    FinancialScenario::query()->where('user_id', $student->id)->latest('id')->first()->delete();
+    $this->actingAs($student)->postJson($url, ['name' => 'Cabe de nuevo', 'inputs' => []])->assertCreated();
+    // Another student is not held to this one's count.
+    $this->actingAs(enrolledIn($course, $financials))->postJson($url, ['name' => 'El primero', 'inputs' => []])->assertCreated();
+
+    // Forty-nine saved, and another tab saves the fiftieth as this save begins.
+    $other = enrolledIn($course, $financials);
+    $fill($other, 49);
+    $statements = [];
+    $inside = false;
+    Event::listen(TransactionBeginning::class, function () use (&$inside, $other) {
+        if ($inside) {
+            return;
+        }
+        $inside = true;
+        FinancialScenario::query()->create(['user_id' => $other->id, 'name' => 'Desde la otra pestaña', 'inputs' => []]);
+    });
+    DB::listen(function ($query) use (&$statements, &$inside) {
+        if ($inside) {
+            $statements[] = $query->sql;
+        }
+    });
+
+    $this->actingAs($other)->postJson($url, ['name' => 'El quincuagésimo primero', 'inputs' => []])
+        ->assertUnprocessable()->assertJsonValidationErrors('name');
+    expect(FinancialScenario::query()->where('name', 'El quincuagésimo primero')->exists())->toBeFalse();
+    // The student's row is locked before the scenarios are counted.
+    $first = collect($statements)->first(fn (string $sql) => ! str_starts_with($sql, 'insert into `financial_scenarios`'));
+    expect($first)->toContain('from `users`')->toContain('for update');
 });
 
 it('sends an empty set of inputs as an object, the shape the service expects', function () {

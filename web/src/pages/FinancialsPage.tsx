@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils'
 import { downloadWorkbook, type CellHelpText } from '@/api/templates'
 import { ExtraOffer } from '@/components/extra/ExtraOffer'
 import { PageLoadFailed } from '@/components/LoadFailed'
-import { refusal } from '@/lib/refusal'
+import { refusal, serverMessage } from '@/lib/refusal'
 import { CellHelp, WithHelp } from '@/components/templates/CellHelp'
 import { LegalParametersPanel } from '@/components/templates/LegalParametersPanel'
 
@@ -152,7 +152,8 @@ function Field({
       </Select>
     )
   } else if (input.tipo === 'fecha') {
-    control = <Input id={id} type="date" className="h-9" value={value} onChange={(e) => onChange(e.target.value)} />
+    // The days the template can count: from 1 March 1900 (its calendar's first) to the last of 9999.
+    control = <Input id={id} type="date" min="1900-03-01" max="9999-12-31" className="h-9" value={value} onChange={(e) => onChange(e.target.value)} />
   } else {
     control = (
       <Input
@@ -238,6 +239,10 @@ export function FinancialsPage() {
   const [sheetName, setSheetName] = useState<string>('6ª Cash-flow')
   const [downloading, setDownloading] = useState(false)
   const [downloadError, setDownloadError] = useState(false)
+  /** Why the last save or delete of a scenario did not happen. */
+  const [scenarioError, setScenarioError] = useState<string | null>(null)
+  /** The name and inputs last saved: «Guardado» only while the form still holds them. */
+  const [savedKey, setSavedKey] = useState<string | null>(null)
 
   const sections = useMemo(() => {
     const groups = new Map<string, TemplateInput[]>()
@@ -292,11 +297,58 @@ export function FinancialsPage() {
     }
     setValues(next)
     setResult(null)
+    setSavedKey(null)
+    setScenarioError(null)
   }
 
   // The results are those of the last «Calcular»: once an input changes they are of other figures, and the page says so.
   const datosKey = useMemo(() => JSON.stringify(datos), [datos])
   const outdated = result !== null && calculated !== null && calculated !== datosKey
+  const scenarioKey = JSON.stringify([scenarioName.trim(), datosKey])
+
+  const forgetScenario = () => {
+    setScenarioId(null)
+    setScenarioName('')
+  }
+
+  const save = () => {
+    const key = scenarioKey
+    const updating = scenarioId !== null
+    // «Guardado» speaks of the last save or delete: until this one is done, nothing is said.
+    setSavedKey(null)
+    setScenarioError(null)
+    saveScenario.mutate(
+      { id: scenarioId ?? undefined, name: scenarioName.trim(), inputs: datos },
+      {
+        onSuccess: (saved) => {
+          setScenarioId(saved.id)
+          setSavedKey(key)
+        },
+        onError: (error) => {
+          // Deleted meanwhile (in another window): the next save keeps it as a new one.
+          if (updating && isAxiosError(error) && error.response?.status === 404) {
+            setScenarioId(null)
+            setScenarioError(t('financials.scenarioGone'))
+            return
+          }
+          setScenarioError(serverMessage(error, ['name', 'inputs']) ?? t('financials.saveFailed'))
+        },
+      },
+    )
+  }
+
+  const remove = (id: number) => {
+    setSavedKey(null)
+    setScenarioError(null)
+    deleteScenario.mutate(id, {
+      onSuccess: forgetScenario,
+      onError: (error) => {
+        // Already deleted (in another window): it is gone, as asked.
+        if (isAxiosError(error) && error.response?.status === 404) return forgetScenario()
+        setScenarioError(serverMessage(error) ?? t('financials.deleteFailed'))
+      },
+    })
+  }
 
   const run = (sheet = sheetName) =>
     calculate.mutate(
@@ -352,9 +404,8 @@ export function FinancialsPage() {
 
   const data = learn.data
   const lessonF8 = data.modules.flatMap((m) => m.lessons).find((lesson) => lesson.title.startsWith('Lección F.8'))
-  const calcError = calculate.error && isAxiosError(calculate.error)
-    ? (calculate.error.response?.data?.errors?.datos?.[0] ?? calculate.error.response?.data?.message)
-    : null
+  // In the server's words where it gave some (a value refused, too many in a row, the service down); otherwise ours.
+  const calcError = calculate.isError ? (serverMessage(calculate.error, ['datos', 'hojas']) ?? t('templates.error')) : null
   const files = data.course.files.filter((file) => file.access === 'financials' && !file.is_locked)
   const community = values['Datos de Partida!D93'] || String(inputs.data.entradas.find((input) => input.celda === 'D93')?.defecto ?? '')
   const example = inputs.data.ejemplos.find((e) => e.key === '24-viviendas') ?? inputs.data.ejemplos[0]
@@ -413,8 +464,7 @@ export function FinancialsPage() {
             variant="outline"
             size="sm"
             onClick={() => {
-              setScenarioId(null)
-              setScenarioName('')
+              forgetScenario()
               load(example?.datos ?? {})
             }}
           >
@@ -425,8 +475,7 @@ export function FinancialsPage() {
               variant="outline"
               size="sm"
               onClick={() => {
-                setScenarioId(null)
-                setScenarioName('')
+                forgetScenario()
                 load(guideExample.datos)
               }}
             >
@@ -437,8 +486,7 @@ export function FinancialsPage() {
             variant="ghost"
             size="sm"
             onClick={() => {
-              setScenarioId(null)
-              setScenarioName('')
+              forgetScenario()
               load({})
             }}
           >
@@ -457,35 +505,28 @@ export function FinancialsPage() {
             size="sm"
             variant="outline"
             disabled={scenarioName.trim() === '' || saveScenario.isPending || invalid.size > 0}
-            onClick={() =>
-              saveScenario.mutate(
-                { id: scenarioId ?? undefined, name: scenarioName.trim(), inputs: datos },
-                { onSuccess: (saved) => setScenarioId(saved.id) },
-              )
-            }
+            onClick={save}
           >
             <Save className="h-4 w-4" />
             {scenarioId ? t('financials.update') : t('financials.save')}
           </Button>
           {scenarioId !== null && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                deleteScenario.mutate(scenarioId, {
-                  onSuccess: () => {
-                    setScenarioId(null)
-                    setScenarioName('')
-                  },
-                })
-              }
-            >
+            <Button size="sm" variant="ghost" disabled={deleteScenario.isPending} onClick={() => remove(scenarioId)}>
               <Trash2 className="h-4 w-4" />
               {t('financials.delete')}
             </Button>
           )}
-          {saveScenario.isSuccess && <span className="text-xs text-success">{t('financials.saved')}</span>}
+          {savedKey === scenarioKey && (
+            <span role="status" className="text-xs text-success">
+              {t('financials.saved')}
+            </span>
+          )}
         </div>
+        {scenarioError && (
+          <p role="alert" className="text-sm text-destructive">
+            {scenarioError}
+          </p>
+        )}
       </section>
 
       {/* The template's input cells, section by section */}

@@ -6,6 +6,7 @@ use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use RuntimeException;
+use Throwable;
 use ZipArchive;
 
 /**
@@ -28,6 +29,9 @@ final class XlsxFiller
 
     private const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
+    /** What a cell of an Excel file cannot hold: the control characters XML 1.0 leaves out, U+FFFE and U+FFFF. */
+    public const NOT_IN_A_WORKBOOK = '/[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]/u';
+
     /**
      * @param  array<string, array<string, int|float|string>>  $values  sheet name => [cell => value]
      * @return string the path of the filled copy (a temporary file the caller sends and deletes)
@@ -39,28 +43,58 @@ final class XlsxFiller
         }
 
         $copy = tempnam(sys_get_temp_dir(), 'xlsx');
-        copy($source, $copy);
-
-        $zip = new ZipArchive;
-        if ($zip->open($copy) !== true) {
-            throw new RuntimeException("Not a workbook: {$source}");
+        if ($copy === false) {
+            throw new RuntimeException('No temporary file for the workbook');
         }
 
+        // The copy is the caller's to send and delete once it is whole; a copy
+        // left half-written by a failure is deleted here, never left behind.
         try {
-            $paths = self::sheetPaths($zip);
-
-            foreach ($values as $sheet => $cells) {
-                if (! isset($paths[$sheet])) {
-                    throw new RuntimeException("The workbook has no sheet «{$sheet}»");
-                }
-                $xml = self::document((string) $zip->getFromName($paths[$sheet]));
-                foreach ($cells as $address => $value) {
-                    self::write($xml, $address, $value);
-                }
-                $zip->addFromString($paths[$sheet], $xml->saveXML());
+            if (! copy($source, $copy)) {
+                throw new RuntimeException("Could not copy {$source}");
             }
-        } finally {
-            $zip->close();
+
+            $zip = new ZipArchive;
+            if ($zip->open($copy) !== true) {
+                throw new RuntimeException("Not a workbook: {$source}");
+            }
+
+            try {
+                $paths = self::sheetPaths($zip);
+
+                foreach ($values as $sheet => $cells) {
+                    if (! isset($paths[$sheet])) {
+                        throw new RuntimeException("The workbook has no sheet «{$sheet}»");
+                    }
+                    $xml = self::document((string) $zip->getFromName($paths[$sheet]));
+                    foreach ($cells as $address => $value) {
+                        // Refused here, never left to libxml: as it is set for
+                        // the process, it warns, or drops the whole text and
+                        // writes the cell empty without a word. A number that
+                        // is not finite would be written «INF» or «NaN».
+                        if (is_string($value) ? preg_match(self::NOT_IN_A_WORKBOOK, $value) !== 0 : ! is_finite((float) $value)) {
+                            throw new RuntimeException("A workbook cannot hold the value given for {$sheet}!{$address}");
+                        }
+                        self::write($xml, $address, $value);
+                    }
+                    $part = $xml->saveXML();
+                    if ($part === false) {
+                        throw new RuntimeException("Could not write the sheet «{$sheet}»");
+                    }
+                    $zip->addFromString($paths[$sheet], $part);
+                }
+            } finally {
+                $closed = $zip->close();
+            }
+            if (! $closed) {
+                throw new RuntimeException("Could not write the copy of {$source}");
+            }
+        } catch (Throwable $e) {
+            if (is_file($copy)) {
+                unlink($copy);
+            }
+
+            throw $e;
         }
 
         return $copy;

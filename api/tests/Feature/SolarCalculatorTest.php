@@ -6,6 +6,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\ReferenceValues;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 /*
  * The public sample of Plantilla 1 · Compra del solar (constitution III,
@@ -73,6 +74,48 @@ it('refuses what the template would not take', function (array $input, string $f
     'a seller that is neither' => [['seller_company' => 'quizá'], 'seller_company'],
     'a notary share above 5 %' => [['notary_rate' => 0.5], 'notary_rate'],
 ]);
+
+it('shows only figures: a result the engine did not calculate is «not available», never a 0 €', function () {
+    $input = ['community' => 'Comunidad de Madrid', 'price' => 500000, 'seller_company' => true, 'buildable_m2' => 2000];
+    $broken = solarSheet();
+    $broken['hoja']['celdas']['B17'] = ['v' => '#VALUE!'];
+    $missing = solarSheet();
+    unset($missing['hoja']['celdas']['B14']);
+    $other = solarSheet();
+    $other['hoja']['celdas']['B15'] = ['v' => '#N/A'];
+    Http::fake(['*/pequenas/1/calcular' => Http::sequence()->push($broken)->push($missing)->push($other)]);
+    Log::spy();
+
+    foreach (['B17', 'B14'] as $cell) {
+        $response = $this->postJson(SOLAR, $input)->assertStatus(503)->assertHeader('Retry-After', '30');
+        expect($response->json('data'))->toBeNull();
+        Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context) => $context['cell'] === $cell);
+    }
+    // The ITP line is not this seller's (a company sells with AJD): not needed, not checked.
+    $this->postJson(SOLAR, $input)->assertOk()->assertJsonPath('data.tax_amount', 3750.22);
+});
+
+it('holds the notary\'s share and the due diligence to the bounds the admin\'s values are held to', function () {
+    Http::fake(['*/pequenas/1/calcular' => Http::response(solarSheet())]);
+    $input = ['community' => 'Comunidad de Madrid', 'price' => 500000, 'seller_company' => true, 'buildable_m2' => 2000];
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    // The admin's: up to 5 % and 10,000,000 €.
+    foreach (['1|Calculadora|B8' => 0.051, '1|Calculadora|B10' => 10000001] as $key => $value) {
+        $this->actingAs($admin)->putJson('/api/admin/templates/reference', ['confirmed' => true, 'values' => [$key => $value]])
+            ->assertUnprocessable()->assertJsonValidationErrors("values.{$key}");
+    }
+    $this->actingAs($admin)->putJson('/api/admin/templates/reference', ['confirmed' => true, 'values' => ['1|Calculadora|B8' => 0.05, '1|Calculadora|B10' => 10000000]])->assertOk();
+
+    // The page starts from them, and its form takes them, and nothing above: the bounds it is given.
+    $options = $this->getJson(SOLAR)->assertOk()->json('data');
+    $defaults = $options['defaults'];
+    expect($defaults['notary_rate'])->toEqual(0.05)->and($defaults['due_diligence'])->toEqual(10000000)
+        ->and($options['limits'])->toEqual(['notary_rate' => 0.05, 'due_diligence' => 10000000]);
+    $this->postJson(SOLAR, [...$input, 'notary_rate' => $defaults['notary_rate'], 'due_diligence' => $defaults['due_diligence']])->assertOk();
+    $this->postJson(SOLAR, [...$input, 'notary_rate' => 0.051])->assertUnprocessable()->assertJsonValidationErrors('notary_rate');
+    $this->postJson(SOLAR, [...$input, 'due_diligence' => 10000001])->assertUnprocessable()->assertJsonValidationErrors('due_diligence');
+});
 
 it('says when a calculation refused for coming too fast may be asked again, to a page on another origin too', function () {
     Http::fake(['*/pequenas/1/calcular' => Http::response(solarSheet())]);

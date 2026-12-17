@@ -7,6 +7,7 @@ use App\Models\LegalRegionRate;
 use App\Services\LegalParameters;
 use App\Services\ReferenceValues;
 use App\Services\TemplateEngine;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Plantilla 1 · Compra del solar, as a visitor of the public pages may try it
@@ -102,6 +103,8 @@ final class SolarTeaser
                 'ajd' => $rate->ajd,
                 'note' => $rate->note,
             ])->all(),
+            // The bounds the form holds the notary's share and the due diligence to: the server's own.
+            'limits' => $this->limits(),
             'reviewed_at' => $this->legal->review()['at'],
         ];
     }
@@ -125,9 +128,18 @@ final class SolarTeaser
         ]], 'datos');
 
         $cells = $this->engine->small(self::TEMPLATE, $datos)['hoja']['celdas'] ?? [];
-        $value = fn (string $cell) => (float) ($cells[$cell]['v'] ?? 0);
-
         $company = $values['seller_company'];
+
+        // Only figures are shown: a result the engine did not calculate («#VALUE!»,
+        // nothing) is never a 0 € on a public page (constitution I).
+        foreach ([...array_diff_key(self::SHOWN, ['ajd' => true, 'itp' => true]), self::SHOWN[$company ? 'ajd' : 'itp']] as $cell) {
+            $result = $cells[$cell]['v'] ?? null;
+            if (! is_int($result) && ! is_float($result)) {
+                Log::error('Solar calculator: a result is not a figure', ['cell' => $cell, 'value' => $result]);
+                $this->engine->unavailable();
+            }
+        }
+        $value = fn (string $cell) => (float) $cells[$cell]['v'];
 
         return [
             'land_cost' => $value(self::SHOWN['land_cost']),
@@ -141,6 +153,21 @@ final class SolarTeaser
             'price' => (float) $values['price'],
             'due_diligence' => (float) $values['due_diligence'],
         ];
+    }
+
+    /**
+     * The bounds of the two inputs the admin presents (the notary's share, the
+     * due diligence): the reference catalogue's, so that the value the page
+     * starts from is always one its form takes.
+     *
+     * @return array{notary_rate: float, due_diligence: float}
+     */
+    public function limits(): array
+    {
+        $items = $this->reference->items();
+        $max = fn (string $input) => $items[ReferenceValues::key((string) self::TEMPLATE, self::SHEET, self::INPUTS[$input])]['max'];
+
+        return ['notary_rate' => $max('notary_rate'), 'due_diligence' => $max('due_diligence')];
     }
 
     /** @return array<string, mixed> */

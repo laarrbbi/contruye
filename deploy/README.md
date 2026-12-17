@@ -166,7 +166,9 @@ the new code live before any of them. In this order:
    `BACKUP_DIR` as `predeploy-<release it replaces>-<time>.sql.gz`. Nothing is written while the
    site is down, so the copy is exactly the database the old release left. The deploy stops if the
    copy fails.
-3. The checkout moves to the release, `composer install`, `migrate --force`, the course
+3. The checkout moves to the release, `composer install`, `migrate --force`, the legal
+   parameters brought up to the package's (`LegalParametersSeeder`: the admin's values stay, a
+   rate the package adds comes with its value, one it no longer has is retired), the course
    translations, Nicolás's index.
 4. `artisan optimize`, the swap to the new `dist`, `queue:restart` (otherwise the workers keep
    running the old code), an FPM reload, then out of maintenance. The `.release/` copy is removed.

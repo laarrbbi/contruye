@@ -24,13 +24,16 @@ class SolarCalculatorController extends Controller
 
     public function calculate(Request $request): JsonResponse
     {
+        // The notary's share and the due diligence are held to the bounds the
+        // admin's values are held to: the page's own starting value is never refused.
+        $limits = $this->teaser->limits();
         $data = $request->validate([
             'community' => ['required', 'string', Rule::in($this->teaser->options()['communities'])],
             'price' => ['required', 'numeric', 'min:1', 'max:1000000000'],
             'seller_company' => ['required', 'boolean'],
             'buildable_m2' => ['required', 'numeric', 'min:1', 'max:10000000'],
-            'notary_rate' => ['sometimes', 'numeric', 'min:0', 'max:0.05'],
-            'due_diligence' => ['sometimes', 'numeric', 'min:0', 'max:10000000'],
+            'notary_rate' => ['sometimes', 'numeric', 'min:0', 'max:'.$limits['notary_rate']],
+            'due_diligence' => ['sometimes', 'numeric', 'min:0', 'max:'.$limits['due_diligence']],
         ]);
         $defaults = $this->teaser->options()['defaults'];
 

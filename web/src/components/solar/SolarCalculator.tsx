@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Lock } from 'lucide-react'
 import { useSolarCalculation, useSolarOptions, type SolarInput, type SolarResult } from '@/api/solar'
+import { solarBounds } from '@/lib/solarBounds'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { latinDigits } from '@/lib/sheet'
 import { cn, intlLocale } from '@/lib/utils'
@@ -21,7 +22,8 @@ const FIELD_OK = 'border-plume/15 focus-visible:border-plume/40 focus-visible:ri
 const FIELD_WRONG = 'border-[#B42318] focus-visible:ring-[#B42318]/30'
 
 /** What the template's sample accepts (SolarCalculatorController): beyond it the server answers nothing. */
-const LIMITS = { price: 9, buildable: 7, dueDiligence: 7, notaryMax: 5 } as const
+/** The most digits of the price and of the buildable area. The other two bounds are the server's (solarBounds). */
+const LIMITS = { price: 9, buildable: 7 } as const
 
 /** The decimal sign of a language: «,» in Spanish, «.» in English. */
 function decimalSign(locale: string): string {
@@ -89,7 +91,7 @@ function NumberField({
  * Empty is 0 %; what is not a share the sample takes (0 to 5 %) is NaN, and
  * the field says so: the result once stayed at the last rate it understood.
  */
-function PercentField({ id, value, onChange, locale, hint }: { id: string; value: number; onChange(value: number): void; locale: string; hint: string }) {
+function PercentField({ id, value, onChange, locale, hint, max }: { id: string; value: number; onChange(value: number): void; locale: string; hint: string; max: number }) {
   const comma = decimalSign(locale) === ','
   const [text, setText] = useState(() => String(Math.round(value * 10000) / 100).replace('.', comma ? ',' : '.'))
   const wrong = Number.isNaN(value)
@@ -109,7 +111,7 @@ function PercentField({ id, value, onChange, locale, hint }: { id: string; value
             setText(typed)
             // A lone sign is a share being typed («,5»), not a wrong one.
             const number = typed === '' || typed === ',' || typed === '.' ? 0 : Number(typed.replace(',', '.'))
-            onChange(Number.isFinite(number) && number <= LIMITS.notaryMax ? number / 100 : Number.NaN)
+            onChange(Number.isFinite(number) && number <= max ? number / 100 : Number.NaN)
           }}
           className={cn(FIELD, wrong ? FIELD_WRONG : FIELD_OK)}
         />
@@ -182,7 +184,9 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
 
   // What the sample can calculate: a price, a buildable area and a share for the notary it takes.
   const sized = input !== null && input.price >= 1 && input.buildable_m2 >= 1
-  const shared = input !== null && Number.isFinite(input.notary_rate) && input.notary_rate >= 0 && input.notary_rate <= LIMITS.notaryMax / 100
+  const bounds = solarBounds(options.data?.limits)
+  const notaryMax = new Intl.NumberFormat(locale).format(bounds.notaryMax)
+  const shared = input !== null && Number.isFinite(input.notary_rate) && input.notary_rate >= 0 && input.notary_rate <= bounds.notaryMax / 100
   const complete = sized && shared
 
   // Calculated a moment after the last keystroke; an older answer never replaces a newer one.
@@ -320,7 +324,8 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
               value={input.notary_rate}
               onChange={(notary_rate) => edit({ notary_rate })}
               locale={locale}
-              hint={t('solar.form.notaryRange', { max: LIMITS.notaryMax })}
+              hint={t('solar.form.notaryRange', { max: notaryMax })}
+              max={bounds.notaryMax}
             />
           )}
         </div>
@@ -334,7 +339,7 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
             onChange={(due_diligence) => edit({ due_diligence })}
             suffix="€"
             locale={locale}
-            maxDigits={LIMITS.dueDiligence}
+            maxDigits={bounds.dueDiligenceDigits}
           />
         </div>
       </div>
@@ -346,7 +351,7 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
           {result ? money(result.land_cost) : '—'}
         </p>
         {input !== null && !complete && (
-          <p className="mt-1 text-sm text-creme-100/75">{sized ? t('solar.result.notaryWrong', { max: LIMITS.notaryMax }) : t('solar.result.missing')}</p>
+          <p className="mt-1 text-sm text-creme-100/75">{sized ? t('solar.result.notaryWrong', { max: notaryMax }) : t('solar.result.missing')}</p>
         )}
         <div className="mt-4 grid gap-4 border-t border-creme-100/10 pt-4 sm:grid-cols-2">
           <div>

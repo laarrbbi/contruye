@@ -90,6 +90,7 @@
     "You have reached the maximum number of saved scenarios. Delete one first.": "لقد بلغت الحد الأقصى للسيناريوهات المحفوظة. احذف واحداً أولاً.",
     "Scenario deleted.": "تم حذف السيناريو.",
     "The inputs do not match the financial template.": "البيانات المُدخلة لا تطابق النموذج المالي.",
+    "The financial template has no sheet :name.": "لا يحتوي النموذج المالي على ورقة باسم :name.",
     "See the offer": "اطّلع على العرض",
     "Available until :date.": "متاح حتى :date.",
     "You receive this e-mail because you are a student of Construye Academy.": "تصلك هذه الرسالة لأنك طالب في Construye Academy.",

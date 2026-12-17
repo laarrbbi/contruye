@@ -44,7 +44,23 @@ const PARAMETROS_DEL_PAQUETE = Object.freeze({
   comunidades: Object.fromEntries(PARAMETROS_LEGALES.comunidades.map((c) => [c.nombre, { itp: c.itp, ajd: c.ajd }])),
 });
 
-class EntradaNoValida extends Error {}
+// Lo que el servicio no admite de una petición (422), con la parte que lo trae
+// (campo: 'datos', 'hojas', 'parametros', 'tarifas' o 'plantilla') y, si es una
+// celda o una hoja, cuál. Con ello la plataforma dice al alumno qué valor suyo
+// cambiar, y a quien la mantiene, qué dato de la plataforma no se admite.
+class EntradaNoValida extends Error {
+  constructor(mensaje, campo, { celda, hoja } = {}) {
+    super(mensaje);
+    this.campo = campo;
+    this.celda = celda;
+    this.hoja = hoja;
+  }
+
+  // La respuesta 422: el mensaje del motor y dónde (lo que no hay no se envía).
+  get cuerpo() {
+    return { error: this.message, campo: this.campo, celda: this.celda, hoja: this.hoja };
+  }
+}
 
 // Un valor del alumno, como lo que es su celda en el diccionario de entradas.
 // HyperFormula lee lo que se le escribe como Excel lo que se teclea: «=…» es
@@ -60,9 +76,9 @@ class EntradaNoValida extends Error {}
 const FECHA = /^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4})$/;
 function comoEntrada(meta, valor, celda) {
   if (valor === null || (typeof valor === 'number' && Number.isFinite(valor))) return valor;
-  if (typeof valor !== 'string') throw new EntradaNoValida(`${celda}: se espera un texto, una cifra o nada`);
+  if (typeof valor !== 'string') throw new EntradaNoValida(`${celda}: se espera un texto, una cifra o nada`, 'datos', { celda });
   if (meta.tipo === 'fecha') {
-    if (!FECHA.test(valor)) throw new EntradaNoValida(`Fecha no válida: ${valor}`);
+    if (!FECHA.test(valor)) throw new EntradaNoValida(`Fecha no válida: ${valor}`, 'datos', { celda });
     return valor;
   }
   return valor === '' ? valor : `'${valor}`;
@@ -141,12 +157,12 @@ class Plantilla {
     const entradas = Object.create(null);
     for (const [hoja, celdas] of Object.entries(datos || {})) {
       if (typeof celdas !== 'object' || celdas === null || Array.isArray(celdas)) {
-        throw new EntradaNoValida(`Se espera { celda: valor } en la hoja ${hoja}`);
+        throw new EntradaNoValida(`Se espera { celda: valor } en la hoja ${hoja}`, 'datos', { hoja });
       }
       entradas[hoja] = Object.create(null);
       for (const [celda, valor] of Object.entries(celdas)) {
         const meta = this.porCelda.get(`${hoja}!${celda}`);
-        if (!meta) throw new EntradaNoValida(`La celda ${hoja}!${celda} no es una entrada de la plantilla`);
+        if (!meta) throw new EntradaNoValida(`La celda ${hoja}!${celda} no es una entrada de la plantilla`, 'datos', { celda: `${hoja}!${celda}` });
         entradas[hoja][celda] = comoEntrada(meta, valor, `${hoja}!${celda}`);
       }
     }
@@ -157,10 +173,10 @@ class Plantilla {
   comoTarifas(tarifas) {
     const cambios = [];
     for (const [hoja, celdas] of Object.entries(tarifas || {})) {
-      if (typeof celdas !== 'object' || celdas === null) throw new EntradaNoValida(`Tarifas de ${hoja} no válidas`);
+      if (typeof celdas !== 'object' || celdas === null) throw new EntradaNoValida(`Tarifas de ${hoja} no válidas`, 'tarifas', { hoja });
       for (const [celda, valor] of Object.entries(celdas)) {
-        if (!this.tarifas.has(`${hoja}!${celda}`)) throw new EntradaNoValida(`${hoja}!${celda} no es una tarifa de referencia`);
-        if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) throw new EntradaNoValida(`${hoja}!${celda}: se espera un número`);
+        if (!this.tarifas.has(`${hoja}!${celda}`)) throw new EntradaNoValida(`${hoja}!${celda} no es una tarifa de referencia`, 'tarifas', { celda: `${hoja}!${celda}` });
+        if (typeof valor !== 'number' || !Number.isFinite(valor) || valor < 0) throw new EntradaNoValida(`${hoja}!${celda}: se espera un número`, 'tarifas', { celda: `${hoja}!${celda}` });
         cambios.push({ hoja, celda, valor });
       }
     }
@@ -217,7 +233,7 @@ class Plantilla {
         // escritos se quitan. Si el motor no se deja restablecer, ese error
         // sube y conMotor lo sustituye.
         this.restablecer();
-        throw new EntradaNoValida(e.message);
+        throw new EntradaNoValida(e.message, 'parametros');
       }
     }
     this.fijarTarifas(cambios);
@@ -240,7 +256,6 @@ class Calculadora extends Plantilla {
   constructor() {
     super(leer('plantilla', 'plantilla_libre.json'), leer('plantilla', 'entradas.json'), celdasDeTarifa());
     this.vista = leer('plantilla', 'vista_simplificada.json');
-    this.hojasDisponibles = this.plantilla.hojas.map((h) => ({ nombre: h.nombre, dimension: h.dimension }));
   }
 
   // datos = { 'Datos de Partida': { C9: 24, D79: '01/01/2027', … } }
@@ -252,7 +267,7 @@ class Calculadora extends Plantilla {
     // y un nombre como «constructor» no es una hoja aunque lo tenga todo objeto.
     for (const nombre of hojas) {
       if (typeof nombre !== 'string' || !Object.hasOwn(this.motor.ids, nombre) || nombre === '__iteracion__') {
-        throw new EntradaNoValida(`La hoja ${nombre} no existe en la plantilla`);
+        throw new EntradaNoValida(`La hoja ${nombre} no existe en la plantilla`, 'hojas', { hoja: String(nombre) });
       }
     }
     return this.conMotor(() => {
@@ -287,7 +302,7 @@ class PlantillasPequenas {
   // clave = el número (1 a 5) o el id de una plantilla del profesional ('numeros_gordos_solar').
   calcular(clave, datos, parametros = {}) {
     const plantilla = this.plantillas.get(clave);
-    if (!plantilla) throw new EntradaNoValida(`No hay plantilla ${clave}`);
+    if (!plantilla) throw new EntradaNoValida(`No hay plantilla ${clave}`, 'plantilla');
     return plantilla.conMotor(() => {
       plantilla.preparar(datos, parametros);
       const calculo = plantilla.motor.calcular();

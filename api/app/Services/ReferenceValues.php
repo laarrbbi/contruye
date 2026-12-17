@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * The templates' reference values that the admin keeps up to date, beside the
@@ -73,14 +74,18 @@ class ReferenceValues
         foreach ($this->catalog()['entradas'] as $group) {
             foreach ($group['celdas'] as $cell) {
                 $template = (string) $cell['plantilla'];
-                $dictionary = $template === self::PROFESSIONAL ? $catalog->professionalDictionary() : $catalog->smallDictionary((int) $template);
-                $input = collect($dictionary['entradas'])->first(fn (array $e) => $e['hoja'] === $cell['hoja'] && $e['celda'] === $cell['celda']);
+                $input = collect($this->dictionary($catalog, $template)['entradas'])->first(fn (array $e) => $e['hoja'] === $cell['hoja'] && $e['celda'] === $cell['celda']);
+                if ($input === null) {
+                    throw new RuntimeException("valores_de_referencia.json: {$template} {$cell['hoja']}!{$cell['celda']} is not an input of the template");
+                }
                 $key = self::key($template, $cell['hoja'], $cell['celda']);
                 $items[$key] = [
                     'kind' => 'input', 'group' => $group['grupo'], 'template' => $template,
                     'sheet' => $cell['hoja'], 'cell' => $cell['celda'], 'label' => $input['etiqueta'],
                     'type' => $input['tipo'] === 'porcentaje' ? 'porcentaje' : 'importe',
-                    'max' => $input['tipo'] === 'porcentaje' ? 1.0 : 1.0e9,
+                    // Its own bound where the catalogue gives one (the public
+                    // calculator holds its fields to the same), else its type's.
+                    'max' => (float) ($cell['max'] ?? ($input['tipo'] === 'porcentaje' ? 1.0 : 1.0e9)),
                     'package' => (float) $input['defecto'], 'note' => $input['nota'] ?? '',
                 ];
             }
@@ -238,7 +243,12 @@ class ReferenceValues
         }
 
         $changes = DB::transaction(function () use ($admin, $values, $items) {
-            $current = $this->overrides();
+            // Read under lock, as the legal parameters are: a second admin
+            // saving at the same moment waits, and records the value this
+            // save leaves as its «before», not the one both started from.
+            $current = TemplateReferenceValue::query()->lockForUpdate()->get()
+                ->mapWithKeys(fn (TemplateReferenceValue $v) => [self::key($v->template, $v->sheet, $v->cell) => (float) $v->value])
+                ->all();
             $changes = 0;
 
             foreach ($values as $key => $value) {
@@ -267,6 +277,25 @@ class ReferenceValues
         $this->overrides = null;
 
         return $changes;
+    }
+
+    /**
+     * A template's dictionary of inputs, by its key in the catalogue: the
+     * professional template, a small one by its number, or one of the
+     * professional's with a calculator by its id («numeros_gordos_solar»).
+     *
+     * @return array<string, mixed>
+     */
+    private function dictionary(TemplateCatalog $catalog, string $template): array
+    {
+        if ($template === self::PROFESSIONAL) {
+            return $catalog->professionalDictionary();
+        }
+
+        $calculator = $catalog->calculator($template)
+            ?? throw new RuntimeException("valores_de_referencia.json names a template the package does not have: {$template}");
+
+        return $catalog->calculatorDictionary($calculator);
     }
 
     private function isTariff(string $key): bool

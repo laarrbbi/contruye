@@ -27,7 +27,8 @@ before the Spanish adaptation: the paths and behaviours still match, the Algeria
 delivered: no formula, value or label changes, ever; only the «Parámetros legales» sheet is set,
 by the admin. Never edit anything under `curso/`; a correction comes as a new package from the
 instructor (copied whole into `curso/`, then the curriculum, checklist, province guide and
-translation seeders, in that order, which bring an installed course up to it in place). The one
+translation seeders, in that order, which bring an installed course up to it in place; the legal
+parameters follow it by themselves, at the deploy). The one
 exception so far is package 5.1: the instructor's corrections of 19/11/2026 came as messages and
 Word documents, and at the owner's request we applied them, with the owner's wording notes, in
 `curso/1_contenido/` (each change, its source and what is left to confirm:
@@ -146,7 +147,9 @@ makes that work lives in `docker/mysql-test/`.
   constitution III, amendment 2026-11-12) on its own page `/calculadora-precio-solar`, «Valorador de
   solares» in the menu, not on the sales page (the owner's call)
   (`SolarCalculatorPage`; server-rendered for search engines by `SeoPageController::solarCalculator`,
-  with the ITP/AJD of every community, an FAQ and its structured data, in the sitemap).
+  with the ITP/AJD of every community, an FAQ and its structured data, in the sitemap). What it
+  takes for the notary's rate and the due diligence is the reference values' `max`, sent to the
+  page with its options (`limits`).
 - The menu (`components/layout/Header.tsx`): a signed-in user's places (Mis cursos, Partners; Mi
   cuenta and Administración in the account menu) and, for everyone, the sections Valorador de
   solares, Noticias, Empleo, Obras, Nicolás IA («Pronto» until launched) and Data centers (tagged
@@ -253,9 +256,14 @@ makes that work lives in `docker/mysql-test/`.
   checks every value before the engine sees it, and a student's text enters as text, never as a
   formula, a figure or a boolean (`calculadora.js` `comoEntrada`: one name used to break a template
   for everyone); an engine that fails is replaced before the answer, and `/salud` calculates with
-  every template.
-  `TemplateCatalog` holds inputs to each template's dictionary; `XlsxFiller` writes a user's inputs
-  and the parameters into a copy of the package's `.xlsx` for download.
+  every template. A value the service refuses comes back as a 422 naming its cell (it answers
+  `{error, campo, celda, hoja}`, `TemplateEngine::refused`); anything else, or no answer in time, is
+  a 503 with `Retry-After`, logged with the template, the user and the calculation's id, which the
+  service logs too (`X-Request-Id`).
+  `TemplateCatalog` holds inputs to each template's dictionary (a date from 1 March 1900 to
+  31 December 9999, Excel's); `XlsxFiller` writes a user's inputs and the parameters into a copy of
+  the package's `.xlsx` for download, and refuses itself what a workbook cannot hold (a control
+  character, a number that is not finite), never left to libxml's setting of the moment.
 - A figure typed in a calculator is read as it is written in Spain (`web/src/lib/sheet.ts`
   `parseLocaleNumber`, `hooks/useNumberField`; cases in `web/tests/sheet.test.mjs`): a comma for
   decimals, points for thousands («1.250.000,50»); one lone point is thousands in a cell of amounts
@@ -339,13 +347,18 @@ makes that work lives in `docker/mysql-test/`.
   no outline, and never inside a short field such as a checklist step (`Markdown::inline`).
 - Legal parameters (`LegalParameters`, tables `legal_parameters`, `legal_region_rates`,
   `legal_parameter_changes`): seeded from the package, edited in `/admin/templates` with a history,
-  and sent with every calculation. A project never stores them.
+  and sent with every calculation. A project never stores them. The engine reads the package's
+  `parametros_legales.json` itself and refuses a code or a community it does not hold, so
+  `LegalParametersSeeder` brings the tables up to the package at every deploy: the admin's values
+  stay, a rate the package adds (or brings back) comes with its value and the review date becomes
+  the package's, one it no longer has is retired (`retired_at`, left out of every query), never
+  deleted; all or nothing.
 - Reference values (`ReferenceValues`, `financials/valores_de_referencia.json`, tables
   `template_reference_values` and `_changes`): the 2002 tariffs of the professional template (OCT,
   ten-year insurance, guarantees, fee tables; 193 plain-value cells, the wrapper's whitelist) and
   the values 30 inputs are presented with, kept up to date in `/admin/templates` beside the
-  package's values (constitution II, amendment 2026-11-12). What sits inside formulas comes with a
-  new package. The analysis: `docs/valores-de-referencia.md`.
+  package's values (constitution II, amendment 2026-11-12), each up to its `max`. What sits inside
+  formulas comes with a new package. The analysis: `docs/valores-de-referencia.md`.
 - Financials is the extra (`FinancialsExtra`): outside every plan and full access
   (`Course::includedModules()`), bought on its own (checkout scope `extra`), on sale only once the
   admin switches it on with a price. Offered on the final exam once passed, on the dashboard of a

@@ -8,35 +8,51 @@
 // punto 10).
 //
 //   GET  /salud                 → { ok: true } si cada plantilla calcula; 503 { ok: false, fallan: [...] } si no
-//   GET  /hojas                 → las 18 hojas de la plantilla profesional y su tamaño
 //   POST /calcular              { datos, hojas?, parametros?, tarifas? } → { calculo, resumen, vista, parametros, hojas }
 //   POST /pequenas/:n/calcular  { datos, parametros? } → { calculo, parametros, hoja }
 //                               (:n = 1 a 5, o el id de una plantilla del profesional: numeros_gordos_solar)
+//
+// Lo que no se admite es un 422 { error, campo, celda?, hoja? } (EntradaNoValida).
+// La API manda con cada cálculo un X-Request-Id: un fallo se registra con él, la
+// ruta y el error, y se encuentra igual en el registro de la API.
 'use strict';
 const http = require('node:http');
 const { Calculadora, PlantillasPequenas, EntradaNoValida } = require('./calculadora');
 
 const MAX_CUERPO = 512 * 1024;
 
-function responder(res, estado, cuerpo) {
+function responder(res, estado, cuerpo, cabeceras = {}) {
   const json = JSON.stringify(cuerpo);
-  res.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json) });
+  res.writeHead(estado, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(json), ...cabeceras });
   res.end(json);
 }
 
+// El cuerpo de la petición. Uno de más de MAX_CUERPO se deja de guardar, se lee
+// hasta el final y se rechaza (413): cortar la conexión mientras el cliente aún
+// envía le dejaba sin la respuesta (ECONNRESET). Un cuerpo que no termina nunca
+// lo corta el propio servidor HTTP de Node (requestTimeout).
 function leerCuerpo(req) {
   return new Promise((resolve, reject) => {
     let tamano = 0;
     const partes = [];
     req.on('data', (parte) => {
       tamano += parte.length;
-      if (tamano > MAX_CUERPO) { reject(Object.assign(new Error('Cuerpo demasiado grande'), { estado: 413 })); req.destroy(); return; }
-      partes.push(parte);
+      if (tamano <= MAX_CUERPO) partes.push(parte);
+      else partes.length = 0;
     });
-    req.on('end', () => resolve(Buffer.concat(partes).toString('utf8')));
+    req.on('end', () => {
+      if (tamano > MAX_CUERPO) reject(Object.assign(new Error('Cuerpo demasiado grande'), { estado: 413 }));
+      else resolve(Buffer.concat(partes).toString('utf8'));
+    });
     req.on('error', reject);
   });
 }
+
+// El X-Request-Id que manda la API, si es uno (letras, cifras y guiones).
+const idDe = (req) => {
+  const id = req.headers['x-request-id'];
+  return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : '-';
+};
 
 // Cada plantilla calcula su ejemplo (unos 20 ms la profesional, milisegundos las
 // pequeñas): así la comprobación del despliegue y la monitorización ven un motor
@@ -62,12 +78,12 @@ function crearServidor(calculadora, pequenas) {
         const estado = salud(calculadora, pequenas);
         return responder(res, estado.ok ? 200 : 503, estado);
       }
-      if (req.method === 'GET' && req.url === '/hojas') return responder(res, 200, { hojas: calculadora.hojasDisponibles });
       const pequena = req.url.match(/^\/pequenas\/([1-9]|[a-z][a-z_]{0,40})\/calcular$/);
       if (req.method === 'POST' && (req.url === '/calcular' || pequena)) {
         let peticion;
         try { peticion = JSON.parse(await leerCuerpo(req)); } catch (e) {
-          return responder(res, e.estado || 400, { error: e.estado ? e.message : 'JSON no válido' });
+          if (e.estado === 413) return responder(res, 413, { error: e.message }, { Connection: 'close' });
+          return responder(res, 400, { error: 'JSON no válido' });
         }
         const { datos = {}, hojas = [], parametros = {}, tarifas = {} } = peticion || {};
         if (!esObjeto(datos) || !esObjeto(parametros) || !esObjeto(tarifas) || !Array.isArray(hojas)) {
@@ -78,8 +94,8 @@ function crearServidor(calculadora, pequenas) {
       }
       return responder(res, 404, { error: 'No encontrado' });
     } catch (e) {
-      if (e instanceof EntradaNoValida) return responder(res, 422, { error: e.message });
-      console.error(e);
+      if (e instanceof EntradaNoValida) return responder(res, 422, e.cuerpo);
+      console.error(`${req.method} ${req.url} [${idDe(req)}]: error al calcular la plantilla`, e);
       return responder(res, 500, { error: 'Error al calcular la plantilla' });
     }
   });

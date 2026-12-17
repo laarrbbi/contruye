@@ -686,12 +686,14 @@
     {
      "plantilla": "1",
      "hoja": "Calculadora",
-     "celda": "B8"
+     "celda": "B8",
+     "max": 0.05
     },
     {
      "plantilla": "1",
      "hoja": "Calculadora",
-     "celda": "B10"
+     "celda": "B10",
+     "max": 10000000
     },
     {
      "plantilla": "2",

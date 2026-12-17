@@ -2,9 +2,10 @@
 //
 // Para donde el servicio no puede quedarse escuchando (la vista previa en
 // Vercel: la API lo arranca en su misma función). Recibe por stdin
-//   { "path": "/calcular" | "/pequenas/N/calcular" | "/pequenas/numeros_gordos_solar/calcular", "body": { datos, hojas?, parametros?, tarifas? } }
+//   { "path": "/calcular" | "/pequenas/N/calcular" | "/pequenas/numeros_gordos_solar/calcular", "body": { datos, hojas?, parametros?, tarifas? }, "id"?: "…" }
 // y escribe por stdout { "status": 200 | 422 | 404 | 500, "body": … }: lo mismo
-// que respondería server.js, con las mismas clases y el mismo motor.
+// que respondería server.js, con las mismas clases y el mismo motor. «id» es el
+// del cálculo en el registro de la API, y acompaña a un fallo en stderr.
 'use strict';
 const { Calculadora, PlantillasPequenas, EntradaNoValida } = require('./calculadora');
 
@@ -24,20 +25,28 @@ function calcular(peticion) {
   return { status: 404, body: { error: 'No encontrado' } };
 }
 
+// El id del cálculo que manda la API, si es uno (letras, cifras y guiones).
+const idDe = (peticion) => {
+  const id = esObjeto(peticion) ? peticion.id : undefined;
+  return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : '-';
+};
+
 let entrada = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (parte) => { entrada += parte; });
 process.stdin.on('end', () => {
   let respuesta;
+  let peticion;
   try {
-    respuesta = calcular(JSON.parse(entrada));
+    peticion = JSON.parse(entrada);
+    respuesta = calcular(peticion);
   } catch (e) {
     if (e instanceof EntradaNoValida) {
-      respuesta = { status: 422, body: { error: e.message } };
-    } else if (e instanceof SyntaxError) {
+      respuesta = { status: 422, body: e.cuerpo };
+    } else if (e instanceof SyntaxError && peticion === undefined) {
       respuesta = { status: 400, body: { error: 'JSON no válido' } };
     } else {
-      console.error(e);
+      console.error(`${esObjeto(peticion) ? String(peticion.path) : '-'} [${idDe(peticion)}]: error al calcular la plantilla`, e);
       respuesta = { status: 500, body: { error: 'Error al calcular la plantilla' } };
     }
   }

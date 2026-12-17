@@ -141,7 +141,8 @@ export function useSaveScenario(slug: string | undefined) {
         : await api.post(`/courses/${slug}/financials/scenarios`, { name, inputs })
       return data.data as Scenario
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['financials-scenarios', slug] }),
+    // Whatever the answer: a scenario deleted in another window leaves the list too.
+    onSettled: () => qc.invalidateQueries({ queryKey: ['financials-scenarios', slug] }),
   })
 }
 
@@ -151,6 +152,6 @@ export function useDeleteScenario(slug: string | undefined) {
     mutationFn: async (id: number) => {
       await api.delete(`/courses/${slug}/financials/scenarios/${id}`)
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['financials-scenarios', slug] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['financials-scenarios', slug] }),
   })
 }

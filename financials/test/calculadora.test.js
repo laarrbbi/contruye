@@ -99,18 +99,35 @@ test('el servicio HTTP calcula, rechaza celdas que no son de entrada y devuelve 
     assert.ok(cuerpo.vista.length > 400);
     assert.ok(Object.keys(cuerpo.hojas['8º Resumen'].celdas).length > 800);
 
-    // Una fórmula del profesional no se puede sobrescribir.
+    // Una fórmula del profesional no se puede sobrescribir. Cada rechazo dice
+    // qué parte de la petición lo trae y dónde: la API lo dice al alumno en su
+    // idioma, sobre el campo que es.
     const formula = await fetch(`${base}/calcular`, { method: 'POST', body: JSON.stringify({ datos: { '3ª Coste Total Promoción': { C24: 1 } } }) });
     assert.equal(formula.status, 422);
+    assert.deepEqual(await formula.json(), { error: 'La celda 3ª Coste Total Promoción!C24 no es una entrada de la plantilla', campo: 'datos', celda: '3ª Coste Total Promoción!C24' });
 
     const hoja = await fetch(`${base}/calcular`, { method: 'POST', body: JSON.stringify({ datos: {}, hojas: ['No existe'] }) });
     assert.equal(hoja.status, 422);
+    assert.deepEqual(await hoja.json(), { error: 'La hoja No existe no existe en la plantilla', campo: 'hojas', hoja: 'No existe' });
 
     const roto = await fetch(`${base}/calcular`, { method: 'POST', body: '{no es json' });
     assert.equal(roto.status, 400);
 
+    // Lo que no es del alumno, sino de la plataforma: un parámetro legal fuera de rango, una tarifa que no es de la lista.
     const mal = await fetch(`${base}/calcular`, { method: 'POST', body: JSON.stringify({ datos: {}, parametros: { IVA_GENERAL: 21 } }) });
     assert.equal(mal.status, 422);
+    assert.equal((await mal.json()).campo, 'parametros');
+    const tarifa = await fetch(`${base}/calcular`, { method: 'POST', body: JSON.stringify({ datos: {}, tarifas: { '3ª Construcción': { A1: 1 } } }) });
+    assert.equal(tarifa.status, 422);
+    assert.deepEqual(await tarifa.json(), { error: '3ª Construcción!A1 no es una tarifa de referencia', campo: 'tarifas', celda: '3ª Construcción!A1' });
+
+    // Un cuerpo de más de 512 KB: 413, y el cliente recibe la respuesta (antes se cortaba la conexión: ECONNRESET).
+    const grande = await fetch(`${base}/calcular`, { method: 'POST', body: JSON.stringify({ datos: { relleno: 'x'.repeat(600 * 1024) } }) });
+    assert.equal(grande.status, 413);
+    assert.equal((await fetch(`${base}/salud`)).status, 200);
+
+    // Nada más: la lista de hojas no la pide nadie (la API y la web conocen las 18).
+    assert.equal((await fetch(`${base}/hojas`)).status, 404);
 
     // Una plantilla pequeña: la del solar, con su ejemplo.
     const solar = await fetch(`${base}/pequenas/1/calcular`, { method: 'POST', body: JSON.stringify({ datos: {} }) });
@@ -148,7 +165,10 @@ test('la línea de órdenes (cli.js) calcula igual que el servicio, para la vist
   const solar = cli({ path: '/pequenas/1/calcular', body: { datos: {}, parametros: { comunidades: { 'Comunitat Valenciana': { ajd: 0.02 } } } } });
   assert.equal(solar.status, 200);
   assert.equal(solar.body.hoja.celdas.B14.v, 10000); // AJD 2 % de 500.000 €
-  assert.equal(cli({ path: '/pequenas/1/calcular', body: { datos: { Calculadora: { B17: 1 } } } }).status, 422);
+  assert.deepEqual(cli({ path: '/pequenas/1/calcular', body: { datos: { Calculadora: { B17: 1 } } } }), {
+    status: 422,
+    body: { error: 'La celda Calculadora!B17 no es una entrada de la plantilla', campo: 'datos', celda: 'Calculadora!B17' },
+  });
   assert.equal(cli({ path: '/otra', body: {} }).status, 404);
 
   const grande = cli({ path: '/calcular', body: { datos: veinticuatro, parametros: PARAMETROS_DEL_PAQUETE } });
@@ -297,6 +317,30 @@ test('un motor que falla se sustituye por uno nuevo: el cálculo siguiente, de c
   assert.throws(() => pequenas.calcular(4, {}), RangeError);
   assert.notEqual(plantilla.motor, fallido);
   assert.ok(Math.abs(pequenas.calcular(4, {}).hoja.celdas.B24.v - 900900) < 0.005);
+});
+
+test('un fallo del motor es un 500, y se registra con la ruta y el id del cálculo que manda la API', async () => {
+  const rota = { plantillas: new Map(), calcular: () => { throw new RangeError('Maximum call stack size exceeded'); } };
+  const servidor = crearServidor(calculadora, rota).listen(0, '127.0.0.1');
+  await new Promise((r) => servidor.once('listening', r));
+  const registrado = [];
+  const original = console.error;
+  console.error = (...partes) => registrado.push(partes);
+  try {
+    const peticion = (id) => fetch(`http://127.0.0.1:${servidor.address().port}/pequenas/4/calcular`, { method: 'POST', headers: { 'X-Request-Id': id }, body: JSON.stringify({ datos: {} }) });
+    const r = await peticion('3f2c-9a');
+    assert.equal(r.status, 500);
+    assert.deepEqual(await r.json(), { error: 'Error al calcular la plantilla' });
+    assert.equal(registrado.length, 1);
+    assert.match(registrado[0][0], /^POST \/pequenas\/4\/calcular \[3f2c-9a\]/);
+    assert.ok(registrado[0][1] instanceof RangeError);
+    // Un id que no es uno no entra en el registro.
+    await peticion('a b [otro]');
+    assert.match(registrado[1][0], /\[-\]/);
+  } finally {
+    console.error = original;
+    servidor.close();
+  }
 });
 
 test('/salud calcula con cada plantilla y responde 503 con las que no calculan', async () => {

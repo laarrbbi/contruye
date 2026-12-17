@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { api } from './client'
+import type { SolarLimits } from '@/lib/solarBounds'
 
 /** What the public calculator offers: the template's communities and defaults, and the rates in force. */
 export interface SolarOptions {
@@ -10,6 +11,8 @@ export interface SolarOptions {
   defaulted: { label: string; value: number; type: string }[]
   vat: number
   regions: { name: string; itp: number; ajd: number; note: string | null }[]
+  /** The bounds the server holds the notary's share and the due diligence to. */
+  limits: SolarLimits
   reviewed_at: string | null
 }
 

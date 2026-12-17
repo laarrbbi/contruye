@@ -126,6 +126,10 @@ npm ci --prefix "$ROOT/curso/2_plantilla_financiera/motor" --ignore-scripts --no
 
 step "Migrations"
 "$PHP" artisan migrate --force
+# The legal parameters follow the package's parametros_legales.json, which the
+# engine reads itself: the admin's values stay, a new rate is added, one the
+# package no longer has is retired.
+"$PHP" artisan db:seed --class=LegalParametersSeeder --force
 # The course translations (traducciones/), checked before maintenance mode,
 # re-read on every deploy: a corrected file goes live with the code.
 "$PHP" artisan db:seed --class=CourseTranslationSeeder --force

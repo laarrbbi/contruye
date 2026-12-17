@@ -55,21 +55,28 @@ it('links every numbered law the course cites to an official page, in every lang
     );
     $unlinked = [];
 
-    foreach ($files as $file) {
-        $dom = new DOMDocument;
-        libxml_use_internal_errors(true);
-        $dom->loadHTML('<?xml encoding="utf-8"?><div>'.Markdown::toHtml(file_get_contents($file)).'</div>');
-        foreach ((new DOMXPath($dom))->query('//text()') as $node) {
-            if (preg_match_all($pattern, $node->nodeValue, $matches) === 0) {
-                continue;
-            }
-            $linked = $node->parentNode->nodeName === 'a' && $node->parentNode->getAttribute('class') === 'ley';
-            foreach ($matches[0] as $reference) {
-                if (! $linked) {
-                    $unlinked[] = basename(dirname($file, 2)).'/'.basename($file).': '.$reference;
+    // HTML5 tags make libxml's HTML parser complain; its errors are collected
+    // for this test only, and the process's setting is given back after.
+    $collecting = libxml_use_internal_errors(true);
+    try {
+        foreach ($files as $file) {
+            $dom = new DOMDocument;
+            $dom->loadHTML('<?xml encoding="utf-8"?><div>'.Markdown::toHtml(file_get_contents($file)).'</div>');
+            foreach ((new DOMXPath($dom))->query('//text()') as $node) {
+                if (preg_match_all($pattern, $node->nodeValue, $matches) === 0) {
+                    continue;
+                }
+                $linked = $node->parentNode->nodeName === 'a' && $node->parentNode->getAttribute('class') === 'ley';
+                foreach ($matches[0] as $reference) {
+                    if (! $linked) {
+                        $unlinked[] = basename(dirname($file, 2)).'/'.basename($file).': '.$reference;
+                    }
                 }
             }
         }
+    } finally {
+        libxml_clear_errors();
+        libxml_use_internal_errors($collecting);
     }
 
     expect($unlinked)->toBe([]);

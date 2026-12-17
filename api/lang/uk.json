@@ -90,6 +90,7 @@
     "You have reached the maximum number of saved scenarios. Delete one first.": "Досягнуто максимальної кількості збережених сценаріїв. Спершу видаліть один.",
     "Scenario deleted.": "Сценарій видалено.",
     "The inputs do not match the financial template.": "Дані не відповідають фінансовій моделі.",
+    "The financial template has no sheet :name.": "У фінансовій моделі немає аркуша :name.",
     "See the offer": "Переглянути пропозицію",
     "Available until :date.": "Доступно до :date.",
     "You receive this e-mail because you are a student of Construye Academy.": "Ви отримали цей лист, бо навчаєтеся в Construye Academy.",

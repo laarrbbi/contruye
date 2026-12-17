@@ -25,6 +25,16 @@ final class TemplateCatalog
 
     private const MAX_CELLS = 400;
 
+    /**
+     * Excel's dates as the engine reads them (1900 system): from 1 March 1900,
+     * before which the 1900 system counts a 29 February that never was and
+     * the engine's serial is not Excel's, to 31 December 9999, Excel's last.
+     * 0 is the template's own «no date».
+     */
+    private const FIRST_DATE = 61;
+
+    private const LAST_DATE = 2958465;
+
     public function __construct(private readonly CourseSource $source) {}
 
     public static function fromConfig(): self
@@ -339,11 +349,18 @@ final class TemplateCatalog
 
         return match (true) {
             $type === 'numero', $type === 'porcentaje' => is_int($value) || (is_float($value) && is_finite($value)),
-            $type === 'fecha' => (is_int($value) && $value >= 0) || (is_string($value) && self::serial($value) !== null),
+            $type === 'fecha' => $value === 0 || self::inExcel(is_string($value) ? self::serial($value) : $value),
             $type === 'SI/NO' => $value === 'SI' || $value === 'NO',
             str_starts_with($type, 'lista:') => is_string($value) && in_array($value, $input['opciones'] ?? explode('/', trim(substr($type, 6))), true),
-            default => is_string($value) && mb_strlen($value) <= 120,
+            // A text the Excel file can hold: a control character once made its download fail.
+            default => is_string($value) && mb_strlen($value) <= 120 && preg_match(XlsxFiller::NOT_IN_A_WORKBOOK, $value) === 0,
         };
+    }
+
+    /** A serial within Excel's dates, as the engine reads them. */
+    private static function inExcel(mixed $serial): bool
+    {
+        return is_int($serial) && $serial >= self::FIRST_DATE && $serial <= self::LAST_DATE;
     }
 
     /** 'YYYY-MM-DD' or 'dd/mm/yyyy' as an Excel serial (1900 system, as the engine reads it). */
@@ -354,7 +371,8 @@ final class TemplateCatalog
             if ($parsed !== false && $parsed->format(str_replace('!', '', $format)) === $date) {
                 $epoch = new DateTimeImmutable('1899-12-30', new DateTimeZone('UTC'));
 
-                return (int) $epoch->diff($parsed)->days;
+                // Signed: a date before the epoch is a negative serial, as the engine reads it.
+                return intdiv($parsed->getTimestamp() - $epoch->getTimestamp(), 86400);
             }
         }
 
