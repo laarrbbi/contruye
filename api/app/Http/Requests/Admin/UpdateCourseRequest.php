@@ -33,4 +33,9 @@ class UpdateCourseRequest extends StoreCourseRequest
 
         return $rules;
     }
+
+    protected function fromPackage(): bool
+    {
+        return $this->route('course')->isFromPackage();
+    }
 }

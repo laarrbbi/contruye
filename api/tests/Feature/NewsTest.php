@@ -92,6 +92,29 @@ it('lets only the admin write, publish and delete the news', function () {
     expect(NewsPost::query()->find($id))->toBeNull();
 });
 
+it('saves a long piece in every language: 50 000 letters of Russian or Arabic are bytes a text column does not hold', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+    $russian = rtrim(str_repeat('Строительство жилья. ', 2380)); // 49 979 letters, 92 819 bytes
+    $arabic = rtrim(str_repeat('بناء المساكن. ', 3570)); // 49 979 letters, 89 249 bytes
+
+    $id = $this->actingAs($admin)->postJson('/api/admin/news', [
+        'title_es' => 'Una pieza larga',
+        'body_es' => 'Texto.',
+        'body_ru' => $russian,
+        'body_ar' => $arabic,
+        'is_published' => false,
+    ])->assertCreated()->json('data.id');
+
+    $piece = NewsPost::query()->findOrFail($id);
+    expect($piece->body_ru)->toBe($russian)->and($piece->body_ar)->toBe($arabic)
+        ->and(mb_strlen($russian))->toBeLessThanOrEqual(50000)
+        ->and(strlen($russian))->toBeGreaterThan(65535);
+
+    // Past the rule, a refusal that says so, never a server error.
+    $this->actingAs($admin)->putJson("/api/admin/news/{$id}", ['title_es' => 'Una pieza larga', 'body_ru' => $russian.str_repeat('ж', 100), 'is_published' => false])
+        ->assertUnprocessable()->assertJsonValidationErrors('body_ru');
+});
+
 it('keeps a picture per piece, shows it once published, and refuses what is not an image', function () {
     Storage::fake('local');
     $admin = User::factory()->create(['role' => 'admin']);

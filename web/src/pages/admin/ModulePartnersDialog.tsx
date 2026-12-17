@@ -23,8 +23,12 @@ import {
 import { apiErrorMessage } from '@/api/orders'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { formChanged } from '@/lib/forms'
+import type { Locale } from '@/i18n/locales'
+import { LanguageTabs } from './LanguageTabs'
+import { localizedPayload, localizedValues } from './languages'
 
-interface Row extends ModulePartnerInput {
+type Row = Record<`note_${Locale}`, string> & {
+  partner_id: number
   name: string
 }
 
@@ -61,7 +65,7 @@ export function ModulePartnersDialog({
     const initial = (module?.partners ?? [])
       .slice()
       .sort((a, b) => a.order - b.order)
-      .map((p) => ({ partner_id: p.partner_id, name: p.name, note_es: p.note_es, note_en: p.note_en }))
+      .map((p) => ({ ...localizedValues('note', p), partner_id: p.partner_id, name: p.name }))
     setRows(initial)
     setOpened(initial)
   }, [open, module])
@@ -74,7 +78,7 @@ export function ModulePartnersDialog({
     const id = Number(toAdd)
     const partner = (partners ?? []).find((p) => p.id === id)
     if (!partner) return
-    setRows((prev) => [...prev, { partner_id: partner.id, name: partner.name, note_es: '', note_en: '' }])
+    setRows((prev) => [...prev, { ...localizedValues('note', null), partner_id: partner.id, name: partner.name }])
     setToAdd('')
   }
 
@@ -94,11 +98,7 @@ export function ModulePartnersDialog({
     sync.mutate(
       {
         moduleId: module.id,
-        partners: rows.map((r) => ({
-          partner_id: r.partner_id,
-          note_es: r.note_es?.trim() || null,
-          note_en: r.note_en?.trim() || null,
-        })),
+        partners: rows.map((r): ModulePartnerInput => ({ ...localizedPayload('note', r), partner_id: r.partner_id })),
       },
       {
         onSuccess: () => onOpenChange(false),
@@ -150,65 +150,63 @@ export function ModulePartnersDialog({
               {t('admin.content.partners.empty')}
             </p>
           ) : (
-            <ul className="space-y-3">
-              {rows.map((row, index) => (
-                <li key={row.partner_id} className="space-y-2 rounded-lg border p-3">
-                  <div className="flex items-center gap-2">
-                    <Badge variant="secondary">{index + 1}</Badge>
-                    <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('admin.content.partners.moveUp')}
-                      disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                    >
-                      <ArrowUp className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('admin.content.partners.moveDown')}
-                      disabled={index === rows.length - 1}
-                      onClick={() => move(index, 1)}
-                    >
-                      <ArrowDown className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('common.delete')}
-                      onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-                    >
-                      <X className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <Input
-                      placeholder={t('admin.content.partners.noteEs')}
-                      value={row.note_es ?? ''}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((r, i) => (i === index ? { ...r, note_es: e.target.value } : r)),
-                        )
-                      }
-                    />
-                    <Input
-                      placeholder={t('admin.content.partners.noteEn')}
-                      value={row.note_en ?? ''}
-                      onChange={(e) =>
-                        setRows((prev) =>
-                          prev.map((r, i) => (i === index ? { ...r, note_en: e.target.value } : r)),
-                        )
-                      }
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            // The list, with each partner's note in the language of the tab.
+            <LanguageTabs filled={(locale) => rows.some((row) => row[`note_${locale}`].trim() !== '')}>
+              {({ locale, dir }) => (
+                <ul className="space-y-3">
+                  {rows.map((row, index) => (
+                    <li key={row.partner_id} className="space-y-2 rounded-lg border p-3">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="secondary">{index + 1}</Badge>
+                        <span className="min-w-0 flex-1 truncate font-medium">{row.name}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('admin.content.partners.moveUp')}
+                          disabled={index === 0}
+                          onClick={() => move(index, -1)}
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('admin.content.partners.moveDown')}
+                          disabled={index === rows.length - 1}
+                          onClick={() => move(index, 1)}
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t('common.delete')}
+                          onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                        >
+                          <X className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                      <Input
+                        lang={locale}
+                        dir={dir}
+                        maxLength={255}
+                        aria-label={`${t('admin.content.partners.note')} — ${row.name}`}
+                        placeholder={t('admin.content.partners.note')}
+                        value={row[`note_${locale}`]}
+                        onChange={(e) =>
+                          setRows((prev) =>
+                            prev.map((r, i) => (i === index ? { ...r, [`note_${locale}`]: e.target.value } : r)),
+                          )
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </LanguageTabs>
           )}
 
           {error && <p className="text-sm text-destructive">{error}</p>}

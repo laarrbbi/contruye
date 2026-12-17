@@ -149,21 +149,8 @@ class LearnCourseResource extends JsonResource
                 'partners' => $this->isAccessible($module)
                     ? $module->partners
                         ->where('is_active', true)
-                        ->map(fn (Partner $partner) => [
-                            'id' => $partner->id,
-                            'name' => $partner->name,
-                            'category' => $partner->category,
-                            'description' => $partner->localizedDescription(),
-                            'website' => $partner->website,
-                            'phone' => $partner->phone,
-                            'email' => $partner->email,
-                            'is_national' => $partner->is_national,
-                            'provinces' => $this->provinces($partner),
-                            // The reader's language once written, the authored Spanish meanwhile.
-                            'note' => filled($partner->pivot->{'note_'.app()->getLocale()} ?? null)
-                                ? $partner->pivot->{'note_'.app()->getLocale()}
-                                : $partner->pivot->note_es,
-                        ])->values()
+                        ->map(fn (Partner $partner) => $this->partner($partner))
+                        ->values()
                     : [],
                 'partners_count' => $module->partners->where('is_active', true)->count(),
                 // Companies of the directory this module sends the promoter to (shown, not hidden ones).
@@ -270,16 +257,8 @@ class LearnCourseResource extends JsonResource
                         $block->partner_category !== null,
                         fn ($partners) => $partners->where('category', $block->partner_category),
                     )
-                    ->map(fn (Partner $partner) => [
-                        'id' => $partner->id,
-                        'name' => $partner->name,
-                        'category' => $partner->category,
-                        'phone' => $partner->phone,
-                        'email' => $partner->email,
-                        'website' => $partner->website,
-                        'is_national' => $partner->is_national,
-                        'provinces' => $this->provinces($partner),
-                    ])->values()->all();
+                    ->map(fn (Partner $partner) => $this->partner($partner))
+                    ->values()->all();
                 $payload['partners_count'] = $module->partners
                     ->where('is_active', true)
                     ->when(
@@ -334,6 +313,31 @@ class LearnCourseResource extends JsonResource
     private function descriptionHtml(Module $module): ?string
     {
         return Markdown::toHtml($module->localizedDescription(), lineBreaks: true, glossary: true);
+    }
+
+    /**
+     * A partner of the module as the student sees it, in the module's list and
+     * in a lesson's partner slot alike: the same description and note in both.
+     *
+     * @return array<string, mixed>
+     */
+    private function partner(Partner $partner): array
+    {
+        $note = $partner->pivot->{'note_'.app()->getLocale()} ?? null;
+
+        return [
+            'id' => $partner->id,
+            'name' => $partner->name,
+            'category' => $partner->category,
+            'description' => $partner->localizedDescription(),
+            'website' => $partner->website,
+            'phone' => $partner->phone,
+            'email' => $partner->email,
+            'is_national' => $partner->is_national,
+            'provinces' => $this->provinces($partner),
+            // The reader's language once written, the authored Spanish meanwhile.
+            'note' => filled($note) ? $note : $partner->pivot->note_es,
+        ];
     }
 
     /**

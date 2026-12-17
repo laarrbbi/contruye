@@ -301,6 +301,28 @@ it('teases the partner count on a locked slot instead of hiding it entirely', fu
         ->and(json_encode($module).json_encode($lesson))->not->toContain('611122233');
 });
 
+it('shows a partner inside a lesson as the module\'s list does, description and note in the reader\'s language', function () {
+    $course = Course::factory()->create(['status' => 'published']);
+    $module = Module::factory()->for($course)->create(['order' => 1]);
+    $partner = Partner::factory()->create([
+        'category' => 'notario', 'description_es' => 'Escrituras de obra nueva.', 'description_fr' => 'Actes de déclaration d’ouvrage neuf.',
+    ]);
+    $module->partners()->attach($partner->id, ['order' => 1, 'note_es' => 'Cita con 15 días.', 'note_fr' => 'Rendez-vous 15 jours avant.']);
+    $lesson = Lesson::factory()->for($module)->create(['order' => 1]);
+    $lesson->contentBlocks()->create(['order' => 1, 'type' => 'partner_slot', 'partner_category' => 'notario', 'body_es' => 'Notaría recomendada.']);
+    $student = User::factory()->create();
+    Enrollment::query()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => $module->id]);
+
+    $listed = $this->actingAs($student)->withHeader('Accept-Language', 'fr')
+        ->getJson("/api/courses/{$course->slug}/learn")->assertOk()->json('data.modules.0.partners.0');
+    $slot = collect($this->actingAs($student)->withHeader('Accept-Language', 'fr')
+        ->getJson("/api/courses/{$course->slug}/lessons/{$lesson->id}/content")->assertOk()->json('data.blocks'))
+        ->firstWhere('type', 'partner_slot');
+
+    expect($listed)->toMatchArray(['description' => 'Actes de déclaration d’ouvrage neuf.', 'note' => 'Rendez-vous 15 jours avant.'])
+        ->and($slot['partners'])->toBe([$listed]);
+});
+
 it('rejects malformed partner list filters instead of failing with a 500', function () {
     $admin = User::factory()->create(['role' => 'admin']);
 

@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\TranslatedFields;
+use App\Models\Lesson;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -9,6 +11,8 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class LessonRequest extends FormRequest
 {
+    use TranslatedFields;
+
     public function authorize(): bool
     {
         return true;
@@ -37,17 +41,16 @@ class LessonRequest extends FormRequest
 
     public function rules(): array
     {
+        $lesson = $this->route('lesson');
+        $fromPackage = $lesson instanceof Lesson && $lesson->isFromPackage();
+
         return [
-            'title_es' => ['required', 'string', 'max:255'],
-            // Spanish-first by design: the column is nullable and
-            // localizedTitle() falls back to Spanish until a translation lands.
-            'title_en' => ['nullable', 'string', 'max:255'],
+            ...$this->translated('title', ['required', 'string', 'max:255'], ['nullable', 'string', 'max:255'], $fromPackage),
             'bunny_video_id' => ['nullable', 'string', 'max:255'],
             // Keyed by the other supported locales; the authored one is bunny_video_id.
             'bunny_video_ids' => ['nullable', 'array:'.implode(',', array_diff(config('locales.supported'), [config('locales.default')]))],
             'bunny_video_ids.*' => ['string', 'max:255'],
-            'content_es' => ['nullable', 'string', 'max:50000'],
-            'content_en' => ['nullable', 'string', 'max:50000'],
+            ...$this->translated('content', ['nullable', 'string', 'max:50000'], ['nullable', 'string', 'max:50000'], $fromPackage),
             'duration_seconds' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'is_free_preview' => ['sometimes', 'boolean'],
             'attachments' => ['nullable', 'array'],

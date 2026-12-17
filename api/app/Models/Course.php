@@ -135,6 +135,17 @@ class Course extends Model
             ->first();
     }
 
+    /**
+     * The promotion the public pages announce, as the sales page does: the
+     * running one, unless it is demo data. Its price is what they quote.
+     */
+    public function publicCampaign(): ?Campaign
+    {
+        $campaign = $this->activeCampaign();
+
+        return $campaign?->isDemo() ? null : $campaign;
+    }
+
     public function scopePublished($query)
     {
         return $query->where('status', 'published');

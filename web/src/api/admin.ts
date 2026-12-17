@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import type { Locale } from '@/i18n/locales'
 import type { ProvinceRef } from './provinces'
 import { api, API_URL } from './client'
 
@@ -9,13 +10,16 @@ import { api, API_URL } from './client'
 
 export type CourseStatus = 'draft' | 'published'
 
-export interface AdminCourse {
+/**
+ * A text in each language the app ships in (`title_es`, `title_en`…): null
+ * where it is not written, and the student reads the Spanish.
+ */
+export type Localized<F extends string> = { [K in `${F}_${Locale}`]: string | null }
+
+export interface AdminCourse extends Localized<'title'>, Localized<'description'> {
   id: number
   slug: string
   title_es: string
-  title_en: string | null
-  description_es: string | null
-  description_en: string | null
   price_eur: number
   status: CourseStatus
   cover_image: string | null
@@ -25,6 +29,8 @@ export interface AdminCourse {
   created_at: string
   /** The instructor's package's course: its address, and its modules' and lessons' places, are the package's. */
   from_package: boolean
+  /** The languages whose texts come from the course's translation files (traducciones/): read here, corrected there. */
+  locales_from_files: string[]
 }
 
 export interface AdminAttachment {
@@ -32,32 +38,32 @@ export interface AdminAttachment {
   path: string
 }
 
-export interface AdminLesson {
+export interface AdminLesson extends Localized<'title'>, Localized<'content'> {
   id: number
   order: number
   /** Its number in the instructor's package («1.3»); null for a lesson the admin made. */
   number: string | null
   title_es: string
-  title_en: string | null
+  /** The languages whose texts come from the course's translation files. */
+  locales_from_files: string[]
   bunny_video_id: string | null
   /** The video in other languages, by locale; Spanish is bunny_video_id. */
   bunny_video_ids: Partial<Record<string, string>>
   duration_seconds: number | null
   is_free_preview: boolean
-  content_es: string | null
-  content_en: string | null
   /** Each bullet with its admin-only "A VALIDAR" state. */
   key_points?: { text: string; needs_validation: boolean }[]
   attachments: AdminAttachment[] | null
 }
 
-export interface AdminModule {
+export interface AdminModule extends Localized<'title'> {
   id: number
   order: number
   /** Its number in the instructor's package (1–12, 13 Financials); null for a module the admin made. */
   number: number | null
   title_es: string
-  title_en: string | null
+  /** The languages whose texts come from the course's translation files. */
+  locales_from_files: string[]
   description_es?: string | null
   /** Admin-only: the module description still needs an expert sign-off. */
   description_needs_validation?: boolean
@@ -75,34 +81,24 @@ export interface AdminCourseDetail extends Omit<AdminCourse, 'modules_count' | '
   modules: AdminModule[]
 }
 
-export interface CoursePayload {
+// A translation is null while pending (the API falls back to Spanish, which
+// an empty string would defeat), and a language whose text comes from the
+// translation files is left out.
+export type CoursePayload = Partial<Localized<'title'> & Localized<'description'>> & {
   title_es: string
-  // Null while the English translation is pending: the API falls back to
-  // Spanish, and an empty string would defeat that.
-  title_en: string | null
   slug?: string | null
-  description_es?: string | null
-  description_en?: string | null
   price_eur: number
   status: CourseStatus
 }
 
-export interface ModulePayload {
-  title_es: string
-  // Null while the English translation is pending: the API falls back to
-  // Spanish, and an empty string would defeat that.
-  title_en: string | null
-}
+export type ModulePayload = Partial<Localized<'title'>> & { title_es: string }
 
-export interface LessonPayload {
+export type LessonPayload = Partial<Localized<'title'> & Localized<'content'>> & {
   title_es: string
-  title_en: string | null
   bunny_video_id?: string | null
   bunny_video_ids?: Partial<Record<string, string>> | null
   duration_seconds?: number | null
   is_free_preview?: boolean
-  content_es?: string | null
-  content_en?: string | null
   attachments?: AdminAttachment[] | null
 }
 
@@ -1011,12 +1007,10 @@ export const PARTNER_CATEGORIES = [
 
 export type PartnerCategory = (typeof PARTNER_CATEGORIES)[number]
 
-export interface AdminPartner {
+export interface AdminPartner extends Localized<'description'> {
   id: number
   name: string
   category: PartnerCategory
-  description_es: string | null
-  description_en: string | null
   website: string | null
   phone: string | null
   email: string | null
@@ -1028,11 +1022,9 @@ export interface AdminPartner {
   created_at: string
 }
 
-export interface PartnerPayload {
+export type PartnerPayload = Partial<Localized<'description'>> & {
   name: string
   category: PartnerCategory
-  description_es?: string | null
-  description_en?: string | null
   website?: string | null
   phone?: string | null
   email?: string | null
@@ -1095,20 +1087,14 @@ export function useDeletePartner() {
   })
 }
 
-export interface ModulePartnerRow {
+export interface ModulePartnerRow extends Localized<'note'> {
   partner_id: number
   name: string
   category: PartnerCategory
   order: number
-  note_es: string | null
-  note_en: string | null
 }
 
-export interface ModulePartnerInput {
-  partner_id: number
-  note_es?: string | null
-  note_en?: string | null
-}
+export type ModulePartnerInput = Partial<Localized<'note'>> & { partner_id: number }
 
 /** Replace a module's partner list, in display order. */
 export function useSyncModulePartners(courseId: number) {

@@ -182,6 +182,50 @@ it('empties a translation that is taken back to Spanish on the next run', functi
     }
 });
 
+it('holds each figure to its count, its line and its table cell, and leaves a sentence its own order', function () {
+    $check = fn (string $spanish, string $translated) => CourseTranslation::differences($spanish, $translated, 'x');
+
+    expect($check('ITP 6 %.', 'ITP 6 % (15).'))->toBe(['x: the figure 15 is not in the Spanish'])
+        ->and($check('6 % y otra vez 6 %.', '6 % and again.'))->toBe(['x: the figure 6 is there 1 times, the Spanish has it 2'])
+        // Two lines' rates swapped, two cells' rates swapped.
+        ->and($check("- ITP: 6 %\n- AJD: 1,5 %", "- ITP: 1,5 %\n- AJD: 6 %"))
+        ->toBe(['x: line 1 does not have the figures of the Spanish line', 'x: line 2 does not have the figures of the Spanish line'])
+        ->and($check('| ITP 6 % | AJD 1,5 % |', '| ITP 1,5 % | AJD 6 % |'))
+        ->toBe(["x: table row 1, cell 1 does not have the Spanish cell's figures in its order", "x: table row 1, cell 2 does not have the Spanish cell's figures in its order"])
+        ->and($check('| Plazo | de 3 a 6 meses |', '| Term | 6 to 3 months |'))->toBe(["x: table row 1, cell 2 does not have the Spanish cell's figures in its order"])
+        ->and($check('Una frase con 5. Otra con 6.', "One sentence with 5.\nAnother with 6."))->toBe(['x: 2 lines, the Spanish has 1'])
+        // A language's own order inside a sentence; a word that carries a digit.
+        ->and($check('En 18 meses se certifica el 0,5 % el mes 1.', 'При 18 месяцах в 1-й месяц принимается 0,5 %.'))->toBe([])
+        ->and($check('Los renders, el dossier.', 'Les images 3D, le dossier.'))->toBe([]);
+});
+
+it('checks the public title and description of a translation (curso.json) as a lesson', function () {
+    $root = storage_path('framework/testing/traducciones-'.uniqid());
+    $english = json_decode(File::get(base_path('../traducciones/en/curso.json')), true);
+    File::ensureDirectoryExists("{$root}/en");
+    config(['curso.translations' => $root]);
+
+    try {
+        File::put("{$root}/en/curso.json", json_encode($english));
+        expect(CourseTranslation::fromConfig('en')->course()['title'])->toBe($english['title']);
+
+        foreach ([
+            [['description' => str_replace('12 real phases', 'twelve real phases', $english['description'])], 'description: the figure 12 is missing'],
+            [['title' => ''], 'title: 0 lines, the Spanish has 1'],
+            [['documents' => ['anexo-c' => 'Annex C']], '«anexo-c» is not a course document'],
+            [['documents' => ['anexo-a' => ['Annex A']]], 'documents.anexo-a: not a text'],
+        ] as [$change, $message]) {
+            File::put("{$root}/en/curso.json", json_encode(array_replace($english, $change)));
+            expect(fn () => CourseTranslation::fromConfig('en')->course())->toThrow(RuntimeException::class, $message);
+        }
+
+        // The deploy's check reads it too.
+        $this->artisan('app:check-translations')->expectsOutputToContain('en/curso.json')->assertFailed();
+    } finally {
+        File::deleteDirectory($root);
+    }
+});
+
 it('stops a deploy on a translation that lost a figure, before the site goes down', function () {
     $this->artisan('app:check-translations')->assertSuccessful();
 

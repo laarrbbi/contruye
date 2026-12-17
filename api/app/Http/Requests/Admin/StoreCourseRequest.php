@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\TranslatedFields;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreCourseRequest extends FormRequest
 {
+    use TranslatedFields;
+
     public function authorize(): bool
     {
         return true;
@@ -17,11 +20,9 @@ class StoreCourseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title_es' => ['required', 'string', 'max:255'],
-            'title_en' => ['nullable', 'string', 'max:255'],
+            ...$this->translated('title', ['required', 'string', 'max:255'], ['nullable', 'string', 'max:255'], $this->fromPackage()),
             'slug' => ['nullable', 'string', 'max:255', 'alpha_dash', 'unique:courses,slug'],
-            'description_es' => ['nullable', 'string'],
-            'description_en' => ['nullable', 'string'],
+            ...$this->translated('description', ['nullable', 'string'], ['nullable', 'string'], $this->fromPackage()),
             'price_eur' => ['required', 'integer', 'min:0'],
             'module_discount_tiers' => ['sometimes', 'nullable', 'array', 'max:8'],
             'module_discount_tiers.*.min_modules' => ['required', 'integer', 'min:2', 'distinct'],
@@ -29,5 +30,11 @@ class StoreCourseRequest extends FormRequest
             'status' => ['sometimes', 'required', 'in:draft,published'],
             'cover_image' => ['nullable', 'string', 'max:2048'],
         ];
+    }
+
+    /** A new course is the admin's: none of its texts comes from the package. */
+    protected function fromPackage(): bool
+    {
+        return false;
     }
 }

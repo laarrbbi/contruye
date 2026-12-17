@@ -68,14 +68,17 @@ final class StructuredData
 
     /**
      * The course with its price today: the running promotion included, with
-     * the date it ends. The offer is published only while at least one
-     * payment method can take money.
+     * the date it ends, as the page shows it (never a demo one). The offer is
+     * published only while at least one payment method can take money. Its
+     * syllabus and workload are what that price buys: Financials, the extra
+     * sold on its own, is not in them.
      *
      * @return array<string, mixed>
      */
     public static function course(Course $course, string $locale, string $url): array
     {
-        $campaign = $course->activeCampaign();
+        $campaign = $course->publicCampaign();
+        $included = $course->modules->reject(fn (Module $module) => $module->isFinancials())->values();
         $offers = [];
         $currencies = [
             'EUR' => self::anyAvailable(PaymentMethods::ALL) ? $course->price_eur : null,
@@ -114,9 +117,9 @@ final class StructuredData
                 '@type' => 'CourseInstance',
                 'courseMode' => 'Online',
                 // Only once lessons are filmed: 0 means not recorded yet.
-                'courseWorkload' => self::isoDuration((int) ($course->lessons_sum_duration_seconds ?? 0)),
+                'courseWorkload' => self::isoDuration((int) $included->sum(fn (Module $module) => $module->lessons->sum('duration_seconds'))),
             ]),
-            'syllabusSections' => $course->modules->map(fn (Module $module) => [
+            'syllabusSections' => $included->map(fn (Module $module) => [
                 '@type' => 'Syllabus',
                 'name' => $module->localizedTitle($locale),
             ])->values()->all(),

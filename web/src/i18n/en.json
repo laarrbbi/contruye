@@ -439,10 +439,12 @@
       "next": "Next"
     },
     "form": {
-      "spanish": "Spanish",
-      "english": "English",
-      "englishOptional": "Optional: while empty, English visitors read the Spanish text.",
       "invalidNumber": "Invalid number"
+    },
+    "languages": {
+      "authored": "The original text, in Spanish: the other languages show it until they have their own.",
+      "optional": "Optional: without a text in {{language}}, the Spanish shows.",
+      "fromFiles": "This text in {{language}} comes from the course’s translation files (traducciones/), loaded at every deploy: here it is only read, and a correction is made in the file."
     },
     "courses": {
       "title": "Courses",
@@ -466,11 +468,9 @@
       "form": {
         "createTitle": "New course",
         "editTitle": "Edit the course",
-        "subtitle": "Fill in the information in Spanish; English is optional.",
-        "titleEs": "Title (Spanish)",
-        "titleEn": "Title (English)",
-        "descriptionEs": "Description (Spanish)",
-        "descriptionEn": "Description (English)",
+        "subtitle": "Fill in the information in Spanish; the other languages are optional.",
+        "title": "Title",
+        "description": "Description",
         "slug": "Slug",
         "slugHint": "Leave empty to generate it automatically",
         "slugPackage": "This is the address of the package's course: it does not change, because package updates find the course by it.",
@@ -484,7 +484,7 @@
       "back": "Back to courses",
       "addModule": "Add a module",
       "editModule": "Edit the module",
-      "moduleFormSubtitle": "Module title in Spanish (English is optional).",
+      "moduleFormSubtitle": "Module title in Spanish (the other languages are optional).",
       "deleteModuleConfirm": "Delete the module “{{title}}” and all its lessons? This cannot be undone.",
       "noModules": "No modules yet. Start by adding one.",
       "addLesson": "Add a lesson",
@@ -506,8 +506,6 @@
         "addAttachment": "Add",
         "noAttachments": "No attachments.",
         "lessonContent": "Written lesson content",
-        "contentEs": "Content (ES)",
-        "contentEn": "Content (EN)",
         "videoByLanguage": "Video in other languages",
         "videoByLanguageHelp": "The Bunny ID of this lesson's video in each language. Empty: the Spanish video plays."
       },
@@ -519,8 +517,7 @@
         "choose": "Choose…",
         "noneAvailable": "No partner available",
         "empty": "No partner attached to this module.",
-        "noteEs": "Displayed note (ES)",
-        "noteEn": "Displayed note (EN)",
+        "note": "Displayed note",
         "moveUp": "Move up",
         "moveDown": "Move down",
         "count_one": "{{count}} partner",
@@ -754,8 +751,7 @@
         "subtitle": "A vetted provider, then attached to the relevant modules.",
         "name": "Name",
         "category": "Category",
-        "descriptionEs": "Description (ES)",
-        "descriptionEn": "Description (EN)",
+        "description": "Description",
         "phone": "Phone",
         "email": "Email",
         "website": "Website",

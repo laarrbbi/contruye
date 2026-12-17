@@ -143,5 +143,6 @@
     "The list changed before this was applied. Check what the filter finds now and try again.": "تغيّرت القائمة قبل تطبيق التغيير. راجع ما يجده عامل التصفية الآن ثم أعد المحاولة.",
     "The amount has changed since it was calculated: it is now :amount. Check it with the student and confirm again.": "تغيّر المبلغ منذ حسابه: أصبح الآن :amount. تحقّق منه مع الطالب ثم أكّد من جديد.",
     "Full access to the course": "وصول كامل إلى الدورة",
-    "Module :number — :title": "الوحدة :number — :title"
+    "Module :number — :title": "الوحدة :number — :title",
+    "This translation of the instructor's course comes from its translation files, loaded at every deploy: a correction goes in the file.": "هذه الترجمة لدورة المدرّب مصدرها ملفات الترجمة الخاصة بها، وتُحمَّل عند كل نشر: يُجرى التصحيح في الملف."
 }

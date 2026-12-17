@@ -91,13 +91,14 @@ class CompanyController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', Rule::in(array_keys(config('directory.categories')))],
             'province' => ['nullable', 'integer'],
-            'visible' => ['nullable', 'in:0,1'],
+            'visible' => ['nullable', 'boolean'],
         ]);
 
         return Company::query()
             ->search($request->input('q'))
             ->when($request->filled('category'), fn (Builder $q) => $q->where('category', $request->input('category')))
             ->when($request->filled('province'), fn (Builder $q) => $q->where('province_id', $request->integer('province')))
-            ->when($request->filled('visible'), fn (Builder $q) => $q->where('is_visible', $request->input('visible') === '1'));
+            // A JSON 1 or true is «visible» as much as the query string's '1'.
+            ->when($request->filled('visible'), fn (Builder $q) => $q->where('is_visible', $request->boolean('visible')));
     }
 }

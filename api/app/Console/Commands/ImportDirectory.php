@@ -16,9 +16,11 @@ use Illuminate\Support\Facades\DB;
  * Reads an Orbis "List export" (the sheet with the companies; columns found
  * by their header, in French, English or Spanish) or any sheet with the same
  * headers. A company is keyed by its source reference (the BvD number, else
- * its tax id): importing a newer export updates it and keeps the admin's
+ * its tax id, and matched by its tax id when one export has the number and
+ * another not): importing a newer export updates it and keeps the admin's
  * choice of whether students see it. New companies are visible unless
- * --hidden is given.
+ * --hidden is given. Rows left out (no name, no reference) and rows that
+ * repeat a company of the same file are counted in the output.
  *
  * Use only lists you are licensed to publish to your students: an Orbis
  * subscription for academic research does not cover a commercial course.
@@ -63,23 +65,48 @@ class ImportDirectory extends Command
             }
             $batch = [];
             $count = 0;
+            $skipped = 0;
+            $repeated = 0;
+            $read = [];   // the references read from this file
+            $taxIds = []; // tax id => the reference it was read under
             foreach ($reader->rows($sheet) as $i => $row) {
-                if ($i === 0) {
+                if ($i === 0 || $this->isEmpty($row)) {
                     continue;
                 }
                 $company = $this->company($row, $columns, $source, $provinces);
                 if ($company === null) {
+                    $skipped++;
+
                     continue;
+                }
+                // The same company twice in one file (its BvD number, or its tax
+                // id under another reference): the first row is kept.
+                $ref = $company['source_ref'];
+                $tax = $company['tax_id'];
+                if (isset($read[$ref]) || ($tax !== null && isset($taxIds[$tax]) && $taxIds[$tax] !== $ref)) {
+                    $repeated++;
+
+                    continue;
+                }
+                $read[$ref] = true;
+                if ($tax !== null) {
+                    $taxIds[$tax] = $ref;
                 }
                 $batch[] = $company;
                 if (count($batch) === 1000) {
-                    $count += $this->store($batch, $visible);
+                    $count += $this->store($batch, $visible, $source);
                     $batch = [];
                 }
             }
-            $count += $this->store($batch, $visible);
+            $count += $this->store($batch, $visible, $source);
             $total += $count;
             $this->info(basename($file).": {$count} companies");
+            if ($skipped > 0) {
+                $this->warn("  {$skipped} rows left out: no company name, or neither a BvD number nor a tax id.");
+            }
+            if ($repeated > 0) {
+                $this->warn("  {$repeated} rows repeat a company already read in this file (same BvD number or tax id): the first one was kept.");
+            }
         }
 
         Company::forgetCounts();
@@ -120,18 +147,37 @@ class ImportDirectory extends Command
 
     private function company(array $row, array $columns, string $source, $provinces): ?array
     {
-        $get = function (string $field) use ($row, $columns): ?string {
-            $value = isset($columns[$field]) ? ($row[$columns[$field]] ?? null) : null;
+        $raw = fn (string $field): ?string => isset($columns[$field]) && isset($row[$columns[$field]]) ? (string) $row[$columns[$field]] : null;
+        $get = function (string $field) use ($raw): ?string {
+            $value = $raw($field);
             $value = $value === null ? null : trim(preg_replace('/\s+/u', ' ', $value));
 
             return $value === '' ? null : $value;
+        };
+        // The first of the values a cell lists: Orbis writes one per line (a
+        // semicolon or a wide gap in other lists). Read before the spaces are
+        // folded, or two numbers became one that dials nothing.
+        $firstOf = function (string $field) use ($raw): ?string {
+            foreach (preg_split('/\R|;|\s{2,}/u', $raw($field) ?? '') as $part) {
+                $part = trim(preg_replace('/\s+/u', ' ', $part));
+                if ($part !== '') {
+                    return $part;
+                }
+            }
+
+            return null;
         };
         $name = $get('name');
         $ref = $get('source_ref') ?? $get('tax_id');
         if ($name === null || $ref === null) {
             return null;
         }
+        // A postcode or a CNAE code kept as a number in the sheet lost its
+        // leading zero (08001 became 8001, 0811 became 811): put it back.
         $postal = $get('postal_code');
+        if ($postal !== null && preg_match('/^\d{4}$/', $postal)) {
+            $postal = '0'.$postal;
+        }
         $code = $postal !== null && preg_match('/^\d{5}$/', $postal) ? (int) substr($postal, 0, 2) : null;
         $website = $get('website');
         // Orbis lists several sites, one per line: keep the first.
@@ -140,7 +186,11 @@ class ImportDirectory extends Command
             $website = preg_match('#^https?://#i', $first) ? $first : 'https://'.$first;
         }
         $activity = $get('activity_code');
+        if ($activity !== null && preg_match('/^\d{3}$/', $activity)) {
+            $activity = '0'.$activity;
+        }
         $employees = $get('employees');
+        $phone = $firstOf('phone');
 
         return [
             'source' => $source,
@@ -153,7 +203,7 @@ class ImportDirectory extends Command
             'postal_code' => $postal === null ? null : mb_substr($postal, 0, 10),
             'city' => $get('city') === null ? null : mb_substr(mb_convert_case($get('city'), MB_CASE_TITLE), 0, 120),
             'province_id' => $code !== null ? ($provinces[$code] ?? null) : null,
-            'phone' => $get('phone') === null ? null : mb_substr(preg_split('/\s{2,}|;/', $get('phone'))[0], 0, 60),
+            'phone' => $phone === null ? null : mb_substr($phone, 0, 60),
             'email' => $get('email') === null ? null : mb_substr(mb_strtolower(preg_split('/\s+/', $get('email'))[0]), 0, 255),
             'website' => $website === null ? null : mb_substr($website, 0, 255),
             'tax_id' => $get('tax_id') === null ? null : mb_substr($get('tax_id'), 0, 32),
@@ -162,16 +212,70 @@ class ImportDirectory extends Command
     }
 
     /** Insert new companies, update known ones; the admin's visibility choice is never overwritten. */
-    private function store(array $batch, bool $visible): int
+    private function store(array $batch, bool $visible, string $source): int
     {
         if ($batch === []) {
             return 0;
         }
+        $batch = $this->reconcile($batch, $source);
         $now = now();
         $rows = array_map(fn (array $c) => $c + ['is_visible' => $visible, 'created_at' => $now, 'updated_at' => $now], $batch);
         $update = array_values(array_diff(array_keys($rows[0]), ['source', 'source_ref', 'is_visible', 'created_at']));
         DB::table('companies')->upsert($rows, ['source', 'source_ref'], $update);
 
         return count($rows);
+    }
+
+    /**
+     * A company read by its tax id from an export without BvD numbers, and by
+     * its BvD number from another, is one company: matched by the tax id, it
+     * is updated where it is (with the admin's choice of showing it), and
+     * keeps the BvD number once it has one.
+     *
+     * @param  list<array<string, mixed>>  $batch
+     * @return list<array<string, mixed>>
+     */
+    private function reconcile(array $batch, string $source): array
+    {
+        $taxIds = array_values(array_unique(array_filter(array_column($batch, 'tax_id'))));
+        if ($taxIds === []) {
+            return $batch;
+        }
+        $known = DB::table('companies')->where('source', $source)->whereIn('tax_id', $taxIds)
+            ->orderBy('id')->get(['id', 'source_ref', 'tax_id'])->groupBy('tax_id');
+
+        foreach ($batch as $index => $company) {
+            $tax = $company['tax_id'];
+            if ($tax === null || ! isset($known[$tax]) || $known[$tax]->contains('source_ref', $company['source_ref'])) {
+                continue;
+            }
+            if ($company['source_ref'] === $tax) {
+                // Read by its tax id here, known by its BvD number: that one is updated.
+                $batch[$index]['source_ref'] = $known[$tax]->first()->source_ref;
+
+                continue;
+            }
+            // Known by its tax id only, now with a BvD number: it takes the number,
+            // unless another company of the directory already has it.
+            $byTaxId = $known[$tax]->firstWhere('source_ref', $tax);
+            $taken = DB::table('companies')->where('source', $source)->where('source_ref', $company['source_ref'])->exists();
+            if ($byTaxId !== null && ! $taken) {
+                DB::table('companies')->where('id', $byTaxId->id)->update(['source_ref' => $company['source_ref']]);
+            }
+        }
+
+        return $batch;
+    }
+
+    /** A row with nothing in it (the end of a sheet): not a company left out. */
+    private function isEmpty(array $row): bool
+    {
+        foreach ($row as $value) {
+            if (trim((string) $value) !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

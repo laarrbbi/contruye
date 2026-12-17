@@ -78,6 +78,26 @@ it('unsubscribes in one click, and a new sign-up starts over with a new link', f
     $this->postJson('/api/newsletter/confirm', ['token' => $old])->assertNotFound();
 });
 
+it('mails the new link at once to an address that leaves and comes back minutes after its last mail', function () {
+    Mail::fake();
+    $this->postJson('/api/newsletter', ['email' => 'ana@example.es'])->assertStatus(202);
+    $subscriber = NewsletterSubscriber::query()->where('email', 'ana@example.es')->firstOrFail();
+    $this->postJson('/api/newsletter/confirm', ['token' => $subscriber->token])->assertOk();
+    $this->postJson('/api/newsletter/unsubscribe', ['token' => $subscriber->unsubscribe_token])->assertOk();
+
+    $this->postJson('/api/newsletter', ['email' => 'ana@example.es'])->assertStatus(202);
+
+    $token = $subscriber->fresh()->token;
+    Mail::assertQueuedCount(2);
+    Mail::assertQueued(NewsletterConfirmMail::class, fn (NewsletterConfirmMail $mail) => $mail->subscriber->token === $token);
+
+    // Asking again at once sends nothing more: the link just sent still works.
+    $this->postJson('/api/newsletter', ['email' => 'ana@example.es'])->assertStatus(202);
+    Mail::assertQueuedCount(2);
+    expect($subscriber->fresh()->token)->toBe($token);
+    $this->postJson('/api/newsletter/confirm', ['token' => $token])->assertOk()->assertJsonPath('data.status', 'confirmed');
+});
+
 it('never signs up again someone who left: an unsubscribe link does not confirm, nor does the old confirmation', function () {
     // C77: one token served both links, and every newsletter carries the
     // unsubscribe one; changing its action re-subscribed the address.

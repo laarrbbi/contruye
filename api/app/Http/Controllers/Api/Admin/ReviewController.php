@@ -19,10 +19,16 @@ class ReviewController extends Controller
     public function index(Request $request): JsonResponse
     {
         $perPage = $this->perPage($request);
+        // A status that is none of them is an error, never an empty page.
+        ['status' => $status] = $request->validate([
+            'status' => ['nullable', Rule::in(['pending', 'approved', 'rejected'])],
+        ]) + ['status' => null];
 
-        $query = Review::query()->with(['user', 'course'])->latest();
+        // Newest first; two written in the same second keep one order from
+        // page to page.
+        $query = Review::query()->with(['user', 'course'])->latest()->latest('id');
 
-        if ($status = $request->query('status')) {
+        if ($status !== null) {
             $query->where('status', $status);
         }
 

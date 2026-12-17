@@ -143,5 +143,6 @@
     "The list changed before this was applied. Check what the filter finds now and try again.": "La liste a changé avant que la modification ne soit appliquée. Vérifiez ce que le filtre trouve maintenant et réessayez.",
     "The amount has changed since it was calculated: it is now :amount. Check it with the student and confirm again.": "Le montant a changé depuis le calcul : il est maintenant de :amount. Vérifiez-le avec l'élève et confirmez à nouveau.",
     "Full access to the course": "Accès complet au cours",
-    "Module :number — :title": "Module :number — :title"
+    "Module :number — :title": "Module :number — :title",
+    "This translation of the instructor's course comes from its translation files, loaded at every deploy: a correction goes in the file.": "Cette traduction du cours du formateur vient de ses fichiers de traduction, chargés à chaque déploiement : une correction se fait dans le fichier."
 }

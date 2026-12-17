@@ -21,8 +21,8 @@ class ReviewResource extends JsonResource
             'rating' => $this->rating,
             'body' => $this->body,
             'author_name' => $this->user?->name,
-            // Every public review comes from a student who bought the course.
-            'verified_purchase' => true,
+            // From the orders: the author paid for the course and kept it.
+            'verified_purchase' => $this->resource->isVerifiedPurchase(),
             'status' => $this->status,
             'created_at' => $this->created_at?->toISOString(),
         ];

@@ -6,6 +6,7 @@ use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\Review;
 use App\Services\PaymentMethods;
+use App\Support\Money;
 use App\Support\SpaStrings;
 use Carbon\CarbonImmutable;
 
@@ -427,4 +428,32 @@ it('translates the app, in each language\'s own plural forms', function () {
             expect(count($copied))->toBeLessThan(count($english) * 0.03, "web/src/i18n/{$locale}.json repeats the English: ".implode(', ', array_keys($copied)));
         }
     }
+});
+
+it('describes what the price buys, and never a demo promotion as the price', function () {
+    $course = mainCourse();
+    config(['services.stripe.enabled' => false]);
+    Lesson::query()->update(['duration_seconds' => 600]);
+    $financials = Module::factory()->create([
+        'course_id' => $course->id,
+        'order' => 2,
+        'kind' => Module::KIND_FINANCIALS,
+        'title_es' => 'Financials — extra',
+    ]);
+    Lesson::factory()->create(['module_id' => $financials->id, 'duration_seconds' => 3000]);
+
+    // Financials is sold on its own: not in the course's syllabus nor its hours.
+    $graph = seoGraph($this->get('/')->getContent());
+    expect(collect($graph['Course']['syllabusSections'])->pluck('name')->all())->toBe(['El solar: encontrarlo y comprarlo'])
+        ->and($graph['Course']['hasCourseInstance']['courseWorkload'])->toBe('PT10M');
+
+    // A promotion that is demo data: the page and its data quote the price.
+    Campaign::factory()->create([
+        'course_id' => $course->id, 'percent_off' => 50, 'label_es' => '[DEMO] Black Friday',
+        'starts_at' => now()->subDay(), 'ends_at' => now()->addWeek(),
+    ]);
+    $html = $this->get('/')->getContent();
+    expect(seoGraph($html)['Course']['offers'][0])->toMatchArray(['price' => 490])->not->toHaveKey('priceValidUntil')
+        ->and($html)->toContain(Money::format(490, 'EUR', 'es'))->not->toContain(Money::format(245, 'EUR', 'es'))
+        ->and($this->get('/cursos')->getContent())->toContain(Money::format(490, 'EUR', 'es'))->not->toContain(Money::format(245, 'EUR', 'es'));
 });

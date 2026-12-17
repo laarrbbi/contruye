@@ -2,6 +2,7 @@
 
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Order;
 use App\Models\Review;
 use App\Models\User;
 
@@ -10,13 +11,16 @@ function publishedCourse(): Course
     return Course::factory()->create(['status' => 'published']);
 }
 
+/** A student with the whole course, as in production: from a paid order. */
 function enrolledStudent(Course $course): User
 {
     $user = User::factory()->create();
+    $order = Order::factory()->paid()->create(['user_id' => $user->id, 'course_id' => $course->id]);
     Enrollment::factory()->create([
         'user_id' => $user->id,
         'course_id' => $course->id,
         'module_id' => null,
+        'order_id' => $order->id,
     ]);
 
     return $user;
@@ -140,7 +144,7 @@ it('keeps one review per student and sends edits back to moderation', function (
     // Editing an approved review un-publishes it until re-approved.
     $this->actingAs($student)
         ->postJson("/api/courses/{$course->slug}/reviews", ['rating' => 2, 'body' => 'Revu à la baisse.'])
-        ->assertCreated()
+        ->assertOk()
         ->assertJsonPath('data.status', 'pending');
 
     expect(Review::where('user_id', $student->id)->count())->toBe(1);
@@ -148,6 +152,50 @@ it('keeps one review per student and sends edits back to moderation', function (
     $this->getJson("/api/courses/{$course->slug}/reviews")
         ->assertOk()
         ->assertJsonPath('meta.count', 0);
+});
+
+it('answers 200 to a new version of a review, and the moderator\'s note on the old text goes with it', function () {
+    $course = publishedCourse();
+    $student = enrolledStudent($course);
+    $this->actingAs($student)
+        ->postJson("/api/courses/{$course->slug}/reviews", ['rating' => 2, 'body' => 'Primera versión.'])
+        ->assertCreated()
+        ->assertJsonPath('data.verified_purchase', true);
+    Review::where('user_id', $student->id)->update(['status' => 'rejected', 'admin_note' => 'Habla de otro curso.']);
+
+    $this->actingAs($student)
+        ->postJson("/api/courses/{$course->slug}/reviews", ['rating' => 4, 'body' => 'Segunda versión.'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'pending');
+
+    $review = Review::where('user_id', $student->id)->sole();
+    expect($review->admin_note)->toBeNull()
+        ->and($review->body)->toBe('Segunda versión.')
+        ->and($review->rating)->toBe(4);
+});
+
+it('shows the verified purchase badge only while the author holds a paid order for the course', function () {
+    $course = publishedCourse();
+    $buyer = enrolledStudent($course);
+    $refunded = enrolledStudent($course);
+    foreach ([$buyer, $refunded] as $author) {
+        Review::factory()->approved()->create(['course_id' => $course->id, 'user_id' => $author->id, 'rating' => 5]);
+    }
+    // Its money given back: the review stays, the badge goes.
+    Order::query()->where('user_id', $refunded->id)->update(['status' => 'refunded', 'refunded_at' => now()]);
+
+    $badges = collect($this->getJson("/api/courses/{$course->slug}/reviews")->assertOk()->json('data'))
+        ->mapWithKeys(fn (array $review) => [$review['author_name'] => $review['verified_purchase']]);
+    expect($badges)->toHaveCount(2)
+        ->and($badges[$buyer->name])->toBeTrue()
+        ->and($badges[$refunded->name])->toBeFalse();
+
+    // The author's own review, read back with the list, says the same.
+    $this->actingAs($refunded)->getJson("/api/courses/{$course->slug}/reviews")
+        ->assertJsonPath('meta.my_review.verified_purchase', false);
+    app('auth')->forgetGuards(); // the guard keeps the last request's user between two of a test
+    $this->actingAs($buyer)->getJson("/api/courses/{$course->slug}/reviews")
+        ->assertJsonPath('meta.my_review.verified_purchase', true);
 });
 
 it('lets an admin approve and reject reviews but not author them', function () {
@@ -184,6 +232,27 @@ it('lets an admin approve and reject reviews but not author them', function () {
     $this->getJson("/api/courses/{$course->slug}/reviews")
         ->assertOk()
         ->assertJsonPath('meta.count', 0);
+});
+
+it('filters the moderation list by a review\'s status, and refuses any other', function () {
+    $course = publishedCourse();
+    foreach (['pending', 'approved', 'rejected'] as $status) {
+        Review::factory()->create(['course_id' => $course->id, 'user_id' => enrolledStudent($course)->id, 'status' => $status]);
+    }
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)->getJson('/api/admin/reviews?status=rejected')
+        ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.status', 'rejected');
+    $this->actingAs($admin)->getJson('/api/admin/reviews?status=')->assertOk()->assertJsonCount(3, 'data');
+    $this->actingAs($admin)->getJson('/api/admin/reviews')->assertOk()->assertJsonCount(3, 'data');
+    // A typo was an empty page that looked like «no reviews».
+    $this->actingAs($admin)->getJson('/api/admin/reviews?status=aproved')->assertUnprocessable()->assertJsonValidationErrors('status');
+
+    // Written in the same second: the last one first, on every page.
+    Review::query()->update(['created_at' => now()->startOfSecond()]);
+    $ids = Review::query()->orderByDesc('id')->pluck('id')->all();
+    expect(collect([1, 2, 3])->flatMap(fn (int $page) => $this->actingAs($admin)->getJson("/api/admin/reviews?per_page=1&page={$page}")->json('data.*.id'))->all())
+        ->toBe($ids);
 });
 
 it('forbids review moderation for non-admins', function () {

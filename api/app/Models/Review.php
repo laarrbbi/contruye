@@ -51,4 +51,38 @@ class Review extends Model
     {
         return $query->where('status', 'approved');
     }
+
+    /**
+     * Adds `verified_purchase` to each review: its author holds a paid order
+     * for the course. One subquery for a whole page of reviews.
+     */
+    public function scopeWithVerifiedPurchase(Builder $query): Builder
+    {
+        return $query->addSelect(['verified_purchase' => Order::query()
+            ->selectRaw('1')
+            ->whereColumn('orders.user_id', 'reviews.user_id')
+            ->whereColumn('orders.course_id', 'reviews.course_id')
+            ->where('orders.status', 'paid')
+            ->limit(1),
+        ]);
+    }
+
+    /**
+     * The «compra verificada» badge says what the orders say: the author paid
+     * for the course and was not refunded. A review is written by a student
+     * with access, which only a paid order gives; its money given back, the
+     * review stays and the badge goes.
+     */
+    public function isVerifiedPurchase(): bool
+    {
+        if (array_key_exists('verified_purchase', $this->attributes)) {
+            return (bool) $this->attributes['verified_purchase'];
+        }
+
+        return Order::query()
+            ->where('user_id', $this->user_id)
+            ->where('course_id', $this->course_id)
+            ->where('status', 'paid')
+            ->exists();
+    }
 }

@@ -111,12 +111,15 @@ class PartnerController extends Controller
      */
     public function syncModule(Request $request, Module $module): JsonResponse
     {
-        $data = $request->validate([
+        $rules = [
             'partners' => ['present', 'array'],
             'partners.*.partner_id' => ['required', 'integer', 'exists:partners,id'],
-            'partners.*.note_es' => ['nullable', 'string', 'max:255'],
-            'partners.*.note_en' => ['nullable', 'string', 'max:255'],
-        ]);
+        ];
+        // The note beside the partner, in each language the students read.
+        foreach (self::locales('note') as $note) {
+            $rules["partners.*.{$note}"] = ['nullable', 'string', 'max:255'];
+        }
+        $data = $request->validate($rules);
 
         $sync = [];
         // Re-index first: the display order must come from the list's position,
@@ -124,11 +127,10 @@ class PartnerController extends Controller
         // non-numeric).
         foreach (array_values($data['partners']) as $index => $row) {
             // Later duplicates of the same partner collapse onto one pivot row.
-            $sync[$row['partner_id']] = [
-                'order' => $index + 1,
-                'note_es' => $row['note_es'] ?? null,
-                'note_en' => $row['note_en'] ?? null,
-            ];
+            $sync[$row['partner_id']] = ['order' => $index + 1];
+            foreach (self::locales('note') as $note) {
+                $sync[$row['partner_id']][$note] = $row[$note] ?? null;
+            }
         }
 
         $module->partners()->sync($sync);
@@ -141,8 +143,7 @@ class PartnerController extends Controller
                 'name' => $partner->name,
                 'category' => $partner->category,
                 'order' => $partner->pivot->order,
-                'note_es' => $partner->pivot->note_es,
-                'note_en' => $partner->pivot->note_en,
+                ...$partner->pivot->only(self::locales('note')),
             ])->values(),
         ]);
     }
@@ -155,8 +156,8 @@ class PartnerController extends Controller
         return $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'category' => ['required', Rule::in(Partner::CATEGORIES)],
-            'description_es' => ['nullable', 'string', 'max:2000'],
-            'description_en' => ['nullable', 'string', 'max:2000'],
+            // What the partner does, in each language the students read.
+            ...array_fill_keys(self::locales('description'), ['nullable', 'string', 'max:2000']),
             'website' => ['nullable', 'url', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -176,8 +177,7 @@ class PartnerController extends Controller
             'id' => $partner->id,
             'name' => $partner->name,
             'category' => $partner->category,
-            'description_es' => $partner->description_es,
-            'description_en' => $partner->description_en,
+            ...$partner->only(self::locales('description')),
             'website' => $partner->website,
             'phone' => $partner->phone,
             'email' => $partner->email,
@@ -191,5 +191,15 @@ class PartnerController extends Controller
             'modules_count' => $partner->modules_count ?? $partner->modules()->count(),
             'created_at' => $partner->created_at?->toISOString(),
         ];
+    }
+
+    /**
+     * «description_es», «description_en»… one per supported language.
+     *
+     * @return list<string>
+     */
+    private static function locales(string $field): array
+    {
+        return array_map(fn (string $locale) => "{$field}_{$locale}", config('locales.supported'));
     }
 }

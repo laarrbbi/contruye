@@ -7,6 +7,7 @@ use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Module;
 use App\Support\ContentValidation;
+use App\Support\Course\CourseSource;
 use Illuminate\Console\Command;
 
 /**
@@ -18,16 +19,24 @@ use Illuminate\Console\Command;
  */
 class GenerateContentReview extends Command
 {
-    protected $signature = 'content:review {--path= : Where to write the report}';
+    protected $signature = 'content:review {--path= : Where to write the report} {--course= : The course\'s slug (the package\'s by default)}';
 
     protected $description = 'Generate the content-review report of passages flagged "A VALIDAR"';
 
     public function handle(): int
     {
-        $course = Course::query()->with(['modules.lessons', 'modules.contentBlocks', 'modules.partners'])->first();
+        // The package's course, by its slug: never whichever course came first.
+        $slug = $this->option('course') ?: CourseSource::COURSE_SLUG;
+        $course = Course::query()->where('slug', $slug)->with([
+            'modules' => fn ($q) => $q->orderBy('order'),
+            'modules.lessons' => fn ($q) => $q->orderBy('order'),
+            'modules.lessons.contentBlocks',
+            'modules.contentBlocks',
+            'modules.partners',
+        ])->first();
 
         if ($course === null) {
-            $this->error('No course found — seed the curriculum first.');
+            $this->error("No course «{$slug}» — seed the curriculum first.");
 
             return self::FAILURE;
         }
@@ -49,12 +58,14 @@ class GenerateContentReview extends Command
         $lines[] = '---';
         $lines[] = '';
 
-        foreach ($course->modules()->orderBy('order')->get() as $module) {
+        foreach ($course->modules as $module) {
             /** @var Module $module */
             $moduleEntries = [];
+            // As the course names it: «Módulo 4 — Licencias…», Financials by its title.
+            $name = $module->isFinancials() ? $module->title_es : 'Módulo '.($module->number ?? $module->order)." — {$module->title_es}";
 
             if (ContentValidation::flags($module->description_es)) {
-                $moduleEntries[] = ['source' => 'Descripción de la fase', 'text' => $module->description_es];
+                $moduleEntries[] = ['source' => 'Descripción del módulo', 'text' => $module->description_es];
             }
 
             foreach ($module->contentBlocks as $block) {
@@ -64,7 +75,7 @@ class GenerateContentReview extends Command
                 }
             }
 
-            foreach ($module->lessons()->orderBy('order')->get() as $lesson) {
+            foreach ($module->lessons as $lesson) {
                 /** @var Lesson $lesson */
                 foreach (ContentValidation::pending($lesson->key_points_es ?? []) as $point) {
                     $moduleEntries[] = ['source' => "Lección «{$lesson->title_es}»", 'text' => $point];
@@ -85,7 +96,7 @@ class GenerateContentReview extends Command
             $attachedCategories = $module->partners->pluck('category')->all();
             foreach ($module->contentBlocks->where('type', 'partner_slot') as $slot) {
                 if (! in_array($slot->partner_category, $attachedCategories, true)) {
-                    $emptySlots[] = 'Fase '.($module->number ?? $module->order)." — {$module->title_es}: se necesita «{$slot->partner_category}»";
+                    $emptySlots[] = "{$name}: se necesita «{$slot->partner_category}»";
                 }
             }
 
@@ -94,7 +105,7 @@ class GenerateContentReview extends Command
             }
 
             $pendingCount += count($moduleEntries);
-            $lines[] = '## Fase '.($module->number ?? $module->order)." — {$module->title_es}";
+            $lines[] = "## {$name}";
             $lines[] = '';
 
             foreach ($moduleEntries as $entry) {
@@ -114,7 +125,7 @@ class GenerateContentReview extends Command
         $lines[] = '## Huecos de colaboradores todavía vacíos';
         $lines[] = '';
         $lines[] = 'Estos bloques muestran «Contacto colaborador — disponible próximamente» al alumno.';
-        $lines[] = 'No se inventa ningún contacto: se rellenan vinculando un colaborador real a la fase.';
+        $lines[] = 'No se inventa ningún contacto: se rellenan vinculando un colaborador real al módulo.';
         $lines[] = '';
 
         if ($emptySlots === []) {
@@ -128,14 +139,28 @@ class GenerateContentReview extends Command
         $lines[] = '';
         $lines[] = '---';
         $lines[] = '';
-        $lines[] = '## Traducción al inglés';
+        // What each language has of the course (traducciones/, CourseTranslationSeeder):
+        // what it lacks is read in Spanish, said as such.
+        $lessons = $course->modules->flatMap->lessons;
+        $lines[] = '## Traducciones';
         $lines[] = '';
-        $lines[] = 'El contenido está redactado solo en español: los campos en inglés existen pero están vacíos,';
-        $lines[] = 'y la interfaz en inglés muestra el texto en español hasta que exista una traducción humana.';
+        $lines[] = 'Lo que falta en un idioma se muestra en español, indicado como tal.';
         $lines[] = '';
-        $missingEn = Module::whereNull('title_en')->count();
-        $lines[] = "- Fases sin título en inglés: {$missingEn}";
-        $lines[] = '- Lecciones sin título en inglés: '.Lesson::whereNull('title_en')->count();
+        $lines[] = '| Idioma | Módulos sin título | Lecciones sin título | Lecciones sin texto |';
+        $lines[] = '|---|---|---|---|';
+        foreach (config('locales.supported') as $locale) {
+            if ($locale === config('locales.default')) {
+                continue;
+            }
+            $lines[] = sprintf(
+                '| %s | %d de %d | %d de %d | %d de %d |',
+                $locale,
+                $course->modules->whereNull("title_{$locale}")->count(), $course->modules->count(),
+                $lessons->whereNull("title_{$locale}")->count(), $lessons->count(),
+                $lessons->filter(fn (Lesson $lesson) => filled($lesson->content_es) && blank($lesson->getAttribute("content_{$locale}")))->count(),
+                $lessons->filter(fn (Lesson $lesson) => filled($lesson->content_es))->count(),
+            );
+        }
         $lines[] = '';
 
         file_put_contents($path, implode("\n", $lines)."\n");

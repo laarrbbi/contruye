@@ -25,6 +25,7 @@ class CheckTranslations extends Command
             $translation = CourseTranslation::fromConfig($locale);
 
             try {
+                $translation->course();
                 $modules = $translation->modules();
                 $translation->documents();
                 $translation->provincePhrases();

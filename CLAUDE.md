@@ -94,7 +94,9 @@ makes that work lives in `docker/mysql-test/`.
 - `traducciones/` — our translations of the course, one folder per locale, files mirroring
   `curso/` section for section (`<!-- es -->` = not translated yet). `CourseTranslation` checks each
   piece against the Spanish (every figure, law number and acronym kept) and
-  `CourseTranslationSeeder` loads them. Drafts until a human reviews them: see its README.
+  `CourseTranslationSeeder` loads them, at every deploy: the admin shows those languages of the
+  instructor's course read-only, and a correction goes in the file. Drafts until a human reviews
+  them: see its README.
 - `api/app/Support/Course/CourseSource.php` reads `curso/` and cuts each module file at its
   headings (overview sections, lessons, checklist, closing sections) without changing a word;
   `CurriculumV2Seeder`, `ChecklistSeeder` and `ProvinceGuideSeeder` store the pieces, and

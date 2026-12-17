@@ -73,6 +73,22 @@ class Campaign extends Model
         return (string) $this->localizedValue('label', $locale);
     }
 
+    /**
+     * Demo data announces itself in its label, «[DEMO] …» (constitution VI): a
+     * development or preview database can sell with it, but no public page
+     * shows it as the course's price (web: lib/demo.ts).
+     */
+    public function isDemo(): bool
+    {
+        foreach (config('locales.supported') as $locale) {
+            if (str_starts_with(ltrim((string) $this->getAttribute("label_{$locale}")), '[DEMO]')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function apply(int $amount): int
     {
         return (int) round($amount * (100 - $this->percent_off) / 100);

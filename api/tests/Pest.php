@@ -130,7 +130,10 @@ function orbisFile(array $rows): string
         $cells = '';
         foreach (array_values($row) as $c => $value) {
             $ref = chr(65 + $c).($r + 1);
-            $cells .= "<c r=\"{$ref}\" t=\"s\"><v>{$index((string) $value)}</v></c>";
+            // A number is written as one (no type): as Excel keeps a postcode it read as a figure.
+            $cells .= is_int($value) || is_float($value)
+                ? "<c r=\"{$ref}\"><v>{$value}</v></c>"
+                : "<c r=\"{$ref}\" t=\"s\"><v>{$index((string) $value)}</v></c>";
         }
         $xmlRows .= '<row r="'.($r + 1)."\">{$cells}</row>";
     }

@@ -49,12 +49,9 @@ class CurriculumV2Seeder extends Seeder
         $source = CourseSource::fromConfig();
         $modules = $source->modules();
         self::checkNumbers($modules);
-        $intro = $source->read('1_contenido/modulos/00_introduccion.md');
-
-        // "## Promoción de viviendas de renta libre en España" and the
-        // course's own one-paragraph answer to "Qué es este curso".
-        preg_match('/^## (.+)$/m', $intro, $title);
-        preg_match('/^> \*\*Qué es este curso\*\*\n> (.+)$/mu', $intro, $what);
+        // "Promoción de viviendas de renta libre en España" and the course's
+        // own one-paragraph answer to "Qué es este curso".
+        ['title' => $title, 'description' => $what] = $source->course();
 
         DB::transaction(function () use ($source, $modules, $title, $what) {
             $course = Course::query()->where('slug', CourseSource::COURSE_SLUG)->lockForUpdate()->first();
@@ -78,10 +75,10 @@ class CurriculumV2Seeder extends Seeder
             if ($course === null) {
                 $course = Course::query()->create([
                     'slug' => CourseSource::COURSE_SLUG,
-                    'title_es' => $title[1],
+                    'title_es' => $title,
                     // No English yet: a human translation is a separate pass.
                     'title_en' => null,
-                    'description_es' => $what[1],
+                    'description_es' => $what,
                     // Whole euros, IVA included. Placeholders until the owner
                     // sets the launch prices.
                     'price_eur' => 499,
@@ -89,7 +86,7 @@ class CurriculumV2Seeder extends Seeder
                     'status' => 'published',
                 ]);
             } else {
-                $course->update(['title_es' => $title[1], 'description_es' => $what[1]]);
+                $course->update(['title_es' => $title, 'description_es' => $what]);
             }
 
             $this->seedDocuments($course, $source);

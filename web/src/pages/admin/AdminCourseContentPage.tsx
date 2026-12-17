@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LOCALES, LOCALE_NAMES } from '@/i18n/locales'
+import { LOCALES, LOCALE_NAMES, type Locale } from '@/i18n/locales'
 import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useFieldArray, useForm } from 'react-hook-form'
@@ -58,15 +58,14 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { applyServerErrors } from './lib'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 import { ModulePartnersDialog } from './ModulePartnersDialog'
+import { LanguageTabs, READ_ONLY_FIELD } from './LanguageTabs'
+import { AUTHORED, localizedKeys, localizedPayload, localizedValues, textIn } from './languages'
 
 // ---------------------------------------------------------------------------
 // Module form dialog
 // ---------------------------------------------------------------------------
 
-interface ModuleFormValues {
-  title_es: string
-  title_en: string
-}
+type ModuleFormValues = Record<`title_${Locale}`, string>
 
 function ModuleFormDialog({
   open,
@@ -89,12 +88,14 @@ function ModuleFormDialog({
     handleSubmit,
     reset,
     setError,
+    watch,
     formState: { errors, isDirty },
-  } = useForm<ModuleFormValues>({ defaultValues: { title_es: '', title_en: '' } })
+  } = useForm<ModuleFormValues>({ defaultValues: localizedValues('title', null) })
+  const values = watch()
 
   useEffect(() => {
     if (open) {
-      reset({ title_es: module?.title_es ?? '', title_en: module?.title_en ?? '' })
+      reset(localizedValues('title', module))
       setGenericError(null)
     }
   }, [open, module, reset])
@@ -107,13 +108,13 @@ function ModuleFormDialog({
     // Empty means 'not translated yet', which is null — not an empty string
     // that would defeat the Spanish fallback.
     const payload = {
+      ...localizedPayload('title', values, module?.locales_from_files),
       title_es: values.title_es.trim(),
-      title_en: values.title_en.trim() || null,
     }
     const options = {
       onSuccess: () => onOpenChange(false),
       onError: (error: unknown) => {
-        setGenericError(applyServerErrors(error, setError, t('common.error'), undefined, ['title_es', 'title_en']))
+        setGenericError(applyServerErrors(error, setError, t('common.error'), undefined, localizedKeys('title')))
       },
     }
     if (module) {
@@ -131,16 +132,29 @@ function ModuleFormDialog({
           <DialogDescription>{t('admin.content.moduleFormSubtitle')}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          <div className="space-y-2">
-            <Label htmlFor="module-title-es">{t('admin.courses.form.titleEs')}</Label>
-            <Input id="module-title-es" dir="ltr" {...register('title_es', { required: t('validation.required') })} />
-            {errors.title_es && <p className="text-sm text-destructive">{errors.title_es.message}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="module-title-en">{t('admin.courses.form.titleEn')}</Label>
-            <Input id="module-title-en" {...register('title_en')} />
-            {errors.title_en && <p className="text-sm text-destructive">{errors.title_en.message}</p>}
-          </div>
+          <LanguageTabs
+            files={module?.locales_from_files}
+            filled={(locale) => Boolean(values[`title_${locale}`])}
+            invalid={(locale) => Boolean(errors[`title_${locale}`])}
+          >
+            {({ locale, dir, readOnly }) => (
+              <div className="space-y-2">
+                <Label htmlFor={`module-title-${locale}`}>{t('admin.courses.form.title')}</Label>
+                <Input
+                  id={`module-title-${locale}`}
+                  lang={locale}
+                  dir={dir}
+                  maxLength={255}
+                  readOnly={readOnly}
+                  className={readOnly ? READ_ONLY_FIELD : undefined}
+                  {...register(`title_${locale}`, locale === AUTHORED ? { required: t('validation.required') } : {})}
+                />
+                {errors[`title_${locale}`] && (
+                  <p className="text-sm text-destructive">{errors[`title_${locale}`]?.message}</p>
+                )}
+              </div>
+            )}
+          </LanguageTabs>
 
           {genericError && <p className="text-sm text-destructive">{genericError}</p>}
 
@@ -167,45 +181,37 @@ function ModuleFormDialog({
 const LESSON_FIELD_MAP = { duration_seconds: 'duration_minutes' } as const
 
 /** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
-const LESSON_FIELDS = ['title_es', 'title_en', 'bunny_video_id', 'duration_minutes', 'content_es', 'content_en']
+const LESSON_FIELDS = [...localizedKeys('title'), ...localizedKeys('content'), 'bunny_video_id', 'duration_minutes']
 
 /** The languages a lesson can have its own video in: all but the authored one (the first, Spanish). */
 const VIDEO_LOCALES = LOCALES.filter((l) => l !== LOCALES[0])
 
-interface LessonFormValues {
-  title_es: string
-  title_en: string
+type LessonFormValues = Record<`title_${Locale}` | `content_${Locale}`, string> & {
   bunny_video_id: string
   bunny_video_ids: Record<string, string>
   duration_minutes: string
   is_free_preview: boolean
-  content_es: string
-  content_en: string
   attachments: { name: string; path: string }[]
 }
 
 const emptyLessonValues: LessonFormValues = {
-  title_es: '',
-  title_en: '',
+  ...localizedValues('title', null),
+  ...localizedValues('content', null),
   bunny_video_id: '',
   bunny_video_ids: {},
   duration_minutes: '',
   is_free_preview: false,
-  content_es: '',
-  content_en: '',
   attachments: [],
 }
 
 function lessonToValues(lesson: AdminLesson): LessonFormValues {
   return {
-    title_es: lesson.title_es,
-    title_en: lesson.title_en ?? '',
+    ...localizedValues('title', lesson),
+    ...localizedValues('content', lesson),
     bunny_video_id: lesson.bunny_video_id ?? '',
     bunny_video_ids: Object.fromEntries(VIDEO_LOCALES.map((l) => [l, lesson.bunny_video_ids?.[l] ?? ''])),
     duration_minutes: durationMinutesShown(lesson.duration_seconds),
     is_free_preview: lesson.is_free_preview,
-    content_es: lesson.content_es ?? '',
-    content_en: lesson.content_en ?? '',
     attachments: (lesson.attachments ?? []).map((a) => ({ name: a.name, path: a.path })),
   }
 }
@@ -240,7 +246,8 @@ function LessonFormDialog({
   } = useForm<LessonFormValues>({ defaultValues: emptyLessonValues })
 
   const { fields, append, remove } = useFieldArray({ control, name: 'attachments' })
-  const isFreePreview = watch('is_free_preview')
+  const values = watch()
+  const isFreePreview = values.is_free_preview
 
   useEffect(() => {
     if (open) {
@@ -257,15 +264,15 @@ function LessonFormDialog({
     const attachments = values.attachments
       .map((a) => ({ name: a.name.trim(), path: a.path.trim() }))
       .filter((a) => a.name !== '' || a.path !== '')
+    const files = lesson?.locales_from_files
     const payload: LessonPayload = {
+      ...localizedPayload('title', values, files),
+      ...localizedPayload('content', values, files),
       title_es: values.title_es.trim(),
-      title_en: values.title_en.trim() || null,
       bunny_video_id: values.bunny_video_id.trim() || null,
       bunny_video_ids: Object.fromEntries(VIDEO_LOCALES.map((l) => [l, (values.bunny_video_ids[l] ?? '').trim()]).filter(([, id]) => id !== '')),
       duration_seconds: lessonDurationSeconds(values.duration_minutes, lesson ? lesson.duration_seconds : undefined),
       is_free_preview: values.is_free_preview,
-      content_es: values.content_es.trim() || null,
-      content_en: values.content_en.trim() || null,
       attachments: attachments.length > 0 ? attachments : null,
     }
     const options = {
@@ -289,16 +296,48 @@ function LessonFormDialog({
           <DialogDescription>{t('admin.content.lessonFormSubtitle')}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          <div className="space-y-2">
-            <Label htmlFor="lesson-title-es">{t('admin.courses.form.titleEs')}</Label>
-            <Input id="lesson-title-es" dir="ltr" {...register('title_es', { required: t('validation.required') })} />
-            {errors.title_es && <p className="text-sm text-destructive">{errors.title_es.message}</p>}
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="lesson-title-en">{t('admin.courses.form.titleEn')}</Label>
-            <Input id="lesson-title-en" {...register('title_en')} />
-            {errors.title_en && <p className="text-sm text-destructive">{errors.title_en.message}</p>}
-          </div>
+          {/* The title and the written notes shown under the video, in each language. */}
+          <LanguageTabs
+            files={lesson?.locales_from_files}
+            filled={(locale) => Boolean(values[`title_${locale}`] || values[`content_${locale}`])}
+            invalid={(locale) => Boolean(errors[`title_${locale}`] || errors[`content_${locale}`])}
+          >
+            {({ locale, dir, readOnly }) => (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor={`lesson-title-${locale}`}>{t('admin.courses.form.title')}</Label>
+                  <Input
+                    id={`lesson-title-${locale}`}
+                    lang={locale}
+                    dir={dir}
+                    maxLength={255}
+                    readOnly={readOnly}
+                    className={readOnly ? READ_ONLY_FIELD : undefined}
+                    {...register(`title_${locale}`, locale === AUTHORED ? { required: t('validation.required') } : {})}
+                  />
+                  {errors[`title_${locale}`] && (
+                    <p className="text-sm text-destructive">{errors[`title_${locale}`]?.message}</p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor={`lesson-content-${locale}`}>{t('admin.content.form.lessonContent')}</Label>
+                  <Textarea
+                    id={`lesson-content-${locale}`}
+                    lang={locale}
+                    dir={dir}
+                    rows={6}
+                    maxLength={50000}
+                    readOnly={readOnly}
+                    className={readOnly ? READ_ONLY_FIELD : undefined}
+                    {...register(`content_${locale}`)}
+                  />
+                  {errors[`content_${locale}`] && (
+                    <p className="text-sm text-destructive">{errors[`content_${locale}`]?.message}</p>
+                  )}
+                </div>
+              </>
+            )}
+          </LanguageTabs>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
@@ -348,23 +387,6 @@ function LessonFormDialog({
               checked={isFreePreview}
               onCheckedChange={(checked) => setValue('is_free_preview', checked)}
             />
-          </div>
-
-          <Separator />
-
-          {/* Written notes shown under the video, in the student's language */}
-          <div className="space-y-3">
-            <p className="text-sm font-semibold">{t('admin.content.form.lessonContent')}</p>
-            <div className="space-y-2">
-              <Label htmlFor="lesson-content-es">{t('admin.content.form.contentEs')}</Label>
-              <Textarea id="lesson-content-es" rows={4} maxLength={50000} {...register('content_es')} />
-              {errors.content_es && <p className="text-sm text-destructive">{errors.content_es.message}</p>}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="lesson-content-en">{t('admin.content.form.contentEn')}</Label>
-              <Textarea id="lesson-content-en" rows={4} maxLength={50000} {...register('content_en')} />
-              {errors.content_en && <p className="text-sm text-destructive">{errors.content_en.message}</p>}
-            </div>
           </div>
 
           <Separator />
@@ -466,7 +488,7 @@ function SortableLessonRow({
     disabled: !movable,
   })
 
-  const title = (i18n.language === 'en' && lesson.title_en) || lesson.title_es
+  const title = textIn(lesson, 'title', i18n.language)
   const attachmentsCount = lesson.attachments?.length ?? 0
 
   return (
@@ -567,7 +589,7 @@ function SortableModuleCard({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  const title = (i18n.language === 'en' && module.title_en) || module.title_es
+  const title = textIn(module, 'title', i18n.language)
 
   // Admin-only editorial signal: how many passages of this module still await
   // a notary / jurist sign-off. Students never see this.
@@ -731,7 +753,7 @@ export function AdminCourseContentPage() {
     return <p className="py-12 text-center text-destructive">{t('common.error')}</p>
   }
 
-  const courseTitle = (i18n.language === 'en' && course.title_en) || course.title_es
+  const courseTitle = textIn(course, 'title', i18n.language)
 
   return (
     <div className="space-y-6">
@@ -835,7 +857,7 @@ export function AdminCourseContentPage() {
       <ConfirmDeleteDialog
         open={moduleToDelete !== null}
         description={t('admin.content.deleteModuleConfirm', {
-          title: ((i18n.language === 'en' && moduleToDelete?.title_en) || moduleToDelete?.title_es) ?? '',
+          title: textIn(moduleToDelete, 'title', i18n.language),
         })}
         onClose={() => setModuleToDelete(null)}
         onConfirm={() => (moduleToDelete ? deleteModule.mutateAsync(moduleToDelete.id) : Promise.resolve())}
@@ -844,7 +866,7 @@ export function AdminCourseContentPage() {
       <ConfirmDeleteDialog
         open={lessonToDelete !== null}
         description={t('admin.content.deleteLessonConfirm', {
-          title: ((i18n.language === 'en' && lessonToDelete?.title_en) || lessonToDelete?.title_es) ?? '',
+          title: textIn(lessonToDelete, 'title', i18n.language),
         })}
         onClose={() => setLessonToDelete(null)}
         onConfirm={() => (lessonToDelete ? deleteLesson.mutateAsync(lessonToDelete.id) : Promise.resolve())}

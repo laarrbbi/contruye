@@ -3,11 +3,12 @@
 namespace App\Http\Resources;
 
 use App\Support\ContentValidation;
+use App\Support\Course\CourseTranslation;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Admin representation of a module: raw fields in both languages.
+ * Admin representation of a module: raw fields in every language.
  */
 class AdminModuleResource extends JsonResource
 {
@@ -23,8 +24,9 @@ class AdminModuleResource extends JsonResource
             // Its number in the instructor's package: the package owns such a module's
             // place and lessons, so the admin can neither move nor delete them.
             'number' => $this->number,
-            'title_es' => $this->title_es,
-            'title_en' => $this->title_en,
+            ...$this->resource->only(array_map(fn (string $locale) => "title_{$locale}", config('locales.supported'))),
+            // The languages whose texts come from the translation files (read here, corrected there).
+            'locales_from_files' => $this->number !== null ? CourseTranslation::available() : [],
             'description_es' => $this->description_es,
             // Admin-only editorial signal: this passage still needs a notary /
             // jurist sign-off. Never sent to students.
@@ -43,8 +45,7 @@ class AdminModuleResource extends JsonResource
                     'name' => $partner->name,
                     'category' => $partner->category,
                     'order' => (int) $partner->pivot->order,
-                    'note_es' => $partner->pivot->note_es,
-                    'note_en' => $partner->pivot->note_en,
+                    ...collect(config('locales.supported'))->mapWithKeys(fn (string $locale) => ["note_{$locale}" => $partner->pivot->getAttribute("note_{$locale}")])->all(),
                 ])->values()),
             'lessons' => AdminLessonResource::collection($this->whenLoaded('lessons')),
         ];

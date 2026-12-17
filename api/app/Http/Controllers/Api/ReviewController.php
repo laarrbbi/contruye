@@ -39,7 +39,7 @@ class ReviewController extends Controller
         $distribution = collect(range(1, 5))
             ->mapWithKeys(fn (int $star) => [$star => (int) ($byRating[$star] ?? 0)]);
 
-        $page = $course->reviews()->approved()->with('user')
+        $page = $course->reviews()->approved()->withVerifiedPurchase()->with('user')
             ->latest()->latest('id')
             ->paginate(min(max((int) $request->query('per_page', 10), 1), 50));
 
@@ -49,7 +49,7 @@ class ReviewController extends Controller
         // they can see it was received and edit it.
         $mine = $user === null
             ? null
-            : $course->reviews()->where('user_id', $user->id)->with('user')->first();
+            : $course->reviews()->where('user_id', $user->id)->withVerifiedPurchase()->with('user')->first();
 
         return response()->json([
             'data' => ReviewResource::collection($page->getCollection())->resolve(),
@@ -70,8 +70,10 @@ class ReviewController extends Controller
     }
 
     /**
-     * Create or update the authenticated student's review. Re-editing an
-     * approved review sends it back to moderation.
+     * Create or update the authenticated student's review: 201 when it is
+     * new, 200 when it replaces their earlier one. Re-editing sends it back
+     * to moderation, and the moderator's note on the earlier text (why it
+     * was rejected) goes with that text.
      */
     public function store(ReviewRequest $request, Course $course): JsonResponse
     {
@@ -92,11 +94,12 @@ class ReviewController extends Controller
                 'body' => $request->validated('body'),
                 'status' => 'pending',
                 'approved_at' => null,
+                'admin_note' => null,
             ],
         );
 
         return response()->json([
             'data' => ReviewResource::make($review->load('user'))->resolve(),
-        ], 201);
+        ], $review->wasRecentlyCreated ? 201 : 200);
     }
 }

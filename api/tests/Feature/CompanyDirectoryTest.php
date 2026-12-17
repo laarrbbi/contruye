@@ -38,6 +38,55 @@ it('imports an Orbis export, and a newer one updates without touching the admin\
     expect(Company::count())->toBe(2)->and($acs->fresh()->is_visible)->toBeFalse();
 });
 
+it('keeps the first of the phones a cell lists, and the leading zero a number cell lost', function () {
+    Province::query()->firstOrCreate(['code' => 8], ['name_es' => 'Barcelona']);
+    $file = orbisFile([
+        ['CANTERAS DEL NORTE SL', 811, 8001, 'BARCELONA', "+34 911 111 111\n+34 922 222 222", '', 'ESB00000011', 'B00000011', ''],
+        ['OTRA CONSTRUCTORA SL', '4120', '28001', 'MADRID', '+34 933 333 333; +34 944 444 444', '', 'ESB00000012', 'B00000012', ''],
+    ]);
+    $this->artisan('directory:import', ['files' => [$file]])->assertSuccessful();
+
+    $quarry = Company::where('source_ref', 'ESB00000011')->firstOrFail();
+    expect($quarry->phone)->toBe('+34 911 111 111')
+        ->and($quarry->postal_code)->toBe('08001')
+        ->and($quarry->province?->code)->toBe(8)
+        ->and($quarry->activity_code)->toBe('0811')
+        ->and($quarry->category)->toBe('materiales')
+        ->and(Company::where('source_ref', 'ESB00000012')->value('phone'))->toBe('+34 933 333 333');
+});
+
+it('keeps one company when one export keys it by its tax id and the next by its BvD number, and says what it left out', function () {
+    $withoutBvd = orbisFile([
+        ['CONSTRUCCIONES UNO SL', '4120', '28001', 'MADRID', '', '', '', 'B00000005', ''],
+    ]);
+    $this->artisan('directory:import', ['files' => [$withoutBvd]])->assertSuccessful();
+    $company = Company::sole();
+    expect($company->source_ref)->toBe('B00000005');
+    $company->update(['is_visible' => false]);
+
+    $withBvd = orbisFile([
+        ['CONSTRUCCIONES UNO SL', '4120', '28001', 'MADRID', '', '', 'ESB00000005', 'B00000005', '12'],
+        ['CONSTRUCCIONES UNO SL', '4120', '28001', 'MADRID', '', '', 'ESB00000005', 'B00000005', '99'],
+        ['CONSTRUCCIONES UNO SL', '4120', '28001', 'MADRID', '', '', '', 'B00000005', '98'],
+        ['', '4120', '28001', 'MADRID', '', '', 'ESB00000006', 'B00000006', ''],
+        ['SIN REFERENCIA SL', '4120', '28001', 'MADRID', '', '', '', '', ''],
+    ]);
+    $this->artisan('directory:import', ['files' => [$withBvd]])
+        ->expectsOutputToContain(': 1 companies')
+        ->expectsOutputToContain('2 rows left out')
+        ->expectsOutputToContain('2 rows repeat a company')
+        ->assertSuccessful();
+
+    $company = Company::sole();
+    expect($company->source_ref)->toBe('ESB00000005')
+        ->and($company->employees)->toBe(12)
+        ->and($company->is_visible)->toBeFalse();
+
+    // And an export without BvD numbers again updates that same company.
+    $this->artisan('directory:import', ['files' => [$withoutBvd]])->assertSuccessful();
+    expect(Company::sole()->source_ref)->toBe('ESB00000005');
+});
+
 it('gives a module\'s companies only to students who own the module, and only visible ones', function () {
     $course = directoryCourse();
     [$solar, $obra] = $course->modules()->orderBy('order')->get();
@@ -152,4 +201,29 @@ it('changes every company a filter finds only when the admin confirmed that many
     $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'category' => 'abogados', 'expected' => 1])
         ->assertOk()->assertJsonPath('data.updated', 1);
     expect($shown())->toBe(2);
+});
+
+it('reads the visibility filter the same whether it comes as text, a number or a boolean', function () {
+    $admin = User::factory()->admin()->create();
+    company(['name' => 'Alfa Construcciones']);
+    company(['name' => 'Beta Construcciones', 'is_visible' => false]);
+    company(['name' => 'Gamma Abogados', 'category' => 'abogados']);
+    $shown = fn () => Company::where('is_visible', true)->count();
+
+    // «Hide the visible ones»: two companies, whichever way the filter is written.
+    foreach (['1', 1, true] as $visible) {
+        $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => true, 'visible' => $visible, 'expected' => 2])
+            ->assertOk()->assertJsonPath('data.updated', 0);
+    }
+    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'visible' => 1, 'expected' => 2])
+        ->assertOk()->assertJsonPath('data.updated', 2);
+    expect($shown())->toBe(0);
+
+    foreach (['0', 0, false] as $visible) {
+        $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'visible' => $visible, 'expected' => 3])
+            ->assertOk()->assertJsonPath('data.updated', 0);
+    }
+    $this->actingAs($admin)->getJson('/api/admin/companies?visible=0')->assertOk()->assertJsonPath('meta.total', 3);
+    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => true, 'visible' => 'maybe', 'expected' => 3])
+        ->assertUnprocessable()->assertJsonValidationErrors('visible');
 });

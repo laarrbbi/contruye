@@ -73,7 +73,9 @@ final class CourseTranslation
 
     /**
      * curso.json: the course's title and one-paragraph description, and the
-     * titles of the course documents, keyed by their slug.
+     * titles of the course documents, keyed by their slug. They are public
+     * (the sales page, the search engines): each is checked against the
+     * Spanish as a lesson is. A text left out is read in Spanish.
      *
      * @return array{title: ?string, description: ?string, documents: array<string, string>}
      */
@@ -81,6 +83,28 @@ final class CourseTranslation
     {
         $file = $this->path('curso.json');
         $data = is_file($file) ? json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR) : [];
+        $spanish = $this->source->course();
+        $titles = array_map(fn (array $document) => $document['title'], $this->source->documents());
+
+        $errors = [];
+        $texts = ['title' => $spanish['title'], 'description' => $spanish['description']];
+        foreach (is_array($data['documents'] ?? null) ? $data['documents'] : [] as $slug => $title) {
+            if (! isset($titles[$slug])) {
+                $errors[] = "documents: «{$slug}» is not a course document";
+
+                continue;
+            }
+            $texts["documents.{$slug}"] = $titles[$slug];
+        }
+        foreach ($texts as $key => $original) {
+            $copy = data_get($data, $key);
+            if ($copy !== null && ! is_string($copy)) {
+                $errors[] = "{$key}: not a text";
+            } elseif ($copy !== null) {
+                array_push($errors, ...self::differences($original, $copy, $key));
+            }
+        }
+        self::assertSame("{$this->locale}/curso.json", $errors);
 
         return [
             'title' => $data['title'] ?? null,
@@ -357,16 +381,29 @@ final class CourseTranslation
     /**
      * What a translation lost of its original, as messages (empty: nothing).
      *
+     * Its figures are the Spanish's, each as many times; line by line, as the
+     * files mirror the Spanish; and in a table, cell by cell and in the same
+     * order. Within a sentence the order is the language's («в 1-й месяц
+     * принимается 0,5 %» for «el 0,5 % el mes 1»): a swap there is left to the
+     * human review a translation waits for (traducciones/README.md).
+     *
      * @return list<string>
      */
     public static function differences(string $spanish, string $translated, string $label): array
     {
-        $errors = [];
+        $errors = self::figureDifferences(self::figures($spanish), self::figures($translated), $label);
 
-        preg_match_all('/\d+(?:[.,\/:]\d+)*/', $spanish, $numbers);
-        preg_match_all('/\d+(?:[.,\/:]\d+)*/', $translated, $kept);
-        foreach (array_diff(array_unique($numbers[0]), $kept[0]) as $number) {
-            $errors[] = "{$label}: the figure {$number} is missing";
+        $lines = fn (string $text) => array_values(array_filter(array_map('trim', explode("\n", $text)), fn (string $line) => $line !== ''));
+        [$spanishLines, $translatedLines] = [$lines($spanish), $lines($translated)];
+        if (count($spanishLines) !== count($translatedLines)) {
+            $errors[] = "{$label}: ".count($translatedLines).' lines, the Spanish has '.count($spanishLines);
+        } elseif ($errors === []) {
+            // The piece has every figure: each line has its own.
+            foreach ($spanishLines as $l => $line) {
+                if (self::figureDifferences(self::figures($line), self::figures($translatedLines[$l]), '') !== []) {
+                    $errors[] = "{$label}: line ".($l + 1).' does not have the figures of the Spanish line';
+                }
+            }
         }
 
         preg_match_all('/\b[A-Z][A-Za-z]*[A-Z]\b/', $spanish, $acronyms);
@@ -384,7 +421,56 @@ final class CourseTranslation
             foreach ($spanishRows as $r => $row) {
                 if (substr_count($row, '|') !== substr_count($translatedRows[$r], '|')) {
                     $errors[] = "{$label}: table row ".($r + 1).' does not have the Spanish row\'s cells';
+
+                    continue;
                 }
+                // A cell's figures are its own, in its order: «ITP 6 % | AJD 1,5 %»
+                // never becomes «ITP 1,5 % | AJD 6 %».
+                $cells = explode('|', $translatedRows[$r]);
+                foreach (explode('|', $row) as $c => $cell) {
+                    if (self::figures($cell) !== self::figures($cells[$c])) {
+                        $errors[] = "{$label}: table row ".($r + 1).", cell {$c} does not have the Spanish cell's figures in its order";
+                    }
+                }
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * The figures of a text, in order: «1.250.000», «38/1999», «0,5». A
+     * number glued to a capital is a word, not a figure: «images 3D» says
+     * «renders».
+     *
+     * @return list<string>
+     */
+    private static function figures(string $text): array
+    {
+        preg_match_all('/[0-9]++(?:[.,\/:][0-9]++)*+(?!\p{Lu})/u', $text, $matches);
+
+        return $matches[0];
+    }
+
+    /**
+     * Each figure as many times in the translation as in the Spanish.
+     *
+     * @param  list<string>  $spanish
+     * @param  list<string>  $translated
+     * @return list<string>
+     */
+    private static function figureDifferences(array $spanish, array $translated, string $label): array
+    {
+        $errors = [];
+        [$want, $have] = [array_count_values($spanish), array_count_values($translated)];
+        foreach ($want + $have as $figure => $_) {
+            [$n, $m] = [$want[$figure] ?? 0, $have[$figure] ?? 0];
+            if ($m !== $n) {
+                $errors[] = "{$label}: the figure {$figure} ".match (true) {
+                    $m === 0 => 'is missing',
+                    $n === 0 => 'is not in the Spanish',
+                    default => "is there {$m} times, the Spanish has it {$n}",
+                };
             }
         }
 

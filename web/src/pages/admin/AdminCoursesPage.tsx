@@ -25,8 +25,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatPrice } from '@/lib/utils'
+import type { Locale } from '@/i18n/locales'
 import {
   useAdminCourses,
   useCreateCourse,
@@ -39,25 +39,21 @@ import {
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { applyServerErrors, formatDate } from './lib'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+import { LanguageTabs, READ_ONLY_FIELD } from './LanguageTabs'
+import { AUTHORED, localizedKeys, localizedPayload, localizedValues, textIn } from './languages'
 
-interface CourseFormValues {
-  title_es: string
-  title_en: string
-  description_es: string
-  description_en: string
+type CourseFormValues = Record<`title_${Locale}` | `description_${Locale}`, string> & {
   slug: string
   price_eur: string
   status: CourseStatus
 }
 
 /** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
-const COURSE_FIELDS = ['title_es', 'title_en', 'description_es', 'description_en', 'slug', 'price_eur', 'status']
+const COURSE_FIELDS = [...localizedKeys('title'), ...localizedKeys('description'), 'slug', 'price_eur', 'status']
 
 const emptyValues: CourseFormValues = {
-  title_es: '',
-  title_en: '',
-  description_es: '',
-  description_en: '',
+  ...localizedValues('title', null),
+  ...localizedValues('description', null),
   slug: '',
   price_eur: '',
   status: 'draft',
@@ -65,10 +61,8 @@ const emptyValues: CourseFormValues = {
 
 function courseToValues(course: AdminCourse): CourseFormValues {
   return {
-    title_es: course.title_es,
-    title_en: course.title_en ?? '',
-    description_es: course.description_es ?? '',
-    description_en: course.description_en ?? '',
+    ...localizedValues('title', course),
+    ...localizedValues('description', course),
     slug: course.slug,
     price_eur: String(course.price_eur),
     status: course.status,
@@ -95,8 +89,10 @@ function CourseFormDialog({
     control,
     reset,
     setError,
+    watch,
     formState: { errors, isDirty },
   } = useForm<CourseFormValues>({ defaultValues: emptyValues })
+  const values = watch()
 
   useEffect(() => {
     if (open) {
@@ -110,12 +106,12 @@ function CourseFormDialog({
 
   const onSubmit = (values: CourseFormValues) => {
     setGenericError(null)
+    const files = course?.locales_from_files
     const payload: CoursePayload = {
+      // Blank sends null: that language's visitors then read the Spanish.
+      ...localizedPayload('title', values, files),
+      ...localizedPayload('description', values, files),
       title_es: values.title_es.trim(),
-      // Blank sends null: English visitors then read the Spanish title.
-      title_en: values.title_en.trim() || null,
-      description_es: values.description_es.trim() || null,
-      description_en: values.description_en.trim() || null,
       price_eur: Number(values.price_eur),
       status: values.status,
     }
@@ -136,9 +132,6 @@ function CourseFormDialog({
     }
   }
 
-  const esHasError = Boolean(errors.title_es || errors.description_es)
-  const enHasError = Boolean(errors.title_en || errors.description_en)
-
   const fieldError = (message?: string) =>
     message ? <p className="text-sm text-destructive">{message}</p> : null
 
@@ -151,49 +144,42 @@ function CourseFormDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          <Tabs defaultValue="es">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="es">
-                {t('admin.form.spanish')}
-                {esHasError && <span className="h-2 w-2 rounded-full bg-destructive" aria-hidden />}
-              </TabsTrigger>
-              <TabsTrigger value="en">
-                {t('admin.form.english')}
-                {enHasError && <span className="h-2 w-2 rounded-full bg-destructive" aria-hidden />}
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="es" className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="course-title-es">{t('admin.courses.form.titleEs')}</Label>
-                <Input
-                  id="course-title-es"
-                  dir="ltr"
-                  {...register('title_es', { required: t('validation.required') })}
-                />
-                {fieldError(errors.title_es?.message)}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="course-description-es">{t('admin.courses.form.descriptionEs')}</Label>
-                <Textarea id="course-description-es" dir="ltr" rows={4} {...register('description_es')} />
-                {fieldError(errors.description_es?.message)}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="en" className="space-y-4">
-              <p className="text-xs text-muted-foreground">{t('admin.form.englishOptional')}</p>
-              <div className="space-y-2">
-                <Label htmlFor="course-title-en">{t('admin.courses.form.titleEn')}</Label>
-                <Input id="course-title-en" dir="ltr" {...register('title_en')} />
-                {fieldError(errors.title_en?.message)}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="course-description-en">{t('admin.courses.form.descriptionEn')}</Label>
-                <Textarea id="course-description-en" dir="ltr" rows={4} {...register('description_en')} />
-                {fieldError(errors.description_en?.message)}
-              </div>
-            </TabsContent>
-          </Tabs>
+          <LanguageTabs
+            files={course?.locales_from_files}
+            filled={(locale) => Boolean(values[`title_${locale}`] || values[`description_${locale}`])}
+            invalid={(locale) => Boolean(errors[`title_${locale}`] || errors[`description_${locale}`])}
+          >
+            {({ locale, dir, readOnly }) => (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor={`course-title-${locale}`}>{t('admin.courses.form.title')}</Label>
+                  <Input
+                    id={`course-title-${locale}`}
+                    lang={locale}
+                    dir={dir}
+                    maxLength={255}
+                    readOnly={readOnly}
+                    className={readOnly ? READ_ONLY_FIELD : undefined}
+                    {...register(`title_${locale}`, locale === AUTHORED ? { required: t('validation.required') } : {})}
+                  />
+                  {fieldError(errors[`title_${locale}`]?.message)}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor={`course-description-${locale}`}>{t('admin.courses.form.description')}</Label>
+                  <Textarea
+                    id={`course-description-${locale}`}
+                    lang={locale}
+                    dir={dir}
+                    rows={4}
+                    readOnly={readOnly}
+                    className={readOnly ? READ_ONLY_FIELD : undefined}
+                    {...register(`description_${locale}`)}
+                  />
+                  {fieldError(errors[`description_${locale}`]?.message)}
+                </div>
+              </>
+            )}
+          </LanguageTabs>
 
           <div className="space-y-2">
             <Label htmlFor="course-slug">{t('admin.courses.form.slug')}</Label>
@@ -337,7 +323,7 @@ export function AdminCoursesPage() {
                   onClick={() => navigate(`/admin/courses/${course.id}/content`)}
                 >
                   <TableCell className="font-medium">
-                    <div>{(i18n.language === 'en' && course.title_en) || course.title_es}</div>
+                    <div>{textIn(course, 'title', i18n.language)}</div>
                     <div className="text-xs text-muted-foreground">
                       <span dir="ltr">/{course.slug}</span>
                     </div>
@@ -400,7 +386,7 @@ export function AdminCoursesPage() {
       <ConfirmDeleteDialog
         open={deleteTarget !== null}
         description={t('admin.courses.deleteConfirm', {
-          title: ((i18n.language === 'en' && deleteTarget?.title_en) || deleteTarget?.title_es) ?? '',
+          title: textIn(deleteTarget, 'title', i18n.language),
         })}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => (deleteTarget ? deleteCourse.mutateAsync(deleteTarget.id) : Promise.resolve())}

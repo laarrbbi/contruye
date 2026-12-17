@@ -9,12 +9,9 @@
 --}}
 @php
     $s = fn (string $key) => SpaStrings::get($locale, $key);
-    // A promotion the demo seeder invented announces itself by its label
-    // ([DEMO]): it is not shown on the sales page, here no more than in the app.
-    $campaign = $course->activeCampaign();
-    if ($campaign !== null && str_starts_with(ltrim((string) $campaign->label), '[DEMO]')) {
-        $campaign = null;
-    }
+    // A promotion that is demo data ([DEMO]) is not the price here, no more
+    // than on the app's sales page.
+    $campaign = $course->publicCampaign();
     $price = $campaign !== null ? $campaign->apply((int) $course->price_eur) : (int) $course->price_eur;
 @endphp
 {{-- The page's selection colour and tap highlight from the first paint. --}}

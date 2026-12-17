@@ -212,6 +212,23 @@ final class CourseSource
     }
 
     /**
+     * The course's title and one-paragraph description, as the introduction
+     * gives them: its "## " title and its answer to «Qué es este curso».
+     *
+     * @return array{title: string, description: string}
+     */
+    public function course(): array
+    {
+        $intro = $this->read('1_contenido/modulos/00_introduccion.md');
+        if (preg_match('/^## (.+)$/m', $intro, $title) !== 1
+            || preg_match('/^> \*\*Qué es este curso\*\*\n> (.+)$/mu', $intro, $what) !== 1) {
+            throw new RuntimeException('00_introduccion.md: no "## " title or no «Qué es este curso» paragraph.');
+        }
+
+        return ['title' => $title[1], 'description' => $what[1]];
+    }
+
+    /**
      * The course-level documents shown to students, keyed by slug.
      *
      * The commercial strategy (15) is the owner's, not the student's: the

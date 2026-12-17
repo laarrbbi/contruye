@@ -70,8 +70,9 @@ final class Markdown
     }
 
     /**
-     * A short plain-text field (a province's planning law) as inline HTML:
-     * escaped, with its laws linked, without the wrapping paragraph.
+     * A short plain-text field (a province's planning law, a legal
+     * parameter's basis) as inline HTML: the text as written, its laws and web
+     * addresses linked, each of its lines a line, without the wrapping paragraph.
      */
     public static function inline(?string $text, bool $glossary = false): ?string
     {
@@ -79,12 +80,68 @@ final class Markdown
             return null;
         }
 
-        // Escape Markdown's own punctuation: the field is text, not Markdown.
+        // The field is text, not Markdown: each punctuation mark is escaped, so
+        // none of it becomes markup or an entity («&copy;» stays as written),
+        // and a line that starts with spaces is not a block of code. A web
+        // address is a link of its own, whole and wherever it stands («véase
+        // «https://…»»): escaped for the autolinker, it was linked as «https://www».
+        $source = '';
+        foreach (self::textAndAddresses((string) preg_replace('/^[ \t]+/m', '', trim($text))) as [$isAddress, $piece]) {
+            $source .= $isAddress
+                ? '['.self::escaped($piece).'](<'.self::escaped((stripos($piece, 'www.') === 0 ? 'http://' : '').$piece).'>)'
+                : self::escaped($piece);
+        }
+
         // No links to lessons: such a field sits inside a control (a checklist
         // step's label) or a table cell, where a link would be a second click.
-        $html = self::toHtml((string) preg_replace('/([\\\\`*_{}\[\]()#+\-.!|<>~])/', '\\\\$1', $text), glossary: $glossary, references: false);
+        $html = (string) self::toHtml($source, lineBreaks: true, glossary: $glossary, references: false);
 
-        return (string) preg_replace('#^<p>(.*)</p>$#s', '$1', (string) $html);
+        // Two paragraphs are two lines, as two lines are.
+        return (string) preg_replace(['#</p>\s*<p>#', '#<br />\s*#', '#^<p>(.*)</p>$#s'], ['<br />', '<br />', '$1'], $html);
+    }
+
+    /** Every ASCII punctuation mark escaped: Markdown reads it as the mark itself. */
+    private static function escaped(string $text): string
+    {
+        return (string) preg_replace('/([!-\/:-@\[-`{-~])/', '\\\\$1', $text);
+    }
+
+    /**
+     * The text cut into its web addresses and the rest. An address is the
+     * characters a URL may hold; the punctuation that ends it ends the
+     * sentence, as GitHub reads it: «(véase https://www.boe.es/x).» keeps «).»
+     * outside, a parenthesis the address opened stays in.
+     *
+     * @return list<array{0: bool, 1: string}> [is an address, the piece]
+     */
+    private static function textAndAddresses(string $text): array
+    {
+        $pieces = [];
+        $from = 0;
+        preg_match_all('#(?<![\pL\pN@._/-])(?:https?://|www\.)[\pL\pM\pN\-._~:/?\#\[\]@!$&\'()*+,;=%]+#iu', $text, $matches, PREG_OFFSET_CAPTURE);
+        foreach ($matches[0] as [$address, $at]) {
+            while ($address !== '' && (
+                str_contains('.,:;!?*_~\'', substr($address, -1))
+                || (str_ends_with($address, ')') && substr_count($address, ')') > substr_count($address, '('))
+                || (str_ends_with($address, ']') && substr_count($address, ']') > substr_count($address, '['))
+            )) {
+                $address = substr($address, 0, -1);
+            }
+            // «https://» with nothing after it is a word, not an address.
+            if (preg_match('#^(?:https?://|www\.)[\pL\pN]#iu', $address) !== 1) {
+                continue;
+            }
+            if ($at > $from) {
+                $pieces[] = [false, substr($text, $from, $at - $from)];
+            }
+            $pieces[] = [true, $address];
+            $from = $at + strlen($address);
+        }
+        if ($from < strlen($text)) {
+            $pieces[] = [false, substr($text, $from)];
+        }
+
+        return $pieces;
     }
 
     /** Forget the converters (tests that change config('legal')). */

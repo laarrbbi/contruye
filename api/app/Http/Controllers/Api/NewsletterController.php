@@ -47,7 +47,8 @@ class NewsletterController extends Controller
         // A new address, or one that left and asks again: a new confirmation,
         // with a token of its own. The date it left stays on record, and its
         // unsubscribe link, already in its old newsletters, keeps working.
-        if (! $subscriber->exists || $subscriber->status === 'unsubscribed') {
+        $newLink = ! $subscriber->exists || $subscriber->status === 'unsubscribed';
+        if ($newLink) {
             $subscriber->fill([
                 'status' => 'pending',
                 'token' => NewsletterSubscriber::newToken(),
@@ -63,7 +64,13 @@ class NewsletterController extends Controller
             'consent_ip' => $request->ip(),
         ]);
 
-        $due = $subscriber->confirmation_sent_at === null
+        // A new link is always sent: the last mail's link died with the token
+        // it carried. A pending address asking again gets its link once more
+        // only after a while, so nobody floods someone else's inbox; only the
+        // owner of the inbox can leave and come back (the link to leave is in
+        // their mails).
+        $due = $newLink
+            || $subscriber->confirmation_sent_at === null
             || $subscriber->confirmation_sent_at->lt(now()->subMinutes(self::RESEND_AFTER_MINUTES));
 
         if ($due) {

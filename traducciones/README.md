@@ -61,11 +61,17 @@ section for section:
 `App\Support\Course\CourseTranslation` reads every file against its Spanish original and refuses
 the import, naming the file and the section, when a translated piece:
 
-- loses any number of the Spanish — rates, deadlines, thresholds, law and article numbers
-  (`Ley 5/2019`, `art. 17`, `10 días`): **a legal figure is quoted, never reworded**;
+- loses or adds a number of the Spanish — rates, deadlines, thresholds, law and article numbers
+  (`Ley 5/2019`, `art. 17`, `10 días`): **a legal figure is quoted, never reworded**. Each
+  figure is there as many times as in the Spanish, on the same line, and in a table in the same
+  cell and order. Within a sentence the order is the language's, so a swap there («ITP 6 %,
+  AJD 1,5 %» → «ITP 1,5 %, AJD 6 %») is for the human review to catch. A number glued to a
+  capital is a word (`3D`), not a figure;
 - loses an acronym of three letters or more (`LOE`, `IVA`, `TRLGDCU`, `SAREB`);
-- has a different number of sections, table rows, table cells or checklist items;
+- has a different number of sections, lines, table rows, table cells or checklist items;
 - renumbers a lesson, or (quizzes) moves a right answer.
+
+`curso.json` is checked the same way: its title, description and document titles are public.
 
 Keep Latin digits and the Spanish number format (`1.000 m²`) in every language, Arabic included.
 Spanish names of procedures are worth keeping in brackets the first time they appear
@@ -82,4 +88,9 @@ emptied on the next run. The Spanish columns are never written.
 
 `php artisan app:check-translations` runs the checks without writing anything; `deploy/deploy.sh`
 runs it before maintenance mode and loads the files after the migrations.
+
+Because every deploy loads them again, a translation of the instructor's course is corrected here,
+never in the admin: its course, module and lesson forms show a language with a folder read-only
+(the API refuses a text for it, `Admin\Concerns\TranslatedFields`), and the Spanish stays the
+admin's to edit. A course the admin builds is written in every language in the admin.
 `tests/Feature/CourseTranslationTest.php` checks every file here on every test run.

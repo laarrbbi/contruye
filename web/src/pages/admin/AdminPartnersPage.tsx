@@ -31,20 +31,21 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
+import type { Locale } from '@/i18n/locales'
 import { applyServerErrors, useDebouncedValue } from './lib'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+import { LanguageTabs } from './LanguageTabs'
+import { localizedKeys, localizedPayload, localizedValues } from './languages'
 
 /** The fields that show their own message: anything else the server says goes at the foot of the dialog. */
-const PARTNER_FIELDS = ['name', 'email', 'website']
+const PARTNER_FIELDS = ['name', 'email', 'website', ...localizedKeys('description')]
 
 /** Sentinel for the "no province filter" option (Radix forbids an empty value). */
 const ALL = 'all'
 
-interface PartnerFormValues {
+type PartnerFormValues = Record<`description_${Locale}`, string> & {
   name: string
   category: PartnerCategory
-  description_es: string
-  description_en: string
   website: string
   phone: string
   email: string
@@ -54,10 +55,9 @@ interface PartnerFormValues {
 }
 
 const emptyValues: PartnerFormValues = {
+  ...localizedValues('description', null),
   name: '',
   category: 'notario',
-  description_es: '',
-  description_en: '',
   website: '',
   phone: '',
   email: '',
@@ -97,10 +97,9 @@ function PartnerFormDialog({
     reset(
       partner
         ? {
+            ...localizedValues('description', partner),
             name: partner.name,
             category: partner.category,
-            description_es: partner.description_es ?? '',
-            description_en: partner.description_en ?? '',
             website: partner.website ?? '',
             phone: partner.phone ?? '',
             email: partner.email ?? '',
@@ -119,10 +118,9 @@ function PartnerFormDialog({
     setGenericError(null)
     const blankToNull = (value: string) => (value.trim() === '' ? null : value.trim())
     const payload: PartnerPayload = {
+      ...localizedPayload('description', values),
       name: values.name.trim(),
       category: values.category,
-      description_es: blankToNull(values.description_es),
-      description_en: blankToNull(values.description_en),
       website: blankToNull(values.website),
       phone: blankToNull(values.phone),
       email: blankToNull(values.email),
@@ -179,14 +177,27 @@ function PartnerFormDialog({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="partner-desc-es">{t('admin.partners.form.descriptionEs')}</Label>
-            <Textarea id="partner-desc-es" rows={2} maxLength={2000} {...register('description_es')} />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="partner-desc-en">{t('admin.partners.form.descriptionEn')}</Label>
-            <Textarea id="partner-desc-en" rows={2} maxLength={2000} {...register('description_en')} />
-          </div>
+          <LanguageTabs
+            filled={(locale) => Boolean(watch(`description_${locale}`))}
+            invalid={(locale) => Boolean(errors[`description_${locale}`])}
+          >
+            {({ locale, dir }) => (
+              <div className="space-y-2">
+                <Label htmlFor={`partner-desc-${locale}`}>{t('admin.partners.form.description')}</Label>
+                <Textarea
+                  id={`partner-desc-${locale}`}
+                  lang={locale}
+                  dir={dir}
+                  rows={2}
+                  maxLength={2000}
+                  {...register(`description_${locale}`)}
+                />
+                {errors[`description_${locale}`] && (
+                  <p className="text-sm text-destructive">{errors[`description_${locale}`]?.message}</p>
+                )}
+              </div>
+            )}
+          </LanguageTabs>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">

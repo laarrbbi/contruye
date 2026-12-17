@@ -364,9 +364,7 @@ final class SeoPageController
             return $this->page(null, null, null, 404);
         }
 
-        $course->loadCount('lessons')
-            ->loadSum('lessons', 'duration_seconds')
-            ->load('modules.lessons');
+        $course->load('modules.lessons');
         CourseSocialProof::attach($course);
 
         $isMain = $slug === config('seo.main_course');

@@ -143,5 +143,6 @@
     "The list changed before this was applied. Check what the filter finds now and try again.": "Список змінився до застосування змін. Перевірте, що фільтр знаходить зараз, і спробуйте ще раз.",
     "The amount has changed since it was calculated: it is now :amount. Check it with the student and confirm again.": "Сума змінилася відтоді, як її розрахували: тепер вона становить :amount. Перевірте її разом зі студентом і підтвердьте знову.",
     "Full access to the course": "Повний доступ до курсу",
-    "Module :number — :title": "Модуль :number — :title"
+    "Module :number — :title": "Модуль :number — :title",
+    "This translation of the instructor's course comes from its translation files, loaded at every deploy: a correction goes in the file.": "Цей переклад курсу викладача береться з файлів перекладу, які завантажуються під час кожного розгортання: виправлення вноситься у файл."
 }

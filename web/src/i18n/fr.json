@@ -439,10 +439,12 @@
       "next": "Suivant"
     },
     "form": {
-      "spanish": "Espagnol",
-      "english": "Anglais",
-      "englishOptional": "Facultatif : tant qu'il est vide, les visiteurs anglophones lisent le texte espagnol.",
       "invalidNumber": "Nombre invalide"
+    },
+    "languages": {
+      "authored": "Le texte original, en espagnol : les autres langues l’affichent tant qu’elles n’ont pas le leur.",
+      "optional": "Facultatif : sans texte en {{language}}, l’espagnol s’affiche.",
+      "fromFiles": "Ce texte en {{language}} vient des fichiers de traduction du cours (traducciones/), chargés à chaque déploiement : ici il se lit seulement, et une correction se fait dans le fichier."
     },
     "courses": {
       "title": "Cours",
@@ -466,11 +468,9 @@
       "form": {
         "createTitle": "Nouveau cours",
         "editTitle": "Modifier le cours",
-        "subtitle": "Renseignez les informations en espagnol ; l'anglais est facultatif.",
-        "titleEs": "Titre (espagnol)",
-        "titleEn": "Titre (anglais)",
-        "descriptionEs": "Description (espagnol)",
-        "descriptionEn": "Description (anglais)",
+        "subtitle": "Renseignez les informations en espagnol ; les autres langues sont facultatives.",
+        "title": "Titre",
+        "description": "Description",
         "slug": "Slug",
         "slugHint": "Laissez vide pour le générer automatiquement",
         "slugPackage": "C'est l'adresse du cours du paquet : elle ne change pas, car les mises à jour du paquet retrouvent le cours grâce à elle.",
@@ -484,7 +484,7 @@
       "back": "Retour aux cours",
       "addModule": "Ajouter un module",
       "editModule": "Modifier le module",
-      "moduleFormSubtitle": "Titre du module en espagnol (l'anglais est facultatif).",
+      "moduleFormSubtitle": "Titre du module en espagnol (les autres langues sont facultatives).",
       "deleteModuleConfirm": "Supprimer le module « {{title}} » et toutes ses leçons ? Cette action est irréversible.",
       "noModules": "Aucun module pour l'instant. Commencez par en ajouter un.",
       "addLesson": "Ajouter une leçon",
@@ -506,8 +506,6 @@
         "addAttachment": "Ajouter",
         "noAttachments": "Aucune pièce jointe.",
         "lessonContent": "Contenu écrit de la leçon",
-        "contentEs": "Contenu (ES)",
-        "contentEn": "Contenu (EN)",
         "videoByLanguage": "Vidéo dans les autres langues",
         "videoByLanguageHelp": "L'ID Bunny de la vidéo de cette leçon dans chaque langue. Vide : la vidéo en espagnol est lue."
       },
@@ -519,8 +517,7 @@
         "choose": "Choisir…",
         "noneAvailable": "Aucun partenaire disponible",
         "empty": "Aucun partenaire lié à ce module.",
-        "noteEs": "Note affichée (ES)",
-        "noteEn": "Note affichée (EN)",
+        "note": "Note affichée",
         "moveUp": "Monter",
         "moveDown": "Descendre",
         "count_one": "{{count}} partenaire",
@@ -754,8 +751,7 @@
         "subtitle": "Un professionnel vérifié, que l'on rattache ensuite aux modules correspondants.",
         "name": "Nom",
         "category": "Catégorie",
-        "descriptionEs": "Description (ES)",
-        "descriptionEn": "Description (EN)",
+        "description": "Description",
         "phone": "Téléphone",
         "email": "E-mail",
         "website": "Site web",

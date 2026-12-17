@@ -7,7 +7,7 @@
     <ul class="space-y-6">
         @foreach ($courses as $course)
             @php
-                $campaign = $course->activeCampaign();
+                $campaign = $course->publicCampaign();
                 $price = $campaign !== null ? $campaign->apply((int) $course->price_eur) : (int) $course->price_eur;
             @endphp
             <li class="space-y-2">
