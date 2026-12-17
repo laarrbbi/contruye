@@ -115,7 +115,7 @@ it('returns payment instructions for manual methods without a checkout url', fun
         ->assertJsonPath('data.payment_instructions.currency', 'EUR')
         ->assertJsonPath('data.payment_instructions.iban', 'ES91 2100 0418 4502 0005 1332')
         ->assertJsonPath('data.payment_instructions.holder', '[DEMO] Construye Academy S.L.')
-        // The days the buyer has to send the receipt before the order closes (C86).
+        // The days the buyer has to send the receipt before the order closes.
         ->assertJsonPath('data.payment_instructions.receipt_days', 7)
         ->assertJsonPath('data.payment_instructions.bizum_phone', '612345678');
 
@@ -310,7 +310,7 @@ it('fails the order cleanly when the network itself fails on the way to Stripe',
     expect(Order::query()->sole()->status)->toBe('failed');
 });
 
-it('gives up on a Stripe that does not answer, instead of holding the worker for 80 s (C88)', function () {
+it('gives up on a Stripe that does not answer, instead of holding the worker for 80 s', function () {
     StripeService::fromConfig();
     $client = ApiRequestor::httpClient();
     expect($client)->toBeInstanceOf(CurlClient::class)

@@ -9,7 +9,8 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { PageTitleProvider } from '@/components/PageTitleProvider'
 import { GlossaryTooltip } from '@/components/GlossaryTooltip'
 import { PublicLocale } from '@/components/PublicLocale'
-import { isRtl, type Locale } from '@/i18n'
+import { isRtl } from '@/i18n'
+import { PUBLIC_LOCALES } from '@/i18n/paths'
 import { SalesPage } from '@/pages/SalesPage'
 
 // Only the sales page is in the main bundle: it is what a visitor from a
@@ -67,15 +68,6 @@ const AdminInvoicesPage = lazy(() => import('@/pages/admin/AdminInvoicesPage').t
 const AdminBusinessPage = lazy(() => import('@/pages/admin/AdminBusinessPage').then((m) => ({ default: m.AdminBusinessPage })))
 const AdminCampaignsPage = lazy(() => import('@/pages/admin/AdminCampaignsPage').then((m) => ({ default: m.AdminCampaignsPage })))
 const AdminPartnersPage = lazy(() => import('@/pages/admin/AdminPartnersPage').then((m) => ({ default: m.AdminPartnersPage })))
-
-const PUBLIC_LOCALES: { prefix: string; locale: Locale }[] = [
-  { prefix: '/', locale: 'es' },
-  { prefix: '/en', locale: 'en' },
-  { prefix: '/fr', locale: 'fr' },
-  { prefix: '/ar', locale: 'ar' },
-  { prefix: '/ru', locale: 'ru' },
-  { prefix: '/uk', locale: 'uk' },
-]
 
 /**
  * Keeps Radix primitives (Tabs, DropdownMenu, Select…) in sync with the

@@ -144,7 +144,7 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, onPosition, clas
   }, [isFile, src, lessonId])
 
   const status = isAxiosError(playback.error) ? playback.error.response?.status : undefined
-  // A session that ended is not "reserved for enrolled students" (C102): the
+  // A session that ended is not "reserved for enrolled students": the
   // reader is asked to sign in again, and comes back here.
   const signedOut = status === 401
   const isLocked = status === 403
@@ -216,7 +216,7 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, onPosition, clas
                 applyRate()
                 applyCaptions()
               }}
-              // Where it is, for the next visit (C103): while it plays or is
+              // Where it is, for the next visit: while it plays or is
               // moved, when it pauses (not the pause that comes with the end),
               // and from the start once it has been seen to the end.
               onTimeUpdate={(event) => report.current?.(event.currentTarget.currentTime, 'time')}

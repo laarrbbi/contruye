@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
+import type { Locale } from '@/i18n/locales'
 
 /** The three moments of the course: a day after the purchase, the first milestone, the end. */
 export const OFFER_STAGES = ['after_purchase', 'milestone', 'course_end'] as const
@@ -44,9 +45,8 @@ export function useOfferEvent() {
 }
 
 /** The fields the admin writes, one set per supported locale. */
-export type OfferLocale = 'es' | 'en' | 'fr' | 'ar' | 'ru' | 'uk'
 type LocalizedFields = {
-  [K in `${'title' | 'body' | 'cta_label'}_${OfferLocale}`]: string | null
+  [K in `${'title' | 'body' | 'cta_label'}_${Locale}`]: string | null
 }
 
 export interface AdminOfferPayload extends LocalizedFields {

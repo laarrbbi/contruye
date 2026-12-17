@@ -103,7 +103,7 @@ it('computes the net/IVA breakdown from IVA-inclusive amounts, exactly', functio
         ->and($data['number'])->toBe('FAC-'.now()->year.'-00001');
 });
 
-it('prints a base whose IVA is the rate applied to it, on one line or many (C69)', function () {
+it('prints a base whose IVA is the rate applied to it, on one line or many', function () {
     $builder = new InvoiceBuilder;
     $checked = 0;
 
@@ -388,7 +388,7 @@ it('dates an invoice by the Madrid calendar, not UTC', function () {
     $this->travelBack();
 });
 
-it('prints the day the order was paid in Madrid, not the UTC day (C89)', function (string $paidAtUtc, string $madridDay) {
+it('prints the day the order was paid in Madrid, not the UTC day', function (string $paidAtUtc, string $madridDay) {
     $admin = User::factory()->create(['role' => 'admin']);
     $order = paidModulesOrder(User::factory()->create());
     $order->forceFill(['paid_at' => CarbonImmutable::parse($paidAtUtc, 'UTC')])->save();
@@ -413,7 +413,7 @@ it('prints the day the order was paid in Madrid, not the UTC day (C89)', functio
     'midday' => ['2026-12-15 11:00:00', '2026-12-15'],
 ]);
 
-it('names Financials, the extra, by its title: it has no module number (C137)', function () {
+it('names Financials, the extra, by its title: it has no module number', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $student = User::factory()->create();
     $course = Course::factory()->create(['status' => 'published', 'price_eur' => 490, 'title_es' => 'CONSTRUYE']);

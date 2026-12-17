@@ -31,6 +31,7 @@ import {
 import { useUser } from '@/api/auth'
 import { useToggleChecklistItem } from '@/api/checklists'
 import { apiErrorMessage } from '@/api/orders'
+import { refusal } from '@/lib/refusal'
 import { lessonsOf, piecesAt, stands, useWorldModule, useWorldOverview } from '@/api/world'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -40,7 +41,7 @@ import { VideoPlayer } from '@/components/player/VideoPlayer'
 import { ProtectedArea } from '@/components/protection/ProtectedArea'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { readFlag, readMemory, writeFlag, writeMemory } from '@/components/world3d/hud/memory'
+import { readFlag, readMemory, resumeStep, writeFlag, writeMemory } from '@/components/world3d/hud/memory'
 import { HowItWorks, ModuleEndPanel, ModuleSoonPanel, ModuleStartPanel } from '@/components/world3d/hud/ModulePanels'
 import { StepPanel } from '@/components/world3d/hud/StepPanel'
 import { ModuleList, ModuleStrip, StepDots, StepList } from '@/components/world3d/hud/Timelines'
@@ -158,6 +159,9 @@ export function World3DPage() {
   const [under, setUnder] = useState(0)
   const [head, setHead] = useState(0)
   const [checked, setChecked] = useState<Record<number, boolean>>({})
+  // Ticks on their way to the server, and why the last one did not get there.
+  const [saving, setSaving] = useState<ReadonlySet<number>>(() => new Set())
+  const [tickFailed, setTickFailed] = useState<string | null>(null)
   const [visited, setVisited] = useState<Set<number>>(() => new Set())
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -189,8 +193,7 @@ export function World3DPage() {
       setResumed(false)
       return
     }
-    // A stored step is trusted only if it is still in the lesson it was in (a new script renumbers).
-    const remembered = memory && memory.paso >= 1 && memory.paso <= total && steps[memory.paso - 1]?.lesson?.id === memory.lessonId ? memory.paso - 1 : null
+    const remembered = resumeStep(memory, steps)
     const lessonId = Number(params.get('leccion')) || null
     if (lessonId) {
       const first = steps.findIndex((s) => s.lesson?.id === lessonId)
@@ -453,10 +456,13 @@ export function World3DPage() {
     }
     const text = `${step.title}. ${plainText(step.quote_html)}`
     const advance = () => setStep(Math.min(indexRef.current + 1, total))
+    // The time it takes to read the step, when no voice reads it.
+    const reading = 4500 + Math.min(9000, text.length * 45)
     if (voiceOn) {
       let pending = 0
-      narration.speak(text, locale, () => {
-        if (playing) pending = window.setTimeout(advance, 900)
+      // After the voice, a breath; a voice that failed is not waited on, the step stays its reading time.
+      narration.speak(text, locale, (spoken) => {
+        if (playing) pending = window.setTimeout(advance, spoken ? 900 : reading)
       })
       return () => {
         window.clearTimeout(pending)
@@ -465,7 +471,7 @@ export function World3DPage() {
     }
     narration.stop()
     if (!playing) return
-    const id = window.setTimeout(advance, 4500 + Math.min(9000, text.length * 45))
+    const id = window.setTimeout(advance, reading)
     return () => window.clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, voiceOn, playing])
@@ -563,8 +569,26 @@ export function World3DPage() {
   }
   const onToggle = (itemId: number, value: boolean) => {
     setPlaying(false)
+    setTickFailed(null)
     setChecked((c) => ({ ...c, [itemId]: value }))
-    toggle.mutate({ itemId, checked: value })
+    setSaving((s) => new Set(s).add(itemId))
+    // Not saved: the box goes back to what it was and the panel says why, as the
+    // module's checklist does. It cannot be clicked again until the answer comes,
+    // so what it goes back to is what is stored. (One promise per click: the
+    // callbacks given to `mutate` are heard for the last call only.)
+    toggle
+      .mutateAsync({ itemId, checked: value })
+      .catch((error: unknown) => {
+        setChecked((c) => ({ ...c, [itemId]: !value }))
+        setTickFailed(apiErrorMessage(error) ?? t('checklist.saveFailed'))
+      })
+      .finally(() =>
+        setSaving((s) => {
+          const next = new Set(s)
+          next.delete(itemId)
+          return next
+        }),
+      )
   }
   const togglePlay = () => {
     if (!playing && (index < 0 || index >= total)) setStep(0)
@@ -591,18 +615,34 @@ export function World3DPage() {
   const trackName = trackKey ? t(`world3d.tracks.${trackKey}.name`) : null
   // At a script's end, the way to the module's other works.
   const otherWorks = tracks.length === 0 ? null : trackKey === null ? { label: t('world3d.seeOn', { name: t(`world3d.tracks.${tracks[0].key}.name`) }), onSelect: () => selectTrack(tracks[0].key) } : { label: t('world3d.seeOnCourse'), onSelect: () => selectTrack(null) }
-  const resumeAt = memoryNow && memoryNow.paso >= 1 && memoryNow.paso <= total ? memoryNow.paso - 1 : null
+  const resumeAt = resumeStep(memoryNow, steps)
 
   // ── What the step panel holds ──────────────────────────────────────────
+  // What the page needs did not come: said where it is seen at once (on a phone
+  // too, not in the closed sheet). The help on how to use the town, and the bar
+  // of its modules, wait for the town's modules.
+  const overviewFailed = overview.isError && !overview.data
+  const loadFailed = overviewFailed || (scripted && world.isError && !world.data)
   let panelContent: ReactNode = null
   if (!overview.data) {
-    // The town's modules did not load: said so, not an empty panel (C107).
+    // The town's modules did not load: said so, not an empty panel. Refused, the
+    // student is not in the course (the way to it); not there, said so; anything
+    // else failed on the way and can be tried again.
+    const refused = refusal(overview.error)
     panelContent = overview.isError ? (
       <div role="alert" className="space-y-3 p-5 text-sm">
-        <p>{apiErrorMessage(overview.error) ?? t('common.notLoaded')}</p>
-        <button type="button" onClick={() => void overview.refetch()} disabled={overview.isFetching} className="inline-flex min-h-10 items-center rounded-lg border px-3.5 font-semibold hover:bg-muted disabled:opacity-60">
-          {t('world3d.retry')}
-        </button>
+        <p>{refused === 403 ? t('player.notEnrolled') : (apiErrorMessage(overview.error) ?? t('common.notLoaded'))}</p>
+        {refused === 403 ? (
+          <Link to={`/cursos/${slug ?? ''}`} className="inline-flex min-h-10 items-center rounded-lg bg-[#006FFE] px-3.5 font-semibold text-white transition-colors hover:bg-[#005FE0]">
+            {t('player.goToCourse')}
+          </Link>
+        ) : (
+          refused === undefined && (
+            <button type="button" onClick={() => void overview.refetch()} disabled={overview.isFetching} className="inline-flex min-h-10 items-center rounded-lg border px-3.5 font-semibold hover:bg-muted disabled:opacity-60">
+              {t('world3d.retry')}
+            </button>
+          )
+        )}
       </div>
     ) : (
       <p className="p-5 text-sm text-muted-foreground">{t('world3d.loading')}</p>
@@ -621,12 +661,15 @@ export function World3DPage() {
         />
       )
     } else if (world.isError) {
+      // A refusal (the module is no longer the student's) is said, not tried again.
       panelContent = (
         <div role="alert" className="space-y-3 p-5 text-sm">
           <p>{apiErrorMessage(world.error) ?? t('common.error')}</p>
-          <button type="button" onClick={() => void world.refetch()} className="inline-flex min-h-10 items-center rounded-lg border px-3.5 font-semibold hover:bg-muted">
-            {t('world3d.retry')}
-          </button>
+          {refusal(world.error) === undefined && (
+            <button type="button" onClick={() => void world.refetch()} disabled={world.isFetching} className="inline-flex min-h-10 items-center rounded-lg border px-3.5 font-semibold hover:bg-muted disabled:opacity-60">
+              {t('world3d.retry')}
+            </button>
+          )}
         </div>
       )
     } else if (!world.data) {
@@ -643,6 +686,8 @@ export function World3DPage() {
           placeName={placeName(step.place)}
           province={world.data.province}
           checked={checked}
+          saving={saving}
+          checklistFailed={tickFailed}
           checklistDone={ticked}
           checklistTotal={world.data.checklist_total}
           onToggle={onToggle}
@@ -720,9 +765,12 @@ export function World3DPage() {
           {voiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
         </ToolButton>
       )}
-      <ToolButton label={t('world3d.howTitle')} onClick={() => setHowOpen(true)}>
-        <CircleHelp className="h-5 w-5" />
-      </ToolButton>
+      {/* The help tells the steps and the modules: without the course, there is nothing it explains. */}
+      {overview.data && (
+        <ToolButton label={t('world3d.howTitle')} onClick={() => setHowOpen(true)}>
+          <CircleHelp className="h-5 w-5" />
+        </ToolButton>
+      )}
     </>
   )
 
@@ -944,47 +992,47 @@ export function World3DPage() {
           )}
 
           {/* ── Bottom: the module's steps, the twelve modules ── */}
-          <div ref={bar} className={cn(CARD, 'pointer-events-auto absolute inset-x-4 bottom-4 z-10 px-4 py-3')}>
-            {world.data && tour === null && total > 0 && (
-              <div className="flex items-end gap-4">
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <IconButton label={t('world3d.previous')} onClick={() => setStep(Math.max(index - 1, -1))}>
-                    <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" />
-                  </IconButton>
-                  <button
-                    type="button"
-                    onClick={togglePlay}
-                    aria-pressed={playing}
-                    title={t('world3d.playHint')}
-                    className={cn(
-                      'inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-bold transition-colors active:scale-95',
-                      playing ? 'border-[#006FFE] bg-[#006FFE]/10 text-[#006FFE]' : 'border-[#006FFE]/40 bg-white text-[#006FFE] hover:bg-[#006FFE]/[0.06]',
-                    )}
-                  >
-                    {playing ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
-                    {playLabel}
-                  </button>
-                  <IconButton label={t('world3d.next')} onClick={() => setStep(Math.min(index + 1, total))}>
-                    <ChevronRight className="h-5 w-5 rtl:-scale-x-100" />
-                  </IconButton>
+          {overview.data && (
+            <div ref={bar} className={cn(CARD, 'pointer-events-auto absolute inset-x-4 bottom-4 z-10 px-4 py-3')}>
+              {world.data && tour === null && total > 0 && (
+                <div className="flex items-end gap-4">
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <IconButton label={t('world3d.previous')} onClick={() => setStep(Math.max(index - 1, -1))}>
+                      <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" />
+                    </IconButton>
+                    <button
+                      type="button"
+                      onClick={togglePlay}
+                      aria-pressed={playing}
+                      title={t('world3d.playHint')}
+                      className={cn(
+                        'inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-sm font-bold transition-colors active:scale-95',
+                        playing ? 'border-[#006FFE] bg-[#006FFE]/10 text-[#006FFE]' : 'border-[#006FFE]/40 bg-white text-[#006FFE] hover:bg-[#006FFE]/[0.06]',
+                      )}
+                    >
+                      {playing ? <Pause className="h-4 w-4" aria-hidden /> : <Play className="h-4 w-4" aria-hidden />}
+                      {playLabel}
+                    </button>
+                    <IconButton label={t('world3d.next')} onClick={() => setStep(Math.min(index + 1, total))}>
+                      <ChevronRight className="h-5 w-5 rtl:-scale-x-100" />
+                    </IconButton>
+                  </div>
+                  <div className="min-w-0 flex-1 overflow-x-auto overscroll-contain pb-0.5 [scrollbar-width:thin]">
+                    <StepDots steps={steps} index={index} visited={visited} onSelect={setStep} />
+                  </div>
+                  <TourButton touring={false} onClick={startTour} />
                 </div>
-                <div className="min-w-0 flex-1 overflow-x-auto overscroll-contain pb-0.5 [scrollbar-width:thin]">
-                  <StepDots steps={steps} index={index} visited={visited} onSelect={setStep} />
+              )}
+              {(!world.data || tour !== null || total === 0) && (
+                <div className="mb-2.5 flex justify-end">
+                  <TourButton touring={tour !== null} onClick={startTour} />
                 </div>
-                {overview.data && <TourButton touring={false} onClick={startTour} />}
-              </div>
-            )}
-            {(!world.data || tour !== null || total === 0) && overview.data && (
-              <div className="mb-2.5 flex justify-end">
-                <TourButton touring={tour !== null} onClick={startTour} />
-              </div>
-            )}
-            {overview.data && (
+              )}
               <div className={cn(world.data && tour === null && total > 0 && 'mt-3 border-t border-foreground/[0.08] pt-3')}>
                 <ModuleStrip overview={overview.data} currentNumber={tour !== null ? (tourModule?.number ?? 0) : (moduleRow?.number ?? 0)} onSelect={selectModule} />
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -1045,6 +1093,8 @@ export function World3DPage() {
                 <p className="min-w-0 flex-1 text-sm font-semibold leading-snug">{tourModule?.phase?.outcome ?? t('world3d.tourStart')}</p>
                 <TourButton touring onClick={startTour} />
               </div>
+            ) : loadFailed ? (
+              panelContent
             ) : (
               <>
                 {sheetOpen ? (
@@ -1181,7 +1231,7 @@ export function World3DPage() {
 
       <ProvinceWelcome auto={false} forceOpen={provinceOpen} onClose={() => setProvinceOpen(false)} />
 
-      <Dialog open={howOpen && ready && !failed} onOpenChange={(open) => !open && closeHow()}>
+      <Dialog open={howOpen && ready && !failed && overview.data !== undefined} onOpenChange={(open) => !open && closeHow()}>
         <DialogContent className="max-w-md border-0 bg-transparent p-0 text-white shadow-none">
           <DialogTitle className="sr-only">{t('world3d.howTitle')}</DialogTitle>
           <HowItWorks onDone={closeHow} phone={!wide} className="rounded-2xl p-5" />

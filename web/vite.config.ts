@@ -27,7 +27,6 @@ export default defineConfig({
             '@tanstack/react-query',
             'i18next',
             'react-i18next',
-            'i18next-browser-languagedetector',
             'axios',
           ],
         },

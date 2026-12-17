@@ -35,7 +35,7 @@ export function CheckoutSuccessPage() {
 
   // A poll that fails keeps the order's status on screen (the next one may
   // succeed); only an order never read is an error, and one that can be asked
-  // again unless the server said it is not there (C107).
+  // again unless the server said it is not there.
   if (!validId || (isError && !order)) {
     const notThere = !validId || refusal(error) !== undefined
     return (

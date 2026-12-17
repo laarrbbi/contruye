@@ -126,7 +126,7 @@ export function PlayerPage() {
   }
 
   // Only an outline that never loaded is an error page: a reload that fails
-  // keeps the lesson on screen. Anything but a refusal can be tried again (C107).
+  // keeps the lesson on screen. Anything but a refusal can be tried again.
   if (!data) {
     const notEnrolled = refusal(error) !== undefined
     return (

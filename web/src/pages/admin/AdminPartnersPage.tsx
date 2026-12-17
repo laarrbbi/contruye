@@ -34,6 +34,7 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import type { Locale } from '@/i18n/locales'
 import { applyServerErrors, useDebouncedValue } from './lib'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+import { formatNumber } from '@/lib/utils'
 import { LanguageTabs } from './LanguageTabs'
 import { localizedKeys, localizedPayload, localizedValues } from './languages'
 
@@ -254,7 +255,7 @@ function PartnerFormDialog({
 }
 
 export function AdminPartnersPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [search, setSearch] = useState('')
   const [provinceFilter, setProvinceFilter] = useState<string>(ALL)
   const debouncedSearch = useDebouncedValue(search)
@@ -432,7 +433,11 @@ export function AdminPartnersPage() {
 
       <ConfirmDeleteDialog
         open={deleteTarget !== null}
-        description={t('admin.partners.deleteConfirm', { name: deleteTarget?.name ?? '' })}
+        description={
+          deleteTarget && deleteTarget.modules_count > 0
+            ? t('admin.partners.deleteConfirmModules', { name: deleteTarget.name, modules: formatNumber(deleteTarget.modules_count, i18n.language) })
+            : t('admin.partners.deleteConfirm', { name: deleteTarget?.name ?? '' })
+        }
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => (deleteTarget ? deletePartner.mutateAsync(deleteTarget.id) : Promise.resolve())}
       />

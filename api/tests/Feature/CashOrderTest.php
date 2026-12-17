@@ -128,7 +128,7 @@ it('shows a per-module buyer as one course, measured over what they own', functi
         ->and($enrollments[0]['total_lessons'])->toBe(4);
 });
 
-it('records only the amount the admin confirmed: a price that changed comes back to confirm (C110)', function () {
+it('records only the amount the admin confirmed: a price that changed comes back to confirm', function () {
     $student = User::factory()->create();
     $course = paidModulesOrder(User::factory()->create())->course; // full access 490 €
     $admin = User::factory()->admin()->create();

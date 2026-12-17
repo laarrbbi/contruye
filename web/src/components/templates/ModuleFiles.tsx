@@ -25,7 +25,7 @@ export function ModuleFiles({ slug, files }: { slug: string; files: CourseFile[]
             <FileSpreadsheet className="h-4 w-4 shrink-0 text-primary" />
             <span className="min-w-0 flex-1">
               <span className="block font-medium">{t(`documents.files.${file.key}`)}</span>
-              <span className="block truncate text-xs text-muted-foreground" dir="ltr">
+              <span className="block truncate text-xs text-muted-foreground rtl:text-end" dir="ltr">
                 {file.name}
               </span>
             </span>

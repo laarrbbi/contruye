@@ -10,6 +10,8 @@ import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatNumber } from '@/lib/utils'
 import { useDebouncedValue } from './lib'
+import { useClampedPage } from '@/hooks/useClampedPage'
+import { LoadFailed } from '@/components/LoadFailed'
 
 const selectClass = 'h-10 rounded-md border border-input bg-background px-3 text-sm'
 
@@ -33,7 +35,8 @@ export function AdminCompaniesPage() {
   }, [q, category, province, visible])
 
   const filters: AdminCompanyFilters = { q, category, province, visible, page }
-  const { data, isFetching, isPlaceholderData } = useAdminCompanies(filters)
+  const { data, isFetching, isPlaceholderData, isError, error, refetch } = useAdminCompanies(filters)
+  useClampedPage(page, setPage, data?.meta.last_page)
   const { data: provinces } = useProvinces()
   const setOne = useSetCompanyVisibility()
   const bulk = useBulkCompanyVisibility()
@@ -54,6 +57,12 @@ export function AdminCompaniesPage() {
         onError: (error) => setNotice({ text: apiErrorMessage(error) ?? t('common.error'), failed: true }),
       },
     )
+  }
+
+  // One request per switch: a refusal says so (the switch stays as it was), whichever row came last.
+  const setVisibility = (id: number, is_visible: boolean) => {
+    setNotice(null)
+    setOne.mutateAsync({ id, is_visible }).catch((failure: unknown) => setNotice({ text: apiErrorMessage(failure) ?? t('common.error'), failed: true }))
   }
 
   return (
@@ -93,11 +102,15 @@ export function AdminCompaniesPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
-        <p className="text-sm">
-          {data
-            ? t('admin.companies.summary', { total: formatNumber(data.meta.total, i18n.language), visible: formatNumber(data.meta.visible, i18n.language) })
-            : t('common.loading')}
-        </p>
+        {!data && isError ? (
+          <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
+        ) : (
+          <p className="text-sm">
+            {data
+              ? t('admin.companies.summary', { total: formatNumber(data.meta.total, i18n.language), visible: formatNumber(data.meta.visible, i18n.language) })
+              : t('common.loading')}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" disabled={!listIsCurrent || !data?.meta.total || bulk.isPending} onClick={() => applyAll(true)}>
             <Eye className="h-4 w-4" /> {t('admin.companies.showAll')}
@@ -131,23 +144,27 @@ export function AdminCompaniesPage() {
                 <TableCell>
                   <Switch
                     checked={c.is_visible}
-                    onCheckedChange={(next) => setOne.mutate({ id: c.id, is_visible: next })}
+                    onCheckedChange={(next) => setVisibility(c.id, next)}
                     aria-label={t(c.is_visible ? 'admin.companies.hideOne' : 'admin.companies.showOne', { name: c.name })}
                   />
                 </TableCell>
                 <TableCell className="font-medium">
                   <bdi>{c.name}</bdi>
-                  {c.tax_id && <span className="block text-xs text-muted-foreground" dir="ltr">{c.tax_id}</span>}
+                  {c.tax_id && (
+                    <span className="block text-xs text-muted-foreground">
+                      <span dir="ltr">{c.tax_id}</span>
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell className="text-sm">
                   {t(`directory.category.${c.category}`)}
                   {c.activity_code && <span className="block text-xs text-muted-foreground">CNAE {c.activity_code}</span>}
                 </TableCell>
                 <TableCell className="text-sm">{[c.city, c.province].filter(Boolean).join(' · ')}</TableCell>
-                <TableCell className="text-sm" dir="ltr">
-                  {c.phone}
+                <TableCell className="text-sm">
+                  <span dir="ltr">{c.phone}</span>
                   {c.website && (
-                    <a href={c.website} target="_blank" rel="noopener noreferrer" className="block truncate text-xs text-primary hover:underline">
+                    <a href={c.website} target="_blank" rel="noopener noreferrer" dir="ltr" className="block truncate text-xs text-primary hover:underline rtl:text-end">
                       {c.website.replace(/^https?:\/\//, '')}
                     </a>
                   )}

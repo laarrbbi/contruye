@@ -115,7 +115,7 @@ export function CourseDocumentPage() {
   if (learn.isLoading || document.isLoading) return <PlayerSkeleton />
 
   // Only a page that never loaded is an error page; a refusal says what it
-  // is, anything else can be tried again (C107).
+  // is, anything else can be tried again.
   if (!learn.data || !document.data) {
     const refused = refusal(learn.error, document.error)
     const title = refusal(learn.error)

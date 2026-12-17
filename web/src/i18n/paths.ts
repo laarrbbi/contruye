@@ -1,4 +1,5 @@
-import type { Locale } from './locales'
+// With its extension, so that Node's test runner can load this file too (`npm test`).
+import { LOCALES, type Locale } from './locales.ts'
 
 /**
  * One URL per language for the public pages, the ones search engines index:
@@ -8,11 +9,16 @@ import type { Locale } from './locales'
  */
 const PUBLIC_PAGE = /^\/(?:cursos(?:\/[^/]+)?|calculadora-precio-solar|noticias(?:\/[^/]+)?|data-centers|nicolas-ia)?\/?$/
 
+/** Every language but Spanish, the one at the root: each under its code. */
+type PrefixedLocale = Exclude<Locale, 'es'>
+const PREFIXED = LOCALES.filter((locale): locale is PrefixedLocale => locale !== 'es')
+const LOCALE_PREFIX = new RegExp(`^/(${PREFIXED.join('|')})(?=/|$)(.*)$`)
+
 /** '/en/cursos' → { locale: 'en', path: '/cursos' }; '/login' → { locale: null, path: '/login' }. */
-export function splitLocalePath(pathname: string): { locale: Exclude<Locale, 'es'> | null; path: string } {
-  const match = /^\/(en|fr|ar|ru|uk)(?=\/|$)(.*)$/.exec(pathname)
+export function splitLocalePath(pathname: string): { locale: PrefixedLocale | null; path: string } {
+  const match = LOCALE_PREFIX.exec(pathname)
   if (!match) return { locale: null, path: pathname }
-  return { locale: match[1] as Exclude<Locale, 'es'>, path: match[2] || '/' }
+  return { locale: match[1] as PrefixedLocale, path: match[2] || '/' }
 }
 
 export function isPublicPage(path: string): boolean {
@@ -22,6 +28,12 @@ export function isPublicPage(path: string): boolean {
 export function localizedPath(path: string, locale: Locale): string {
   return locale === 'es' ? path : `/${locale}${path === '/' ? '' : path}`
 }
+
+/** Where each language's public pages start, for the router: '/', '/en', '/fr'… */
+export const PUBLIC_LOCALES: readonly { prefix: string; locale: Locale }[] = LOCALES.map((locale) => ({
+  prefix: localizedPath('/', locale),
+  locale,
+}))
 
 /** The solar calculator's page (the server renders it too: SeoPageController::SOLAR_PATH). */
 export const SOLAR_CALCULATOR_PATH = '/calculadora-precio-solar'

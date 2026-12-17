@@ -89,7 +89,7 @@ it('deletes a coupon', function () {
     $this->assertDatabaseMissing('coupons', ['id' => $coupon->id]);
 });
 
-it('keeps a coupon valid for the whole of its last day in Madrid (C87)', function () {
+it('keeps a coupon valid for the whole of its last day in Madrid', function () {
     $admin = User::factory()->admin()->create();
     $this->travelTo(CarbonImmutable::parse('2026-12-01 10:00:00', 'UTC'));
 
@@ -122,7 +122,7 @@ it('keeps a coupon valid for the whole of its last day in Madrid (C87)', functio
     $this->travelBack();
 });
 
-it('reads the last days stored as UTC midnights as whole days in Madrid (C87)', function () {
+it('reads the last days stored as UTC midnights as whole days in Madrid', function () {
     $typed = Coupon::factory()->create(['expires_at' => '2026-12-31 00:00:00']);
     $summer = Coupon::factory()->create(['expires_at' => '2026-07-31 00:00:00']);
     $instant = Coupon::factory()->create(['expires_at' => '2026-11-15 10:30:00']);

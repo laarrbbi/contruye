@@ -70,25 +70,3 @@ export function storeyY(index: number, p: number, gap: number): number {
 export function modelTop(p: number, gap: number): number {
   return storeyY(STOREYS - 1, p, gap) + STOREY_H
 }
-
-/** How visible each piece of text is, and which way it is leaving. */
-export function introPresence(p: number): number {
-  return 1 - clamp01((p - 0.012) / (INTRO_END - 0.022))
-}
-
-export function stepPresence(index: number, p: number): { opacity: number; shift: number } {
-  const t = local(index, p)
-  const entering = clamp01(t / 0.16)
-  // The last step hands over to the closing line, like every other.
-  const leaving = clamp01((t - 0.86) / 0.14)
-  return { opacity: entering * (1 - leaving), shift: (1 - entering) * 1 - leaving * 1 }
-}
-
-export function outroPresence(p: number): number {
-  return clamp01((p - STEPS_END - 0.005) / 0.03)
-}
-
-/** Where to scroll to read a given step: past its entrance, storey landed. */
-export function progressForStep(index: number): number {
-  return INTRO_END + (index + 0.62) * STEP_SPAN
-}

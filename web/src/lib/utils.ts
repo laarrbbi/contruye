@@ -63,11 +63,6 @@ export function formatDuration(seconds: number, t: TFunction): string | null {
   return t('common.durationM', { m })
 }
 
-/** Total runtime of a course, or null while nothing has been filmed. */
-export function formatTotalDuration(totalSeconds: number | null | undefined, t: TFunction) {
-  return formatDuration(totalSeconds ?? 0, t)
-}
-
 /**
  * `ltr` for a text with no right-to-left letters in it ("m²/€", "IVA 21 %",
  * "DB SI"), so a formula or a unit reads in its own order inside an Arabic

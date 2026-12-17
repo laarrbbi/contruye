@@ -1,14 +1,15 @@
 import { Fragment, useRef, type PointerEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import type { HeroCta } from '@/components/landing/kit/cta'
 import { cn } from '@/lib/utils'
 import { useVu, vars } from './tools'
 
 /**
  * The pieces every section of the redesigned sales page is made of
- * (docs/redesign-plan.md, 16): the amber button, the editorial link, a title
- * that arrives word by word, the shade of a tree on the paper.
+ * (docs/redesign-plan.md, 16): the amber button, a title that arrives word by
+ * word, the shade of a tree on the paper. The editorial link is a class,
+ * `lien-edito` (index.css), put on the link or button itself.
  */
 
 /**
@@ -66,16 +67,6 @@ export function BoutonOr({ cta, children, className }: { cta: Pick<HeroCta, 'to'
         </span>
       </Link>
     </span>
-  )
-}
-
-/** The second voice: underlined, with an arrow that points out of the page. */
-export function LienEdito({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
-  return (
-    <a href={href} className={cn('lien-edito', className)}>
-      {children}
-      <ArrowUpRight aria-hidden className="h-[1em] w-[1em] translate-y-[0.12em] rtl:-scale-x-100" strokeWidth={1.5} />
-    </a>
   )
 }
 

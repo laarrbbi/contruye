@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { parseLocaleNumber } from '@/lib/sheet'
+import { parseLocaleNumber, readWholeEuros } from '@/lib/sheet'
 import { ReferenceValuesCard } from './ReferenceValuesCard'
 import { formatDateTime } from './lib'
 import { cn, formatPercent } from '@/lib/utils'
@@ -68,8 +68,10 @@ function ExtraCard({ extra }: { extra: AdminTemplates['extra'] }) {
   const [enabled, setEnabled] = useState(extra.enabled)
   const [price, setPrice] = useState(extra.price_eur === null ? '' : String(extra.price_eur))
 
-  const parsed = price.trim() === '' ? null : Number(price)
-  const priceValid = parsed === null || (Number.isInteger(parsed) && parsed >= 1)
+  // Read as it is typed in Spain: «1.250» is 1 250 €, never 1,25.
+  const typed = price.trim() !== ''
+  const parsed = typed ? readWholeEuros(price) : null
+  const priceValid = !typed || (parsed !== null && parsed >= 1)
   const changed = enabled !== extra.enabled || parsed !== extra.price_eur
 
   return (
@@ -93,9 +95,11 @@ function ExtraCard({ extra }: { extra: AdminTemplates['extra'] }) {
             id="extra-price"
             className="w-36"
             inputMode="numeric"
+            dir="ltr"
             value={price}
             placeholder="[COMPLETAR]"
             aria-invalid={!priceValid}
+            aria-describedby={!priceValid ? 'extra-price-error' : undefined}
             onChange={(e) => setPrice(e.target.value)}
           />
         </div>
@@ -107,7 +111,13 @@ function ExtraCard({ extra }: { extra: AdminTemplates['extra'] }) {
           {t('admin.templates.save')}
         </Button>
       </div>
-      {enabled && parsed === null && <p className="text-sm text-destructive">{t('admin.templates.priceRequired')}</p>}
+      {!priceValid ? (
+        <p id="extra-price-error" className="text-sm text-destructive">
+          {t('admin.templates.priceInvalid')}
+        </p>
+      ) : (
+        enabled && parsed === null && <p className="text-sm text-destructive">{t('admin.templates.priceRequired')}</p>
+      )}
       {update.isError && <p className="text-sm text-destructive">{apiError(update.error) ?? t('common.error')}</p>}
     </section>
   )

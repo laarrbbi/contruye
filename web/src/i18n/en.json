@@ -89,6 +89,7 @@
     "confirm": "Confirm",
     "back": "Back",
     "close": "Close",
+    "listSeparator": ", ",
     "discard": {
       "title": "Close without saving?",
       "body": "What you have typed and not saved will be lost.",
@@ -439,7 +440,8 @@
       "next": "Next"
     },
     "form": {
-      "invalidNumber": "Invalid number"
+      "invalidNumber": "Invalid number",
+      "wholeEuros": "Enter an amount in whole euros, without cents: for example, 1250."
     },
     "languages": {
       "authored": "The original text, in Spanish: the other languages show it until they have their own.",
@@ -451,7 +453,7 @@
       "new": "New course",
       "empty": "No courses yet.",
       "manageContent": "Manage content",
-      "deleteConfirm": "Delete the course “{{title}}”? Its modules, lessons and enrolments will be deleted too. This cannot be undone.",
+      "deleteConfirm": "Delete the course “{{title}}”? Its modules ({{modules}}) and lessons ({{lessons}}) go with it, as do its quizzes and final exam, its documents, reviews and promotions. A course that has been sold cannot be deleted. This cannot be undone.",
       "table": {
         "title": "Title",
         "price": "Price (EUR)",
@@ -737,7 +739,8 @@
       "inactive": "Disabled",
       "searchPlaceholder": "Search by name or province…",
       "intro": "Providers recommended to students in the relevant modules. Their contact details are visible only in purchased modules.",
-      "deleteConfirm": "Delete the partner “{{name}}”?",
+      "deleteConfirm": "Delete the partner “{{name}}”? This cannot be undone.",
+      "deleteConfirmModules": "Delete the partner “{{name}}”? It will no longer be recommended in the modules where it appears ({{modules}}), and each module's note about it goes too. This cannot be undone.",
       "table": {
         "name": "Name",
         "category": "Category",
@@ -965,6 +968,7 @@
       "price": "Price (€, IVA included)",
       "save": "Save",
       "priceRequired": "To put it on sale, enter its price.",
+      "priceInvalid": "Enter the price in whole euros, from €1 up: for example, 1250.",
       "legalTitle": "Legal parameters",
       "reviewedBy": "Reviewed on {{date}} by {{name}}",
       "legalLead": "Every template of every student uses them, the professional one and the course's 5, the next time it is calculated. Values in %, from 0 to under 100.",

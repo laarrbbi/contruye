@@ -19,7 +19,11 @@ export function OrderStatusBadge({ status }: { status: OrderStatus }) {
   return <Badge variant={STATUS_VARIANT[status]}>{t(`admin.status.${status}`)}</Badge>
 }
 
-/** Mirrors Order::RECEIPT_REVIEW_HOURS: past this, a waiting receipt is flagged. */
+/**
+ * Order::RECEIPT_REVIEW_HOURS, the window the dashboard counts overdue receipts
+ * by. The orders list turns a receipt red by the browser's own clock, so it
+ * keeps the number too; ReceiptReviewAgeTest holds the two equal.
+ */
 export const RECEIPT_REVIEW_HOURS = 48
 
 /**

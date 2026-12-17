@@ -42,7 +42,7 @@ export function ModuleSectionPage() {
   usePageTitle(module ? `${t(`moduleSection.${section}`)} · ${moduleLabel(module, t)}` : undefined)
 
   if (learn.isLoading || !slug) return <PlayerSkeleton />
-  // The outline did not load: said so, never an endless skeleton (C107).
+  // The outline did not load: said so, never an endless skeleton.
   if (!data) {
     const refused = refusal(learn.error) !== undefined
     return (
@@ -69,7 +69,7 @@ export function ModuleSectionPage() {
   const where = blocks.filter((b) => b.type === 'overview' && b.role === 'where')
   const inProvince = blocks.filter((b) => b.type === 'section' && b.role === 'partners')
   const checklist = checklists.data?.modules.find((m) => m.id === module.id && !m.is_locked)
-  // A request that failed is not "this module has none" (C107).
+  // A request that failed is not "this module has none".
   const contentFailed = content.isError && !content.data ? (
     <LoadFailed error={content.error} onRetry={() => void content.refetch()} retrying={content.isFetching} />
   ) : null

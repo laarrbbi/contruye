@@ -101,6 +101,10 @@ export interface StepPanelProps {
   placeName: string
   province: string | null
   checked: Record<number, boolean>
+  /** Ticks on their way to the server: not clicked again until they arrive. */
+  saving: ReadonlySet<number>
+  /** Why the last tick was not saved (it went back), or null. */
+  checklistFailed: string | null
   checklistDone: number
   checklistTotal: number
   onToggle(itemId: number, value: boolean): void
@@ -140,6 +144,8 @@ export function StepPanel(props: StepPanelProps) {
     placeName,
     province,
     checked,
+    saving,
+    checklistFailed,
     checklistDone,
     checklistTotal,
     onToggle,
@@ -370,13 +376,18 @@ export function StepPanel(props: StepPanelProps) {
         {step.checklist.length > 0 && (
           <Section icon={ClipboardCheck} title={t('world3d.tasksThisStep')}>
             <p className="-mt-1.5 mb-1.5 text-xs font-semibold text-muted-foreground">{t('world3d.tasksInModule', { done: checklistDone, total: checklistTotal })}</p>
+            {checklistFailed && (
+              <p role="status" className="mb-1.5 text-xs font-medium text-destructive">
+                {checklistFailed}
+              </p>
+            )}
             <ul className="space-y-1">
               {step.checklist.map((item) => {
                 const isChecked = checked[item.id] ?? item.checked
                 return (
                   <li key={item.id}>
                     <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg px-2 py-2 text-sm hover:bg-muted">
-                      <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#006FFE]" checked={isChecked} onChange={(event) => onToggle(item.id, event.target.checked)} />
+                      <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#006FFE]" checked={isChecked} disabled={saving.has(item.id)} onChange={(event) => onToggle(item.id, event.target.checked)} />
                       <span
                         className={cn('md-inline leading-snug', isChecked && 'text-muted-foreground line-through')}
                         dangerouslySetInnerHTML={{

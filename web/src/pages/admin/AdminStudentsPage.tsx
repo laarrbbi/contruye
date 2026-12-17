@@ -22,38 +22,47 @@ import { formatPrice } from '@/lib/utils'
 import { formatDate, useDebouncedValue, useMethodLabel } from './lib'
 import { OrderStatusBadge } from './orderMeta'
 import { CashPaymentSection } from './CashPaymentSection'
+import { LoadFailed } from '@/components/LoadFailed'
 
 function StudentDetailDialog({
   studentId,
+  known,
   onOpenChange,
 }: {
   studentId: number | null
+  /** The list's row: its name and e-mail head the dialog before the rest has loaded, or if it does not. */
+  known: Pick<AdminStudentListItem, 'name' | 'email'> | null
   onOpenChange: (open: boolean) => void
 }) {
   const { t, i18n } = useTranslation()
   const methodLabel = useMethodLabel()
-  const { data: student, isLoading } = useAdminStudent(studentId)
+  const { data: student, isError, error, refetch, isFetching } = useAdminStudent(studentId)
 
   return (
     <Dialog open={studentId !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[85dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{student?.name ?? t('common.loading')}</DialogTitle>
-          <DialogDescription dir="ltr" className="text-start">
-            {student?.email}
+          <DialogTitle>{student?.name ?? known?.name ?? t('common.loading')}</DialogTitle>
+          {/* An address reads left to right; the line sits where the title does. */}
+          <DialogDescription>
+            <span dir="ltr">{student?.email ?? known?.email}</span>
           </DialogDescription>
         </DialogHeader>
 
-        {isLoading || !student ? (
-          <p className="py-8 text-center text-muted-foreground">{t('common.loading')}</p>
+        {!student ? (
+          isError ? (
+            <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} className="justify-center py-8" />
+          ) : (
+            <p className="py-8 text-center text-muted-foreground">{t('common.loading')}</p>
+          )
         ) : (
           <div className="space-y-6">
             {/* Contact */}
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <dt className="text-xs text-muted-foreground">{t('admin.students.detail.phone')}</dt>
-                <dd dir="ltr" className="text-start">
-                  {student.phone ?? '—'}
+                <dd>
+                  <span dir="ltr">{student.phone ?? '—'}</span>
                 </dd>
               </div>
               <div>
@@ -143,7 +152,7 @@ export function AdminStudentsPage() {
   const { t, i18n } = useTranslation()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [selected, setSelected] = useState<AdminStudentListItem | null>(null)
 
   const debouncedSearch = useDebouncedValue(search)
   const { data, isLoading, isError, isFetching } = useAdminStudents({
@@ -200,14 +209,14 @@ export function AdminStudentsPage() {
                   <TableRow
                     key={student.id}
                     className="cursor-pointer"
-                    onClick={() => setSelectedId(student.id)}
+                    onClick={() => setSelected(student)}
                   >
                     <TableCell className="font-medium">{student.name}</TableCell>
-                    <TableCell dir="ltr" className="text-start text-muted-foreground">
-                      {student.email}
+                    <TableCell className="text-muted-foreground">
+                      <span dir="ltr">{student.email}</span>
                     </TableCell>
-                    <TableCell dir="ltr" className="text-start text-muted-foreground">
-                      {student.phone ?? '—'}
+                    <TableCell className="text-muted-foreground">
+                      <span dir="ltr">{student.phone ?? '—'}</span>
                     </TableCell>
                     <TableCell className="text-center">
                       <Badge variant="secondary">{student.enrollments_count}</Badge>
@@ -251,7 +260,7 @@ export function AdminStudentsPage() {
         </>
       )}
 
-      <StudentDetailDialog studentId={selectedId} onOpenChange={(open) => !open && setSelectedId(null)} />
+      <StudentDetailDialog studentId={selected?.id ?? null} known={selected} onOpenChange={(open) => !open && setSelected(null)} />
     </div>
   )
 }

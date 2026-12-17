@@ -89,6 +89,7 @@
     "confirm": "Confirmar",
     "back": "Volver",
     "close": "Cerrar",
+    "listSeparator": ", ",
     "discard": {
       "title": "¿Cerrar sin guardar?",
       "body": "Lo que has escrito y no has guardado se perderá.",
@@ -439,7 +440,8 @@
       "next": "Siguiente"
     },
     "form": {
-      "invalidNumber": "Número no válido"
+      "invalidNumber": "Número no válido",
+      "wholeEuros": "Escribe un importe en euros enteros, sin céntimos: por ejemplo, 1.250."
     },
     "languages": {
       "authored": "El texto original, en español: los demás idiomas lo muestran mientras no tengan el suyo.",
@@ -451,7 +453,7 @@
       "new": "Nuevo curso",
       "empty": "Todavía no hay cursos.",
       "manageContent": "Gestionar el contenido",
-      "deleteConfirm": "¿Eliminar el curso «{{title}}»? También se eliminarán sus módulos, lecciones e inscripciones. Esta acción no se puede deshacer.",
+      "deleteConfirm": "¿Eliminar el curso «{{title}}»? Con él se eliminarán sus módulos ({{modules}}) y lecciones ({{lessons}}), sus quiz y su examen final, sus documentos, opiniones y promociones. Un curso vendido no se puede eliminar. Esta acción no se puede deshacer.",
       "table": {
         "title": "Título",
         "price": "Precio (EUR)",
@@ -737,7 +739,8 @@
       "inactive": "Desactivado",
       "searchPlaceholder": "Buscar por nombre o provincia…",
       "intro": "Profesionales recomendados a los alumnos en los módulos correspondientes. Sus datos de contacto solo se ven en los módulos comprados.",
-      "deleteConfirm": "¿Eliminar el colaborador «{{name}}»?",
+      "deleteConfirm": "¿Eliminar el colaborador «{{name}}»? Esta acción no se puede deshacer.",
+      "deleteConfirmModules": "¿Eliminar el colaborador «{{name}}»? Dejará de recomendarse en los módulos donde aparece ({{modules}}), con la nota de cada uno. Esta acción no se puede deshacer.",
       "table": {
         "name": "Nombre",
         "category": "Categoría",
@@ -965,6 +968,7 @@
       "price": "Precio (€, IVA incluido)",
       "save": "Guardar",
       "priceRequired": "Para ponerla a la venta, escribe su precio.",
+      "priceInvalid": "Escribe el precio en euros enteros, de 1 € en adelante: por ejemplo, 1.250.",
       "legalTitle": "Parámetros legales",
       "reviewedBy": "Revisados el {{date}} por {{name}}",
       "legalLead": "Los usan todas las plantillas de todos los alumnos, la profesional y las 5 del curso, en su próximo cálculo. Valores en %, de 0 a menos de 100.",

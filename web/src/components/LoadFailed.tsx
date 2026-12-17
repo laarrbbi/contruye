@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
  * Something a page needs did not load, said as such with a way to try again.
  * Read as "nothing here", a failed request told a student they had no
  * invoices, a module that it had no laws or tasks, a good link that it was
- * not valid; or the page stayed on its skeleton (C107). The server's message
+ * not valid; or the page stayed on its skeleton. The server's message
  * when it gave one (too many requests, a fault on its side), else the
  * connection.
  */

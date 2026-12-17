@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Circle } from 'lucide-react'
 import { useAdminAssistant, useAdminAssistantTraces, useGrantAssistantCredits } from '@/api/assistant'
 import { apiErrorMessage } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,8 +14,22 @@ import { cn, intlLocale } from '@/lib/utils'
 
 const ROUTES = ['small', 'medium', 'large', 'cache', 'blocked', 'refused', 'unavailable', 'pending', 'error'] as const
 
+/**
+ * A value read left to right (an amount, a version) inside a translated
+ * sentence, in its own isolate (U+2066…U+2069): the sentence keeps the
+ * page's direction, so an Arabic one reads in its order, and the value
+ * keeps its own. Forcing the whole sentence left to right scrambled it.
+ */
+function ltr(value: string | number) {
+  return `\u2066${value}\u2069`
+}
+
+/**
+ * In US dollars, the API's currency, isolated as every amount here: next to
+ * Arabic, «US$ 0.10» came out as «$US».
+ */
 function money(value: number, locale: string) {
-  return new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(value)
+  return ltr(new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'USD', maximumFractionDigits: 4 }).format(value))
 }
 
 function dateTime(iso: string | null, locale: string) {
@@ -81,15 +96,15 @@ export function AdminAssistantPage() {
                 <dt className="text-muted-foreground">{t(`admin.assistant.${tier}`, tier)}</dt>
                 <dd className="font-medium">
                   <span dir="ltr">{data.models[tier].id}</span> · {data.models[tier].effort} · {t('admin.assistant.creditsEach', { count: data.models[tier].credits })}
-                  <span className="block text-xs font-normal text-muted-foreground" dir="ltr">
+                  <span className="block text-xs font-normal text-muted-foreground">
                     {t('admin.assistant.pricePerMillion', { input: money(data.models[tier].price.input, i18n.language), output: money(data.models[tier].price.output, i18n.language) })}
                   </span>
                 </dd>
               </div>
             ))}
           </dl>
-          <p className="mt-4 text-xs text-muted-foreground" dir="ltr">
-            {t('admin.assistant.version', { prompt: data.prompt_version, index: data.index.version ?? '—' })}
+          <p className="mt-4 text-xs text-muted-foreground">
+            {t('admin.assistant.version', { prompt: ltr(data.prompt_version), index: ltr(data.index.version ?? '—') })}
           </p>
         </section>
       </div>
@@ -123,7 +138,7 @@ export function AdminAssistantPage() {
                     <TableCell>{t(`admin.assistant.routes.${row.route}`, row.route)}</TableCell>
                     <TableCell className="text-end tabular-nums">{row.count}</TableCell>
                     <TableCell className="text-end tabular-nums">{money(row.cost_usd, i18n.language)}</TableCell>
-                    <TableCell className="text-end tabular-nums" dir="ltr">
+                    <TableCell className="text-end tabular-nums">
                       {money(row.avg_cost_usd, i18n.language)}
                     </TableCell>
                     <TableCell className="text-end tabular-nums">
@@ -186,7 +201,13 @@ export function AdminAssistantPage() {
           </div>
         </div>
 
-        {!traces.data || traces.data.data.length === 0 ? (
+        {!traces.data ? (
+          traces.isError ? (
+            <LoadFailed error={traces.error} onRetry={() => void traces.refetch()} retrying={traces.isFetching} className="justify-center rounded-lg border border-dashed py-12" />
+          ) : (
+            <p className="py-12 text-center text-muted-foreground">{t('common.loading')}</p>
+          )
+        ) : traces.data.data.length === 0 ? (
           <div className="rounded-lg border border-dashed py-12 text-center text-muted-foreground">{t('admin.assistant.noTraces')}</div>
         ) : (
           <div className="rounded-lg border bg-card">
@@ -208,20 +229,28 @@ export function AdminAssistantPage() {
                 {traces.data.data.map((trace) => (
                   <TableRow key={trace.id}>
                     <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">{dateTime(trace.created_at, i18n.language)}</TableCell>
-                    <TableCell dir="ltr" className="text-start">{trace.user?.email ?? '—'}</TableCell>
+                    <TableCell>
+                      <span dir="ltr">{trace.user?.email ?? '—'}</span>
+                    </TableCell>
                     <TableCell>
                       {t(`admin.assistant.routes.${trace.route}`, trace.route)}
                       {trace.status !== 'ok' && <span className="block text-xs text-muted-foreground">{t(`admin.assistant.statuses.${trace.status}`, trace.status)}</span>}
                     </TableCell>
-                    <TableCell dir="ltr" className="text-start text-xs">{trace.model ?? '—'}</TableCell>
-                    <TableCell dir="ltr" className="text-start tabular-nums text-xs">
-                      {trace.tokens.input} / {trace.tokens.output} / {trace.tokens.cache_read}
+                    <TableCell className="text-xs">
+                      <span dir="ltr">{trace.model ?? '—'}</span>
+                    </TableCell>
+                    <TableCell className="tabular-nums text-xs">
+                      <span dir="ltr">
+                        {trace.tokens.input} / {trace.tokens.output} / {trace.tokens.cache_read}
+                      </span>
                     </TableCell>
                     <TableCell className="tabular-nums">{money(trace.cost_usd, i18n.language)}</TableCell>
                     <TableCell className="tabular-nums">{trace.credits}</TableCell>
                     <TableCell className="tabular-nums">{(trace.latency_ms / 1000).toFixed(1)} s</TableCell>
-                    <TableCell dir="ltr" className="text-start text-xs text-muted-foreground">
-                      {[...(trace.error ? [trace.error] : []), ...trace.flags.filter((flag) => !flag.startsWith('route:')), ...trace.tools.map((tool) => tool.name)].join(', ') || '—'}
+                    <TableCell className="text-xs text-muted-foreground">
+                      <span dir="ltr">
+                        {[...(trace.error ? [trace.error] : []), ...trace.flags.filter((flag) => !flag.startsWith('route:')), ...trace.tools.map((tool) => tool.name)].join(', ') || '—'}
+                      </span>
                     </TableCell>
                   </TableRow>
                 ))}

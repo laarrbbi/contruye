@@ -89,6 +89,7 @@
     "confirm": "Confirmer",
     "back": "Retour",
     "close": "Fermer",
+    "listSeparator": ", ",
     "discard": {
       "title": "Fermer sans enregistrer ?",
       "body": "Ce que vous avez saisi sans l'enregistrer sera perdu.",
@@ -439,7 +440,8 @@
       "next": "Suivant"
     },
     "form": {
-      "invalidNumber": "Nombre invalide"
+      "invalidNumber": "Nombre invalide",
+      "wholeEuros": "Saisissez un montant en euros entiers, sans centimes : par exemple, 1250."
     },
     "languages": {
       "authored": "Le texte original, en espagnol : les autres langues l’affichent tant qu’elles n’ont pas le leur.",
@@ -451,7 +453,7 @@
       "new": "Nouveau cours",
       "empty": "Aucun cours pour l'instant.",
       "manageContent": "Gérer le contenu",
-      "deleteConfirm": "Supprimer le cours « {{title}} » ? Ses modules, leçons et inscriptions seront aussi supprimés. Cette action est irréversible.",
+      "deleteConfirm": "Supprimer le cours « {{title}} » ? Ses modules ({{modules}}) et leçons ({{lessons}}) seront supprimés avec lui, ainsi que ses quiz et son examen final, ses documents, avis et promotions. Un cours déjà vendu ne peut pas être supprimé. Cette action est irréversible.",
       "table": {
         "title": "Titre",
         "price": "Prix (EUR)",
@@ -737,7 +739,8 @@
       "inactive": "Désactivé",
       "searchPlaceholder": "Rechercher par nom ou province…",
       "intro": "Des professionnels recommandés aux élèves dans les modules correspondants. Leurs coordonnées ne sont visibles que dans les modules achetés.",
-      "deleteConfirm": "Supprimer le partenaire « {{name}} » ?",
+      "deleteConfirm": "Supprimer le partenaire « {{name}} » ? Cette action est irréversible.",
+      "deleteConfirmModules": "Supprimer le partenaire « {{name}} » ? Il ne sera plus recommandé dans les modules où il figure ({{modules}}), et la note de chaque module à son sujet disparaîtra aussi. Cette action est irréversible.",
       "table": {
         "name": "Nom",
         "category": "Catégorie",
@@ -965,6 +968,7 @@
       "price": "Prix (€, IVA comprise)",
       "save": "Enregistrer",
       "priceRequired": "Pour le mettre en vente, indiquez son prix.",
+      "priceInvalid": "Saisissez le prix en euros entiers, à partir de 1 € : par exemple, 1250.",
       "legalTitle": "Paramètres légaux",
       "reviewedBy": "Revus le {{date}} par {{name}}",
       "legalLead": "Tous les modèles de tous les élèves les utilisent, le professionnel et les 5 de la formation, à leur prochain calcul. Valeurs en %, de 0 à moins de 100.",

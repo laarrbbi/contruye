@@ -10,7 +10,7 @@ const HEARTBEAT_INTERVAL_MS = 30_000
 const PAUSE_SETTLE_MS = 1_000
 
 /**
- * Where the student is in a lesson's video, stored for the next visit (C103):
+ * Where the student is in a lesson's video, stored for the next visit:
  * the player's own position, every 30 s while it moves, when it pauses or
  * ends, and when the lesson or the page is left; nothing while it stands
  * still. `lessonId` null: nothing to follow (no video, locked, finished).

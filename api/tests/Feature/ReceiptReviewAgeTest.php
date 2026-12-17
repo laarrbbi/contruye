@@ -51,3 +51,11 @@ it('lists receipts to review oldest first, with how long each has waited', funct
     expect(array_column($rows, 'id'))->toBe([$oldest->id, $middle->id, $recent->id])
         ->and($rows[0]['receipt_uploaded_at'])->toBe($oldest->receipt_uploaded_at->toISOString());
 });
+
+it('turns a receipt red in the orders list after the same hours the dashboard counts', function () {
+    // The list measures the wait by the browser's clock, against its own copy of the number.
+    $source = (string) file_get_contents(base_path('../web/src/pages/admin/orderMeta.tsx'));
+
+    expect(preg_match('/export const RECEIPT_REVIEW_HOURS = (\d+)\b/', $source, $match))->toBe(1)
+        ->and((int) $match[1])->toBe(Order::RECEIPT_REVIEW_HOURS);
+});

@@ -9,7 +9,7 @@ use App\Models\OrderModule;
 use App\Models\User;
 
 /*
- * C68: a refund closes the access its order opened, and only that. What the
+ * A refund closes the access its order opened, and only that. What the
  * buyer paid for again in another order stays open; a new purchase opens again
  * what a refund closed; the owner records a refund given by hand.
  */

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
 import { Check, Mail } from 'lucide-react'
 import { useAdminCourses } from '@/api/admin'
-import { useAdminOffers, useUpdateOffer, type AdminOffer, type AdminOfferPayload, type OfferLocale, type StudentOffer } from '@/api/offers'
+import { useAdminOffers, useUpdateOffer, type AdminOffer, type AdminOfferPayload, type StudentOffer } from '@/api/offers'
 import { OfferCard } from '@/components/offers/OfferCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,8 +13,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { LOCALES, LOCALE_NAMES, isRtl } from '@/i18n/locales'
+import { LOCALES, LOCALE_NAMES, isRtl, type Locale } from '@/i18n/locales'
 import { cn } from '@/lib/utils'
+import { readWholeEuros } from '@/lib/sheet'
 
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm'
 
@@ -80,9 +81,14 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
   const update = useUpdateOffer()
   const [form, setForm] = useState<AdminOfferPayload>(() => payloadOf(offer))
   const [target, setTarget] = useState<'course' | 'url'>(offer.course_id ? 'course' : 'url')
-  const [tab, setTab] = useState<OfferLocale>('es')
+  const [tab, setTab] = useState<Locale>('es')
   const [errors, setErrors] = useState<string[]>([])
   const [saved, setSaved] = useState(false)
+  // The price as typed, read as it is written in Spain: «1.250» is 1 250 €. A number
+  // field read it as 1,25 (saved as 1 €) and «1,5» as 15.
+  const [priceText, setPriceText] = useState(offer.price_eur === null ? '' : String(offer.price_eur))
+  const price = priceText.trim() === '' ? null : readWholeEuros(priceText)
+  const priceInvalid = target === 'url' && priceText.trim() !== '' && price === null
   const id = `offer-${offer.stage}`
 
   const set = <K extends keyof AdminOfferPayload>(key: K, value: AdminOfferPayload[K]) => {
@@ -91,11 +97,12 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
   }
 
   const save = () => {
+    if (priceInvalid) return
     const payload: AdminOfferPayload = {
       ...form,
       course_id: target === 'course' ? form.course_id : null,
       url: target === 'url' ? form.url || null : null,
-      price_eur: target === 'url' ? form.price_eur : null,
+      price_eur: target === 'url' ? price : null,
     }
     update.mutate(
       { id: offer.id, payload },
@@ -123,7 +130,7 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
     lang: form[`title_${tab}`] ? tab : 'es',
     course: target === 'course' && course ? { slug: course.slug, title: course.title_es } : null,
     url: target === 'url' ? form.url : null,
-    price_eur: target === 'url' ? form.price_eur : null,
+    price_eur: target === 'url' ? price : null,
     closes_at: null,
   }
 
@@ -223,7 +230,23 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor={`${id}-price`}>{t('admin.offers.price')}</Label>
-                  <Input id={`${id}-price`} type="number" min={0} value={form.price_eur ?? ''} onChange={(e) => set('price_eur', hours(e.target.value))} />
+                  <Input
+                    id={`${id}-price`}
+                    inputMode="numeric"
+                    dir="ltr"
+                    value={priceText}
+                    aria-invalid={priceInvalid || undefined}
+                    aria-describedby={priceInvalid ? `${id}-price-error` : undefined}
+                    onChange={(e) => {
+                      setPriceText(e.target.value)
+                      setSaved(false)
+                    }}
+                  />
+                  {priceInvalid && (
+                    <p id={`${id}-price-error`} className="text-xs text-destructive">
+                      {t('admin.form.wholeEuros')}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -231,7 +254,7 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
 
           <fieldset className="space-y-3">
             <legend className="text-sm font-semibold">{t('admin.offers.text')}</legend>
-            <Tabs value={tab} onValueChange={(v) => setTab(v as OfferLocale)}>
+            <Tabs value={tab} onValueChange={(v) => setTab(v as Locale)}>
               <TabsList className="h-auto flex-wrap">
                 {LOCALES.map((locale) => (
                   <TabsTrigger key={locale} value={locale} className="gap-1.5">
@@ -285,7 +308,7 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
             </ul>
           )}
           <div className="flex items-center gap-3">
-            <Button onClick={save} disabled={update.isPending}>
+            <Button onClick={save} disabled={update.isPending || priceInvalid}>
               {t('common.save')}
             </Button>
             {saved && (

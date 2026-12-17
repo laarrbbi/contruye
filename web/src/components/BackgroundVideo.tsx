@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
-import { useReducedMotion } from '@/hooks/useReducedMotion'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { cn } from '@/lib/utils'
 
 // The building site, step by step: five real clips (Pexels, Pixabay) in one
@@ -40,7 +40,7 @@ export function BackgroundVideo({
   brightness?: number
 }) {
   const ref = useRef<HTMLVideoElement>(null)
-  const reduced = useReducedMotion()
+  const reduced = usePrefersReducedMotion()
   const visible = useMediaQuery(media ?? 'all')
   // Decorative footage must not compete with the price for a buyer on a
   // metered mobile plan. Only fetch it when the connection can
@@ -51,7 +51,7 @@ export function BackgroundVideo({
     if (c.saveData) return false
     return c.effectiveType === '4g' || c.effectiveType === undefined
   })()
-  const allowMotion = reduced === false && visible === true && affordable
+  const allowMotion = !reduced && visible === true && affordable
   // The first frame arrives whenever the network says so; cutting to it is
   // jarring against the scrim it replaces. Fade it in instead.
   const [ready, setReady] = useState(false)

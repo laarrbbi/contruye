@@ -90,7 +90,9 @@ export function AdminNewsletterPage() {
             <TableBody>
               {data.data.map((subscriber) => (
                 <TableRow key={subscriber.id}>
-                  <TableCell dir="ltr" className="text-start font-medium">{subscriber.email}</TableCell>
+                  <TableCell className="font-medium">
+                    <span dir="ltr">{subscriber.email}</span>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={VARIANT[subscriber.status]}>{t(`admin.newsletter.${subscriber.status}`)}</Badge>
                   </TableCell>

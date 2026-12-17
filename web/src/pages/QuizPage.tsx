@@ -45,7 +45,7 @@ function clock(seconds: number) {
  * attempt is graded (`lib/quiz`), and the sheet is sent on its own at 0:00,
  * again and again while the connection fails.
  *
- * A sheet that fails says why (C106): the server's message, or that it never
+ * A sheet that fails says why: the server's message, or that it never
  * arrived. One the server graded already (a lost response, another tab) shows
  * the grading the server has on record.
  */

@@ -22,7 +22,7 @@ export function ProtectedRoute({ requireAdmin = false }: { requireAdmin?: boolea
 
   // The session could not be checked (offline, a fault): not "signed out".
   // Sent to the sign-in page, a signed-in student was asked for a password
-  // they did not need (C102).
+  // they did not need.
   if (user === undefined && isError) {
     return <PageLoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
   }

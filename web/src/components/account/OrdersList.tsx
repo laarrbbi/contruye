@@ -79,7 +79,7 @@ export function OrdersList() {
 
   if (isLoading) return <p className="text-muted-foreground">{t('common.loading')}</p>
 
-  // Not "you have no orders": the list did not arrive (C107).
+  // Not "you have no orders": the list did not arrive.
   if (isError && !orders) return <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
 
   if (!orders?.length) {

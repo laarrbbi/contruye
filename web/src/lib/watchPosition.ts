@@ -1,5 +1,5 @@
 /**
- * Where a student is in a lesson's video, as the player says it (C103). The
+ * Where a student is in a lesson's video, as the player says it. The
  * page used to store how long it had been open: a video paused at 2:00 and
  * read beside for a quarter of an hour resumed at 17:00, a tab left open
  * resumed on the last frame, and a lesson with no video got positions too.

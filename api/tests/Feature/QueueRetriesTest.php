@@ -20,7 +20,7 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
 /*
  * A background job that meets a hiccup (the database restarting, the mail server not answering)
  * is tried again later instead of failing at once, and one that has used up its tries is said:
- * in the log, at error, and on the admin dashboard (C80). Stripe has its 200 by then and does not
+ * in the log, at error, and on the admin dashboard. Stripe has its 200 by then and does not
  * send the event again, so a failed payment event is a buyer who paid and has no access.
  *
  * The worker runs here as `queue:work` alone runs it (one try, no wait): the policy is each job's

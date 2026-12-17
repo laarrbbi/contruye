@@ -23,13 +23,15 @@ class StatsController extends Controller
         $monthStart = BusinessCalendar::startOfMonth();
 
         // In cents, net of what was given back from orders refunded in part
-        // (one refunded in full is no longer paid). Signed, and never below
-        // zero for an order: MySQL refuses an unsigned subtraction that goes
-        // negative, and one odd row would take the whole dashboard down.
+        // (one refunded in full is no longer paid). Never below zero for an
+        // order, and subtracted only when that stays above zero: MySQL refuses
+        // an unsigned subtraction that goes negative, and one odd row would
+        // take the whole dashboard down. A CASE rather than GREATEST, which
+        // SQLite, the preview's database, does not have.
         $revenueThisMonth = Order::query()
             ->where('status', 'paid')
             ->where('paid_at', '>=', $monthStart)
-            ->selectRaw('currency, SUM(GREATEST(CAST(amount AS SIGNED) * 100 - CAST(refunded_c AS SIGNED), 0)) as total')
+            ->selectRaw('currency, SUM(CASE WHEN amount * 100 > refunded_c THEN amount * 100 - refunded_c ELSE 0 END) as total')
             ->groupBy('currency')
             ->pluck('total', 'currency');
 

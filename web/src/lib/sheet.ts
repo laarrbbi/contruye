@@ -29,11 +29,6 @@ export function serialToDate(serial: number): Date {
   return new Date(Date.UTC(1899, 11, 30) + Math.round(serial) * 86_400_000)
 }
 
-export function dateToSerial(iso: string): number {
-  const [y, m, d] = iso.split('-').map(Number)
-  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86_400_000)
-}
-
 export function serialToIso(serial: number): string {
   return serialToDate(serial).toISOString().slice(0, 10)
 }
@@ -172,6 +167,17 @@ export function parseLocaleNumber(input: string, options: { grouped?: boolean } 
   const number = Number(plain)
   if (!Number.isFinite(number)) return null
   return negative && number !== 0 ? -number : number
+}
+
+/**
+ * A price in whole euros as it is typed in Spain: «1.250», «1250», «1.250,00»
+ * and «1.250 €» are 1 250 €. Cents, a negative or what is not a number is
+ * null, never rounded into another amount (a number field read «1.250» as
+ * 1,25 and «1,5» as 15).
+ */
+export function readWholeEuros(input: string): number | null {
+  const value = parseLocaleNumber(input, { grouped: true })
+  return value !== null && Number.isInteger(value) && value >= 0 ? value : null
 }
 
 /**

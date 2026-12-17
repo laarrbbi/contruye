@@ -98,7 +98,7 @@ export function LessonResources({
                     <span className="block font-medium" lang="es">
                       {link.name}
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground" dir="ltr">
+                    <span className="block truncate text-xs text-muted-foreground rtl:text-end" dir="ltr">
                       {host(link.url)}
                     </span>
                   </span>

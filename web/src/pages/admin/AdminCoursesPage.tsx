@@ -25,7 +25,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formatPrice } from '@/lib/utils'
+import { formatNumber, formatPrice } from '@/lib/utils'
+import { readWholeEuros } from '@/lib/sheet'
 import type { Locale } from '@/i18n/locales'
 import {
   useAdminCourses,
@@ -106,13 +107,16 @@ function CourseFormDialog({
 
   const onSubmit = (values: CourseFormValues) => {
     setGenericError(null)
+    // The field's own check refuses anything else: no price is ever guessed.
+    const price = readWholeEuros(values.price_eur)
+    if (price === null) return
     const files = course?.locales_from_files
     const payload: CoursePayload = {
       // Blank sends null: that language's visitors then read the Spanish.
       ...localizedPayload('title', values, files),
       ...localizedPayload('description', values, files),
       title_es: values.title_es.trim(),
-      price_eur: Number(values.price_eur),
+      price_eur: price,
       status: values.status,
     }
     const slug = values.slug.trim()
@@ -203,17 +207,15 @@ function CourseFormDialog({
 
           <div className="space-y-2">
             <Label htmlFor="course-price-eur">{t('admin.courses.form.priceEur')}</Label>
+            {/* Text, read as it is typed in Spain: a number field took «1.250» for 1,25 and «1,5» for 15. */}
             <Input
               id="course-price-eur"
-              type="number"
-              min="0"
-              step="1"
+              inputMode="numeric"
               dir="ltr"
               className="sm:max-w-[50%]"
               {...register('price_eur', {
                 required: t('validation.required'),
-                validate: (value) =>
-                  (value.trim() !== '' && Number(value) >= 0) || t('admin.form.invalidNumber'),
+                validate: (value) => readWholeEuros(value) !== null || t('admin.form.wholeEuros'),
               })}
             />
             {fieldError(errors.price_eur?.message)}
@@ -387,6 +389,8 @@ export function AdminCoursesPage() {
         open={deleteTarget !== null}
         description={t('admin.courses.deleteConfirm', {
           title: textIn(deleteTarget, 'title', i18n.language),
+          modules: formatNumber(deleteTarget?.modules_count ?? 0, i18n.language),
+          lessons: formatNumber(deleteTarget?.lessons_count ?? 0, i18n.language),
         })}
         onClose={() => setDeleteTarget(null)}
         onConfirm={() => (deleteTarget ? deleteCourse.mutateAsync(deleteTarget.id) : Promise.resolve())}

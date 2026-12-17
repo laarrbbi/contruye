@@ -26,6 +26,8 @@ import { StarRating } from '@/components/reviews/StarRating'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { formatDate } from './lib'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
+import { useClampedPage } from '@/hooks/useClampedPage'
+import { apiErrorMessage } from '@/api/orders'
 
 const ALL = 'all'
 const STATUSES: ReviewStatus[] = ['pending', 'approved', 'rejected']
@@ -46,8 +48,11 @@ function RejectDialog({
   const { t } = useTranslation()
   const moderate = useModerateReview()
   const [note, setNote] = useState('')
+  // Why the rejection did not go through: the dialog stays open with the note.
+  const [error, setError] = useState<string | null>(null)
   const { requestClose, prompt } = useDiscardGuard(note.trim() !== '', () => {
     setNote('')
+    setError(null)
     onOpenChange(false)
   })
 
@@ -73,6 +78,11 @@ function RejectDialog({
             value={note}
             onChange={(event) => setNote(event.target.value)}
           />
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={requestClose} disabled={moderate.isPending}>
@@ -83,6 +93,7 @@ function RejectDialog({
             disabled={moderate.isPending}
             onClick={() => {
               if (!review) return
+              setError(null)
               moderate.mutate(
                 { id: review.id, status: 'rejected', admin_note: note.trim() || null },
                 {
@@ -90,6 +101,7 @@ function RejectDialog({
                     setNote('')
                     onOpenChange(false)
                   },
+                  onError: (err) => setError(apiErrorMessage(err) ?? t('common.error')),
                 },
               )
             }}
@@ -119,6 +131,13 @@ export function AdminReviewsPage() {
 
   const reviews = data?.data ?? []
   const meta = data?.meta
+  // Why the last approval did not go through: the review stays where it was.
+  const [approveError, setApproveError] = useState<string | null>(null)
+  const approve = (id: number) => {
+    setApproveError(null)
+    moderate.mutate({ id, status: 'approved' }, { onError: (err) => setApproveError(apiErrorMessage(err) ?? t('common.error')) })
+  }
+  useClampedPage(page, setPage, meta?.last_page)
 
   return (
     <div className="space-y-6">
@@ -154,6 +173,11 @@ export function AdminReviewsPage() {
         <Info className="mt-0.5 h-4 w-4 shrink-0" />
         {t('admin.reviews.authorNote')}
       </p>
+      {approveError && (
+        <p role="alert" className="text-sm text-destructive">
+          {approveError}
+        </p>
+      )}
 
       {isLoading ? (
         <p className="py-12 text-center text-muted-foreground">{t('common.loading')}</p>
@@ -184,15 +208,15 @@ export function AdminReviewsPage() {
                   <TableRow key={review.id}>
                     <TableCell>
                       <div className="font-medium leading-tight">{review.user.name}</div>
-                      <div className="text-xs text-muted-foreground" dir="ltr">
-                        {review.user.email}
+                      <div className="text-xs text-muted-foreground">
+                        <span dir="ltr">{review.user.email}</span>
                       </div>
                     </TableCell>
                     <TableCell>
                       <StarRating value={review.rating} size="sm" />
                     </TableCell>
                     <TableCell className="max-w-sm">
-                      <p className="whitespace-pre-line text-sm leading-snug">{review.body ?? '—'}</p>
+                      <p className="bidi-auto whitespace-pre-line text-sm leading-snug">{review.body ?? '—'}</p>
                     </TableCell>
                     <TableCell>
                       <Badge variant={STATUS_VARIANT[review.status]}>
@@ -210,7 +234,7 @@ export function AdminReviewsPage() {
                             size="icon"
                             aria-label={t('admin.reviews.actions.approve')}
                             disabled={moderate.isPending}
-                            onClick={() => moderate.mutate({ id: review.id, status: 'approved' })}
+                            onClick={() => approve(review.id)}
                           >
                             <Check className="h-4 w-4 text-success" />
                           </Button>

@@ -82,8 +82,3 @@ export interface Enrollment {
   expires_at: string | null
   created_at: string
 }
-
-export interface ApiError {
-  message: string
-  errors?: Record<string, string[]>
-}

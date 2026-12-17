@@ -95,30 +95,6 @@ export function useScrollThrough<T extends HTMLElement>(onProgress: (p: number, 
 }
 
 /**
- * How far an element has come up the screen: 0 when its top is at the bottom
- * of the screen, 1 when it reaches the top.
- */
-export function useScrollEntry<T extends HTMLElement>(onProgress: (p: number, node: T) => void, active = true) {
-  const ref = useRef<T>(null)
-  const handler = useRef(onProgress)
-  handler.current = onProgress
-  useEffect(() => {
-    const node = ref.current
-    if (!node || !active) return
-    let last = -1
-    const measure = () => {
-      const p = clamp(1 - node.getBoundingClientRect().top / window.innerHeight)
-      if (p === last) return
-      last = p
-      handler.current(p, node)
-    }
-    measure()
-    return follow(measure)
-  }, [active])
-  return ref
-}
-
-/**
  * Marks an element `data-vu="true"` the first time it comes into view. Until
  * then its entrances (index.css: .mot, .entree, .trace, .masque) are held.
  */

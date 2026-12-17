@@ -370,7 +370,7 @@ export function Header() {
         </div>
       </div>
       {/* «Cerrar sesión» that did not reach the server: the session may still
-          be open on this computer, so it is said, not passed over (C102). */}
+          be open on this computer, so it is said, not passed over. */}
       {logout.isError && (
         <p role="alert" className="border-t border-destructive/30 bg-destructive/10 px-4 py-2 text-center text-sm text-destructive">
           {apiErrorMessage(logout.error) ?? t('nav.logoutFailed')}

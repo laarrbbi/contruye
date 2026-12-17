@@ -28,7 +28,7 @@ export function InvoicesSection() {
       {isLoading ? (
         <p className="text-sm text-foreground/60">{t('common.loading')}</p>
       ) : isError && !orders ? (
-        // Not "you have no invoices": the list did not arrive (C107).
+        // Not "you have no invoices": the list did not arrive.
         <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
       ) : invoices.length === 0 ? (
         <p className="text-sm text-foreground/60">{t('account.invoices.empty')}</p>
@@ -36,9 +36,11 @@ export function InvoicesSection() {
         <ul className="divide-y divide-foreground/10">
           {invoices.map(({ order, invoice }) => (
             <li key={invoice.number} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-4 first:pt-0 last:pb-0">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium tabular-nums" dir="ltr">
-                  {invoice.number}
+              {/* At least 12rem: on a phone the button takes the next line,
+                  rather than the number breaking at each hyphen. */}
+              <div className="min-w-[min(100%,12rem)] flex-1">
+                <p className="whitespace-nowrap font-medium tabular-nums">
+                  <span dir="ltr">{invoice.number}</span>
                 </p>
                 <p className="bidi-auto truncate text-sm text-foreground/60">
                   {date.format(new Date(invoice.issued_at))} ·{' '}

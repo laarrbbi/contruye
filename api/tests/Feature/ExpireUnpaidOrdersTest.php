@@ -6,7 +6,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 
 /*
- * C86: a transfer / Bizum order nobody pays closes after
+ * A transfer / Bizum order nobody pays closes after
  * Order::UNPAID_MANUAL_DAYS without a receipt and gives its coupon use back.
  */
 

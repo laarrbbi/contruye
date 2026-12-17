@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -59,6 +59,8 @@ import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { formatDate, useDebouncedValue, useMethodLabel } from './lib'
 import { InvoiceFormDialog, type InvoiceFormTarget } from './InvoiceFormDialog'
 import { OrderStatusBadge, ReceiptWaiting } from './orderMeta'
+import { useClampedPage } from '@/hooks/useClampedPage'
+import { LoadFailed } from '@/components/LoadFailed'
 
 // «En disputa» is not a status but filters like one: the dashboard's disputes tile lands on it.
 const STATUSES: OrderStatusFilter[] = ['pending', 'awaiting_review', 'paid', 'failed', 'refunded', 'disputed']
@@ -82,16 +84,15 @@ function OrderDetailDialog({
 }) {
   const { t, i18n } = useTranslation()
   const methodLabel = useMethodLabel()
-  const { data: order, isLoading } = useAdminOrder(orderId)
+  const { data: order, isError, error, refetch, isFetching } = useAdminOrder(orderId)
 
   const [invoiceTarget, setInvoiceTarget] = useState<InvoiceFormTarget | null>(null)
   const [refundTarget, setRefundTarget] = useState<AdminOrder | null>(null)
   const sendInvoice = useSendInvoice()
-  const [sendState, setSendState] = useState<'sent' | 'error' | null>(null)
-
-  // The dialog is mounted once for every order — the "sent" badge must not
-  // survive from one order to the next.
-  useEffect(() => setSendState(null), [orderId])
+  // What sending the invoice gave (sent, or the server's reason), for the order it was sent from:
+  // the dialog is mounted once for every order, and an answer can arrive after another one opened.
+  const [sendState, setSendState] = useState<{ order: number; error: string | null } | null>(null)
+  const sendShown = sendState !== null && sendState.order === orderId ? sendState : null
 
   return (
     <>
@@ -102,17 +103,23 @@ function OrderDetailDialog({
           <DialogDescription>{order?.course.title}</DialogDescription>
         </DialogHeader>
 
-        {isLoading || !order ? (
-          <p className="py-8 text-center text-muted-foreground">{t('common.loading')}</p>
+        {!order ? (
+          isError ? (
+            <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} className="justify-center py-8" />
+          ) : (
+            <p className="py-8 text-center text-muted-foreground">{t('common.loading')}</p>
+          )
         ) : (
           <div className="space-y-4 text-sm">
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
               <div className="col-span-2">
                 <dt className="text-xs text-muted-foreground">{t('admin.orders.table.customer')}</dt>
                 <dd className="font-medium">{order.user.name}</dd>
-                <dd dir="ltr" className="text-start text-muted-foreground">
-                  {order.user.email}
-                  {order.user.phone ? ` · ${order.user.phone}` : ''}
+                <dd className="text-muted-foreground">
+                  <span dir="ltr">
+                    {order.user.email}
+                    {order.user.phone ? ` · ${order.user.phone}` : ''}
+                  </span>
                 </dd>
               </div>
               <div>
@@ -140,8 +147,8 @@ function OrderDetailDialog({
               {order.discount_percent > 0 && (
                 <div>
                   <dt className="text-xs text-muted-foreground">{t('admin.orders.detail.discount')}</dt>
-                  <dd dir="ltr" className="text-start">
-                    -{order.discount_percent}%
+                  <dd>
+                    <span dir="ltr">-{order.discount_percent}%</span>
                   </dd>
                 </div>
               )}
@@ -200,7 +207,7 @@ function OrderDetailDialog({
             {order.admin_note && (
               <div>
                 <p className="text-xs text-muted-foreground">{t('admin.orders.detail.adminNote')}</p>
-                <p className="rounded-md bg-secondary/50 p-2">{order.admin_note}</p>
+                <p className="bidi-auto rounded-md bg-secondary/50 p-2">{order.admin_note}</p>
               </div>
             )}
 
@@ -232,11 +239,11 @@ function OrderDetailDialog({
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {sendState === 'sent' && (
-                        <span className="text-xs text-success">{t('admin.invoices.table.sent')}</span>
+                      {sendShown?.error === null && (
+                        <span role="status" className="text-xs text-success">{t('admin.invoices.table.sent')}</span>
                       )}
-                      {sendState === 'error' && (
-                        <span className="text-xs text-destructive">{t('common.error')}</span>
+                      {sendShown?.error && (
+                        <span role="alert" className="text-xs text-destructive">{sendShown.error}</span>
                       )}
                       <Button asChild variant="outline" size="sm">
                         <a href={order.invoice.pdf_url}>
@@ -250,8 +257,8 @@ function OrderDetailDialog({
                         disabled={sendInvoice.isPending}
                         onClick={() =>
                           sendInvoice.mutate(order.invoice!.id, {
-                            onSuccess: () => setSendState('sent'),
-                            onError: () => setSendState('error'),
+                            onSuccess: () => setSendState({ order: order.id, error: null }),
+                            onError: (err) => setSendState({ order: order.id, error: apiErrorMessage(err) ?? t('common.error') }),
                           })
                         }
                       >
@@ -500,6 +507,7 @@ export function AdminOrdersPage() {
 
   const orders = data?.data ?? []
   const meta = data?.meta
+  useClampedPage(page, setPage, meta?.last_page)
 
   const resetPage = () => setPage(1)
 
@@ -619,8 +627,8 @@ export function AdminOrdersPage() {
                   >
                     <TableCell>
                       <div className="font-medium leading-tight">{order.user.name}</div>
-                      <div className="text-xs text-muted-foreground" dir="ltr">
-                        {order.user.email}
+                      <div className="text-xs text-muted-foreground">
+                        <span dir="ltr">{order.user.email}</span>
                       </div>
                     </TableCell>
                     <TableCell className="hidden max-w-[200px] truncate min-[1440px]:table-cell">{order.course.title}</TableCell>

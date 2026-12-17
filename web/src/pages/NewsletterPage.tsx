@@ -31,7 +31,7 @@ export function NewsletterPage() {
   const done = action === 'confirm' ? confirm : unsubscribe
   // Only the server saying it does not know the link makes it invalid. A
   // request that failed on the way, or one too many, says so and can be sent
-  // again (C107): a good link must not be called dead by a bad connection.
+  // again: a good link must not be called dead by a bad connection.
   const status = isAxiosError(done.error) ? done.error.response?.status : undefined
   const invalid = token.length !== 64 || status === 404 || status === 422
   const failed = done.isError && !invalid

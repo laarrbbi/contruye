@@ -226,8 +226,10 @@ function CampaignFormDialog({
                 dir="ltr"
                 {...register('ends_at', {
                   required: t('validation.required'),
+                  // In the future when created; a finished campaign stays editable (renamed,
+                  // switched off) without its discount having to run again, as the server allows.
                   validate: (value) =>
-                    new Date(value).getTime() > Date.now() || t('admin.campaigns.form.endsInFuture'),
+                    campaign !== null || new Date(value).getTime() > Date.now() || t('admin.campaigns.form.endsInFuture'),
                   // A new end says again whether the start still comes before it.
                   deps: ['starts_at'],
                 })}

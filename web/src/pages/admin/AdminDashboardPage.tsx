@@ -172,8 +172,8 @@ export function AdminDashboardPage() {
                     <TableRow key={order.id}>
                       <TableCell>
                         <div className="font-medium leading-tight">{order.user.name}</div>
-                        <div className="text-xs text-muted-foreground" dir="ltr">
-                          {order.user.email}
+                        <div className="text-xs text-muted-foreground">
+                          <span dir="ltr">{order.user.email}</span>
                         </div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap tabular-nums">

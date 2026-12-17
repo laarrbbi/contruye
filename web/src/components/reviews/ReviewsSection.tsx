@@ -18,6 +18,7 @@ import { formatDate } from '@/pages/admin/lib'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { StarPicker, StarRating } from './StarRating'
 import { cn, intlLocale } from '@/lib/utils'
+import { serverMessage } from '@/lib/refusal'
 
 function initials(name: string | null): string {
   if (!name) return '?'
@@ -70,7 +71,9 @@ function ReviewFormDialog({
       { rating, body: body.trim() || null },
       {
         onSuccess: () => onOpenChange(false),
-        onError: () => setError(t('common.error')),
+        // The server's own words when it refused (not enrolled, a field it
+        // rejected, too many tries), in the reader's language.
+        onError: (err) => setError(serverMessage(err, ['rating', 'body']) ?? t('common.error')),
       },
     )
   }

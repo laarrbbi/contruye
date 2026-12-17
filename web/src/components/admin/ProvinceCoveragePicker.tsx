@@ -176,7 +176,7 @@ export function ProvinceCoverageBadges({
         </Badge>
       ))}
       {rest > 0 && (
-        <Badge variant="secondary" title={provinces.map((w) => w.name).join(', ')}>
+        <Badge variant="secondary" title={provinces.map((w) => w.name).join(t('common.listSeparator'))}>
           +{rest}
         </Badge>
       )}

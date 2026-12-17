@@ -187,7 +187,7 @@ it('keeps a paid order paid when checkout.session.expired arrives late', functio
     expect($order->fresh()->status)->toBe('paid');
 });
 
-it('waits for a delayed payment before it opens the course (C67)', function () {
+it('waits for a delayed payment before it opens the course', function () {
     $order = Order::factory()->create([
         'method' => 'stripe',
         'currency' => 'EUR',
@@ -211,7 +211,7 @@ it('waits for a delayed payment before it opens the course (C67)', function () {
     Mail::assertQueued(PaymentConfirmedMail::class, 1);
 });
 
-it('fails the order and gives its coupon use back when the delayed payment fails (C67)', function () {
+it('fails the order and gives its coupon use back when the delayed payment fails', function () {
     $coupon = Coupon::factory()->create(['percent_off' => 10, 'max_uses' => 5, 'uses' => 1]);
     $order = Order::factory()->create([
         'method' => 'stripe',
@@ -232,7 +232,7 @@ it('fails the order and gives its coupon use back when the delayed payment fails
     Mail::assertNotQueued(PaymentConfirmedMail::class);
 });
 
-it('settles nothing on a session that is not stated paid, in full (C67)', function (array $session) {
+it('settles nothing on a session that is not stated paid, in full', function (array $session) {
     $order = Order::factory()->create([
         'method' => 'stripe',
         'currency' => 'EUR',
@@ -259,7 +259,7 @@ it('settles nothing on a session that is not stated paid, in full (C67)', functi
     'amount as text' => [['amount_total' => '19900']],
 ]);
 
-it('keeps the PaymentIntent a refund or a dispute will name (C68)', function () {
+it('keeps the PaymentIntent a refund or a dispute will name', function () {
     $order = Order::factory()->create([
         'method' => 'stripe',
         'currency' => 'EUR',
@@ -274,7 +274,7 @@ it('keeps the PaymentIntent a refund or a dispute will name (C68)', function () 
     expect($order->fresh()->stripe_payment_intent)->toBe('pi_test_123');
 });
 
-it('refunds the order and closes its access when Stripe refunds it in full (C68)', function () {
+it('refunds the order and closes its access when Stripe refunds it in full', function () {
     $order = stripePaidOrder();
     $student = $order->user;
 
@@ -318,7 +318,7 @@ it('refunds the order and closes its access when Stripe refunds it in full (C68)
     Mail::assertQueued(PaymentConfirmedMail::class, 1);
 });
 
-it('keeps the access open on a partial refund and says how much went back (C68)', function () {
+it('keeps the access open on a partial refund and says how much went back', function () {
     $order = stripePaidOrder();
 
     $partial = stripeObjectEvent('charge.refunded', [
@@ -347,7 +347,7 @@ it('keeps the access open on a partial refund and says how much went back (C68)'
         ->assertJsonPath('data.revenue_this_month.EUR', 148);
 });
 
-it('changes nothing for a refund or a dispute of a payment no order holds (C68)', function (string $type) {
+it('changes nothing for a refund or a dispute of a payment no order holds', function (string $type) {
     $order = stripePaidOrder();
 
     postStripeWebhook(stripeObjectEvent($type, [
@@ -367,7 +367,7 @@ it('changes nothing for a refund or a dispute of a payment no order holds (C68)'
         ->and($order->user->isEnrolledIn($order->course))->toBeTrue();
 })->with(['charge.refunded', 'charge.dispute.created', 'charge.dispute.closed']);
 
-it('flags a disputed payment for the admin and keeps the access until it is decided (C68)', function () {
+it('flags a disputed payment for the admin and keeps the access until it is decided', function () {
     $order = stripePaidOrder();
     $admin = User::factory()->admin()->create();
 
@@ -410,7 +410,7 @@ it('flags a disputed payment for the admin and keeps the access until it is deci
     $this->actingAs($admin)->getJson('/api/admin/stats')->assertJsonPath('data.orders_disputed', 0);
 });
 
-it('refunds the order and closes its access when the dispute is lost (C68)', function () {
+it('refunds the order and closes its access when the dispute is lost', function () {
     $order = stripePaidOrder();
 
     foreach (['charge.dispute.created' => 'needs_response', 'charge.dispute.closed' => 'lost'] as $type => $status) {

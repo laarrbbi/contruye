@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import type { Locale } from '@/i18n/locales'
+import type { Currency, OrderMethod, OrderScope, OrderStatus } from './orders'
 import type { ProvinceRef } from './provinces'
 import { api, API_URL } from './client'
 
@@ -62,6 +63,8 @@ export interface AdminModule extends Localized<'title'> {
   /** Its number in the instructor's package (1–12, 13 Financials); null for a module the admin made. */
   number: number | null
   title_es: string
+  /** Its price alone, in whole euros; null when it is only sold as part of full access. */
+  price_eur: number | null
   /** The languages whose texts come from the course's translation files. */
   locales_from_files: string[]
   description_es?: string | null
@@ -408,10 +411,8 @@ export function useDeleteCoupon() {
 // Orders, stats & students (M8 admin panel)
 // ---------------------------------------------------------------------------
 
-export type OrderStatus = 'pending' | 'awaiting_review' | 'paid' | 'failed' | 'refunded'
-export type OrderMethod = 'stripe' | 'manual_transfer' | 'manual_bizum' | 'cash'
-export type OrderScope = 'full' | 'modules'
-export type Currency = 'EUR'
+// One declaration of an order's states and methods, the buyer's (./orders).
+export type { Currency, OrderMethod, OrderScope, OrderStatus }
 
 export interface Paginated<T> {
   data: T[]

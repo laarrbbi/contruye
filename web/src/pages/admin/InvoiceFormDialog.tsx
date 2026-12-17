@@ -59,6 +59,8 @@ interface InvoiceFormDialogProps {
  * seller settings are complete — surfaced here with a link to the settings
  * page.
  */
+const FIELD_IDS = { buyer_name: 'invoice-buyer-name', buyer_address: 'invoice-buyer-address', buyer_nif: 'invoice-buyer-nif' } as const
+
 export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
   const { t } = useTranslation()
   const settings = useInvoicingSettings(target !== null)
@@ -72,11 +74,13 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
   const [error, setError] = useState<string | null>(null)
   // Per field, under the field: one line at the bottom of a long form did not
   // say which of the two required fields was empty.
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<'buyer_name' | 'buyer_address', string>>>({})
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<'buyer_name' | 'buyer_address' | 'buyer_nif', string>>>({})
 
   useEffect(() => {
     if (target === null) return
+    // Another order's invoice: nothing said about the last one stays.
     setError(null)
+    setFieldErrors({})
     const initial: InvoicePayload = {
       buyer_name: editing?.buyer_name ?? target.defaultBuyerName ?? '',
       buyer_address: editing?.buyer_address ?? target.defaultBuyerAddress ?? '',
@@ -118,10 +122,17 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
     const options = {
       onSuccess: onClose,
       onError: (err: unknown) => {
-        const name = apiFieldError(err, 'buyer_name')
-        const address = apiFieldError(err, 'buyer_address')
-        if (name || address) setFieldErrors({ buyer_name: name, buyer_address: address })
-        else setError(apiErrorMessage(err) ?? t('common.error'))
+        // Every field the server refused, each under its own field (a wrong NIF too, beside a missing name).
+        const refused = {
+          buyer_name: apiFieldError(err, 'buyer_name'),
+          buyer_address: apiFieldError(err, 'buyer_address'),
+          buyer_nif: apiFieldError(err, 'buyer_nif'),
+        }
+        const first = (['buyer_name', 'buyer_address', 'buyer_nif'] as const).find((field) => refused[field])
+        if (first) {
+          setFieldErrors(refused)
+          document.getElementById(FIELD_IDS[first])?.focus()
+        } else setError(apiErrorMessage(err) ?? t('common.error'))
       },
     }
 
@@ -134,14 +145,22 @@ export function InvoiceFormDialog({ target, onClose }: InvoiceFormDialogProps) {
 
   const proField = (field: 'buyer_nif') => (
     <div className="space-y-1.5">
-      <Label htmlFor={`invoice-${field}`}>{t(`admin.invoices.form.${field}`)}</Label>
+      <Label htmlFor={FIELD_IDS[field]}>{t(`admin.invoices.form.${field}`)}</Label>
       <Input
-        id={`invoice-${field}`}
+        id={FIELD_IDS[field]}
         value={(form[field] as string) ?? ''}
         onChange={(event) => set(field)(event.target.value)}
         maxLength={100}
         dir="ltr"
+        aria-invalid={fieldErrors[field] ? true : undefined}
+        aria-describedby={fieldErrors[field] ? `${FIELD_IDS[field]}-error` : undefined}
+        className={cn(fieldErrors[field] && 'border-destructive')}
       />
+      {fieldErrors[field] && (
+        <p id={`${FIELD_IDS[field]}-error`} className="text-sm text-destructive">
+          {fieldErrors[field]}
+        </p>
+      )}
     </div>
   )
 

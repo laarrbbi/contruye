@@ -248,7 +248,7 @@ export async function sendProgress(lessonId: number, positionSeconds: number, ke
 /**
  * The stored position into the cached outline, so a lesson visited again in
  * the same visit resumes there: it resumed at the position of when the
- * outline was loaded, and the next heartbeat stored that older one (C103).
+ * outline was loaded, and the next heartbeat stored that older one.
  */
 export function rememberPosition(qc: QueryClient, slug: string | undefined, progress: ProgressResponse) {
   qc.setQueryData<LearnData>(['learn', slug], (old) =>

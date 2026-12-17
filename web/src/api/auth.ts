@@ -39,7 +39,7 @@ function signedOutAnswer(error: unknown) {
  * Who is signed in: the user, or null when the server says nobody is.
  * Anything else (offline, a fault on its side, too many requests) is an
  * error, not "signed out": a blip on /me sent a signed-in student to the
- * sign-in page (C102). Protected pages offer to try again.
+ * sign-in page. Protected pages offer to try again.
  */
 export function useUser() {
   return useQuery<User | null>({
@@ -140,7 +140,7 @@ export function useResetPassword() {
 }
 
 /**
- * Sign out. A session that had ended already counts as signed out (C102):
+ * Sign out. A session that had ended already counts as signed out:
  * «Cerrar sesión» did nothing then. A request that failed on the way did not
  * sign anyone out, and says so: the session may still be open on this
  * computer.

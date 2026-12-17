@@ -100,7 +100,7 @@ it('mails the new link at once to an address that leaves and comes back minutes 
 });
 
 it('never signs up again someone who left: an unsubscribe link does not confirm, nor does the old confirmation', function () {
-    // C77: one token served both links, and every newsletter carries the
+    // One token served both links, and every newsletter carries the
     // unsubscribe one; changing its action re-subscribed the address.
     Mail::fake();
     $admin = User::factory()->admin()->create();

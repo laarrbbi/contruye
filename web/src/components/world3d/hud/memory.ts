@@ -39,6 +39,18 @@ export function readMemory(userId: number | null | undefined, slug: string | und
   }
 }
 
+/**
+ * The step to carry on from, as an index: the stored one if it is still in the
+ * lesson it was in (a new script renumbers the steps), else none. The page's
+ * own restore and its «Continuar en el paso N» both ask this.
+ */
+export function resumeStep(memory: WorldMemory | null, steps: readonly { lesson?: { id: number } | null }[]): number | null {
+  if (!memory) return null
+  // A step the script no longer has, or the module's end (0), is in no lesson.
+  const index = memory.paso - 1
+  return steps[index]?.lesson?.id === memory.lessonId ? index : null
+}
+
 export function writeMemory(userId: number | null | undefined, slug: string | undefined, moduleId: number | null | undefined, track: string | null | undefined, memory: WorldMemory): void {
   if (!userId || !slug || !moduleId) return
   try {

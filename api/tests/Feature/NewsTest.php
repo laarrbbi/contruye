@@ -188,7 +188,7 @@ it('serves the news to search engines: the list, each piece, and the sitemap', f
         ->toContain('href="/calculadora-precio-solar"');
 });
 
-it('dates a piece by the Madrid calendar, and a save keeps the day it has (C87)', function () {
+it('dates a piece by the Madrid calendar, and a save keeps the day it has', function () {
     config(['seo.spa_index' => base_path('../web/index.html')]);
     $admin = User::factory()->create(['role' => 'admin']);
     $piece = ['title_es' => 'Ayudas 2027', 'body_es' => 'Texto.', 'is_published' => true];

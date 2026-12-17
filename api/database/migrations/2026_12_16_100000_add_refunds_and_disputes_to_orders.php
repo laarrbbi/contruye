@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * C68: a refund or a chargeback reached nothing. Stripe names the payment in
+ * A refund or a chargeback reached nothing. Stripe names the payment in
  * those events by its PaymentIntent, which no order kept; and an order had
  * nowhere to say how much went back, or that the buyer's bank disputes it.
  */

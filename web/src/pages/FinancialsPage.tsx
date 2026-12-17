@@ -383,7 +383,7 @@ export function FinancialsPage() {
   }
 
   // Only a page that never loaded is an error page; anything but a refusal
-  // can be tried again (C107).
+  // can be tried again.
   if (!learn.data || !inputs.data) {
     return (
       <PageLoadFailed

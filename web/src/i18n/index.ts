@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next'
 import es from './es.json'
 import { isLocale, isRtl, rememberLocale, storedLocale, type Locale } from './locales'
 import { isPublicPage, splitLocalePath } from './paths'
+import { localeSetter } from './localeSetter'
 
 export { LOCALES, LOCALE_NAMES, isRtl, type Locale } from './locales'
 
@@ -72,14 +73,13 @@ export function applyDirection(locale: string) {
   document.documentElement.dir = isRtl(locale) ? 'rtl' : 'ltr'
 }
 
-export async function setLocale(locale: Locale) {
-  // Stored first, synchronously: a page change made right after this call
-  // must already see the new choice.
-  rememberLocale(locale)
-  await ensureLoaded(locale)
-  await i18n.changeLanguage(locale)
-  applyDirection(locale)
-}
+/** The visitor's choice: stored at once, applied once its language is here, unless another came since. */
+export const setLocale = localeSetter<Locale>({
+  remember: rememberLocale,
+  load: ensureLoaded,
+  change: (locale) => i18n.changeLanguage(locale),
+  direction: applyDirection,
+})
 
 // Language is right from the first paint; main.tsx renders once the visitor's
 // language has arrived, so English never flashes Spanish first.

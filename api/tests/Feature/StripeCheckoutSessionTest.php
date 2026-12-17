@@ -12,7 +12,7 @@ use Stripe\StripeClient;
 /*
  * What the checkout asks Stripe for, read off the wire by a fake HTTP client:
  * no network. The owner refunds a payment from the Stripe Dashboard, so the
- * payment must name its order as the session does (C68).
+ * payment must name its order as the session does.
  */
 
 afterEach(fn () => ApiRequestor::setHttpClient(null));

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { narrator } from './narrator'
 
 /** Invisible characters (the reader's fingerprint) and markup out: what a voice reads. */
 export function plainText(html: string | null | undefined): string {
@@ -18,49 +19,38 @@ const LANGS: Record<string, string> = { es: 'es-ES', en: 'en-GB', fr: 'fr-FR', a
 /**
  * The step read aloud by the device's own voice (the Web Speech API): the
  * sample's narration, until the recorded voice of each step exists (the plan,
- * docs/aprendizaje-3d.md). Nothing leaves the device.
+ * docs/aprendizaje-3d.md). Nothing leaves the device. `done` hears whether the
+ * step was spoken to its end (`narrator`: only the current utterance counts).
  */
 export function useNarration() {
   const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
   const [speaking, setSpeaking] = useState(false)
-  const onEnd = useRef<(() => void) | null>(null)
+  const voice = useMemo(() => (supported ? narrator(window.speechSynthesis, setSpeaking) : null), [supported])
 
   const stop = useCallback(() => {
-    onEnd.current = null
-    if (supported) window.speechSynthesis.cancel()
-    setSpeaking(false)
-  }, [supported])
+    if (voice) voice.stop()
+    else setSpeaking(false)
+  }, [voice])
 
   const speak = useCallback(
-    (text: string, locale: string, done?: () => void) => {
-      if (!supported || !text) {
-        done?.()
+    (text: string, locale: string, done?: (spoken: boolean) => void) => {
+      if (!voice || !text) {
+        voice?.stop()
+        done?.(false)
         return
       }
-      window.speechSynthesis.cancel()
       const utterance = new SpeechSynthesisUtterance(text)
       const lang = LANGS[locale] ?? locale
       utterance.lang = lang
       utterance.rate = 1.02
-      const voice = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()))
-      if (voice) utterance.voice = voice
-      onEnd.current = done ?? null
-      utterance.onend = () => {
-        setSpeaking(false)
-        const next = onEnd.current
-        onEnd.current = null
-        next?.()
-      }
-      utterance.onerror = () => setSpeaking(false)
-      setSpeaking(true)
-      window.speechSynthesis.speak(utterance)
+      const match = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()))
+      if (match) utterance.voice = match
+      voice.speak(utterance, done)
     },
-    [supported],
+    [voice],
   )
 
-  useEffect(() => () => {
-    if (supported) window.speechSynthesis.cancel()
-  }, [supported])
+  useEffect(() => () => voice?.stop(), [voice])
 
   return { supported, speaking, speak, stop }
 }

@@ -1,5 +1,6 @@
 import {
   ACESFilmicToneMapping,
+  type BufferGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -23,7 +24,9 @@ import {
   Vector3,
   WebGLRenderer,
   type Intersection,
+  type Material,
   type Object3D,
+  type Texture,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js'
@@ -385,9 +388,12 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
   }
   applyMode()
 
-  // Papers, taxes and stamps rising out of a door.
+  // Papers, taxes and stamps rising out of a door. Every one of a kind is the same
+  // sheet or coin: nothing is made for one that has to be freed when it lands.
   const floaters: { mesh: Mesh; age: number; life: number; from: Vector3 }[] = []
-  const paperTex = { paper: paperTexture(PALETTE.brand), tax: paperTexture(PALETTE.gold), stamp: paperTexture(PALETTE.green) }
+  const paperGeometry = new PlaneGeometry(2.4, 3.2)
+  const sheet = (color: string) => new MeshBasicMaterial({ map: paperTexture(color), transparent: true, side: DoubleSide })
+  const paperMats = { paper: sheet(PALETTE.brand), stamp: sheet(PALETTE.green) }
   const coinGeometry = new CylinderGeometry(1, 1, 0.25, 32)
   const coinMat = new MeshStandardMaterial({ color: '#E2B54C', metalness: 0.85, roughness: 0.3 })
 
@@ -931,10 +937,7 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
     emit(from, kind) {
       const def = placeDef(from)
       const origin = new Vector3(def.x, (from === 'site' ? 8 : def.height) + 1, def.z)
-      const meshObject =
-        kind === 'tax'
-          ? new Mesh(coinGeometry, coinMat)
-          : new Mesh(new PlaneGeometry(2.4, 3.2), new MeshBasicMaterial({ map: paperTex[kind], transparent: true, side: DoubleSide }))
+      const meshObject = kind === 'tax' ? new Mesh(coinGeometry, coinMat) : new Mesh(paperGeometry, paperMats[kind])
       if (kind === 'tax') meshObject.rotation.x = Math.PI / 2
       scene.add(meshObject)
       floaters.push({ mesh: meshObject, age: options.reduced ? 1.4 : 0, life: 2.2, from: origin })
@@ -987,12 +990,32 @@ export function createWorld(canvas: HTMLCanvasElement, labelHost: HTMLElement, o
       canvas.removeEventListener('pointerup', onUp)
       controls.dispose()
       labels.domElement.remove()
+      // What the scene holds goes back to the GPU: each object's own (an instanced
+      // mesh's places, the sun's shadow map), the geometries, the materials and their
+      // pictures, before the renderer that holds them. The shared ones too (the
+      // painted surfaces are kept for the next visit, which uploads them again):
+      // otherwise each would keep this renderer alive through its listeners.
+      const geometries = new Set<BufferGeometry>([paperGeometry, coinGeometry])
+      const materials = new Set<Material>([coinMat, ...Object.values(paperMats)])
       scene.traverse((o) => {
-        const m = o as Mesh
-        if (m.geometry) m.geometry.dispose()
+        o.dispose()
+        const { geometry, material } = o as Mesh
+        if (geometry) geometries.add(geometry)
+        if (material) for (const m of [material].flat()) materials.add(m)
       })
+      const textures = new Set<Texture>()
+      for (const m of materials) for (const value of Object.values(m)) if ((value as Texture | null)?.isTexture) textures.add(value as Texture)
+      for (const g of geometries) g.dispose()
+      for (const m of materials) m.dispose()
+      for (const t of textures) t.dispose()
       sky.dispose()
       renderer.dispose()
+      // Once the page has gone, its context goes too, now rather than whenever the
+      // browser collects it (it keeps only a few: a student who comes back to the town
+      // would hold two). A canvas still on the page keeps it: the development server
+      // runs the page's effect again on the same canvas, whose lost context cannot be
+      // had back at once.
+      if (!canvas.isConnected) renderer.forceContextLoss()
     },
   }
   handle.resize()

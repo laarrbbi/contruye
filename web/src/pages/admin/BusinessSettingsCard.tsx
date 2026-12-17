@@ -174,7 +174,7 @@ export function BusinessSettingsCard() {
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   {t('admin.invoices.seller.incomplete')}{' '}
-                  {settings.data.missing.map((name) => t(`admin.business.fields.${name}`)).join(', ')}
+                  {settings.data.missing.map((name) => t(`admin.business.fields.${name}`)).join(t('common.listSeparator'))}
                 </span>
               </p>
             ))}

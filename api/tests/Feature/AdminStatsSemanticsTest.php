@@ -8,6 +8,8 @@ use App\Models\Module;
 use App\Models\Order;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The dashboard aggregates the two numbers the owner actually reads: this
@@ -150,4 +152,37 @@ it('counts a paid order refunded in part net of the refund, and never below noth
     $this->actingAs($admin)->getJson('/api/admin/stats')
         ->assertOk()
         ->assertJsonPath('data.revenue_this_month.EUR', 148);
+});
+
+it('answers the same on SQLite, the preview\'s database', function () {
+    // The preview (deploy/vercel) runs every migration on SQLite and serves
+    // the admin from it. The suite's MySQL took GREATEST, SQLite has no such
+    // function: the dashboard answered 500 there and nowhere else.
+    $default = DB::getDefaultConnection();
+    config(['database.connections.preview_stats' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]]);
+    DB::purge('preview_stats');
+    DB::setDefaultConnection('preview_stats');
+
+    try {
+        expect(Artisan::call('migrate', ['--database' => 'preview_stats', '--force' => true]))->toBe(0);
+
+        $admin = User::factory()->admin()->create();
+        $course = Course::factory()->create();
+        $this->travelTo(CarbonImmutable::parse('2026-12-16 12:00:00', 'UTC'));
+        Order::factory()->paid()->create([
+            'course_id' => $course->id, 'amount' => 199, 'currency' => 'EUR', 'method' => 'stripe',
+            'paid_at' => now()->subHour(), 'refunded_c' => 5060,
+        ]);
+        Order::factory()->paid()->create([
+            'course_id' => $course->id, 'amount' => 100, 'currency' => 'EUR', 'method' => 'stripe',
+            'paid_at' => now()->subHour(), 'refunded_c' => 20000,
+        ]);
+
+        $this->actingAs($admin)->getJson('/api/admin/stats')
+            ->assertOk()
+            ->assertJsonPath('data.revenue_this_month.EUR', 148);
+    } finally {
+        DB::setDefaultConnection($default);
+        DB::purge('preview_stats');
+    }
 });

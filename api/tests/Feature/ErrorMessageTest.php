@@ -85,7 +85,7 @@ it('says in the reader\'s language that requests came too fast', function () {
 });
 
 /*
- * C101: what Laravel words itself answered in English on every page, and the
+ * What Laravel words itself answered in English on every page, and the
  * SPA shows `message` as it comes: a guest's 401, an address no route
  * answers, a method a route does not take, an expired form, maintenance, a
  * file over the server's limit, an error nobody expected, the count of a

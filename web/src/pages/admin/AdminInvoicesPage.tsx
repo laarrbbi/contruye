@@ -19,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { apiErrorMessage } from '@/api/orders'
 import { formatPrice } from '@/lib/utils'
 import { formatDate, useDebouncedValue } from './lib'
 import { InvoiceFormDialog, type InvoiceFormTarget } from './InvoiceFormDialog'
@@ -46,7 +47,7 @@ function SellerStatus() {
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               {t('admin.invoices.seller.incomplete')}{' '}
-              {settings.data.missing.map((name) => t(`admin.business.fields.${name}`)).join(', ')}
+              {settings.data.missing.map((name) => t(`admin.business.fields.${name}`)).join(t('common.listSeparator'))}
             </span>
           </p>
         )}
@@ -67,7 +68,8 @@ function InvoiceRow({
 }) {
   const { t, i18n } = useTranslation()
   const send = useSendInvoice()
-  const [sendState, setSendState] = useState<'sent' | 'error' | null>(null)
+  // Sent, or why not: the server's reason (too many sends in a minute says to wait).
+  const [sendState, setSendState] = useState<{ error: string | null } | null>(null)
 
   return (
     <TableRow>
@@ -75,8 +77,8 @@ function InvoiceRow({
       <TableCell className="tabular-nums">{formatDate(invoice.issued_at, i18n.language)}</TableCell>
       <TableCell>
         <p className="font-medium">{invoice.buyer_name}</p>
-        <p className="text-xs text-muted-foreground" dir="ltr">
-          {invoice.order.user.email}
+        <p className="text-xs text-muted-foreground">
+          <span dir="ltr">{invoice.order.user.email}</span>
         </p>
       </TableCell>
       <TableCell className="tabular-nums">
@@ -84,8 +86,16 @@ function InvoiceRow({
       </TableCell>
       <TableCell>
         <div className="flex items-center justify-end gap-1">
-          {sendState === 'sent' && <span className="text-xs text-success">{t('admin.invoices.table.sent')}</span>}
-          {sendState === 'error' && <span className="text-xs text-destructive">{t('common.error')}</span>}
+          {sendState?.error === null && (
+            <span role="status" className="text-xs text-success">
+              {t('admin.invoices.table.sent')}
+            </span>
+          )}
+          {sendState?.error && (
+            <span role="alert" className="text-xs text-destructive">
+              {sendState.error}
+            </span>
+          )}
           <Button asChild variant="ghost" size="icon" aria-label={t('admin.invoices.table.download')}>
             <a href={invoice.pdf_url}>
               <FileDown className="h-4 w-4" />
@@ -98,8 +108,8 @@ function InvoiceRow({
             disabled={send.isPending}
             onClick={() =>
               send.mutate(invoice.id, {
-                onSuccess: () => setSendState('sent'),
-                onError: () => setSendState('error'),
+                onSuccess: () => setSendState({ error: null }),
+                onError: (err) => setSendState({ error: apiErrorMessage(err) ?? t('common.error') }),
               })
             }
           >

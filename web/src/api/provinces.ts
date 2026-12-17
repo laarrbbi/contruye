@@ -61,7 +61,7 @@ export function matchesProvinceSearch(province: Province, search: string) {
   )
 }
 
-/** Join province names for display. */
-export function joinProvinceNames(provinces: Pick<ProvinceRef, 'name'>[]) {
-  return provinces.map((province) => province.name).join(', ')
+/** Join province names for display, with the reader's list separator (common.listSeparator: «،» in Arabic). */
+export function joinProvinceNames(provinces: Pick<ProvinceRef, 'name'>[], separator: string) {
+  return provinces.map((province) => province.name).join(separator)
 }
