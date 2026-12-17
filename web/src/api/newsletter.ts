@@ -6,9 +6,9 @@ export type NewsletterStatus = 'pending' | 'confirmed' | 'unsubscribed'
 
 export function useNewsletterSignup() {
   return useMutation({
-    mutationFn: async (payload: { email: string; locale: string; source: NewsletterSource; website: string }) => {
-      const { data } = await api.post('/newsletter', payload)
-      return data as { message: string }
+    // 202 and nothing else, whoever signs up: the confirmation goes by e-mail.
+    mutationFn: async (payload: { email: string; locale: string; source: NewsletterSource; website: string }): Promise<void> => {
+      await api.post('/newsletter', payload)
     },
   })
 }

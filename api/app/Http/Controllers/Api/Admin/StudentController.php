@@ -14,16 +14,21 @@ class StudentController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        // A search is a line of text: an array in the query string was a 500.
+        $search = $request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? null;
+
         $students = User::query()
             ->where('role', 'student')
-            ->when($request->query('search'), function ($query, $search) {
+            // «0» is a search too (a phone number has them): never read as no search.
+            ->when($search !== null, function ($query) use ($search) {
                 $query->where(fn ($q) => $q
                     ->where('name', 'like', Like::contains($search))
                     ->orWhere('email', 'like', Like::contains($search))
                     ->orWhere('phone', 'like', Like::contains($search)));
             })
             ->withCount('enrollments')
-            ->latest()
+            // Newest first; two who signed up in the same second keep one order from page to page.
+            ->latest()->latest('id')
             ->paginate($this->perPage($request));
 
         return response()->json([
@@ -39,6 +44,7 @@ class StudentController extends Controller
             'meta' => [
                 'current_page' => $students->currentPage(),
                 'last_page' => $students->lastPage(),
+                'per_page' => $students->perPage(),
                 'total' => $students->total(),
             ],
         ]);

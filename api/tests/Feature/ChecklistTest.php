@@ -112,9 +112,10 @@ it('manages personal tasks Google-Tasks style, scoped to their author', function
     ]);
 
     // Create
+    // A new task is not done: false, the column's default, never null.
     $taskId = $this->actingAs($student)->postJson("/api/modules/{$module->id}/tasks", [
         'body' => 'Llamar a la notaría para la nota simple',
-    ])->assertCreated()->json('data.id');
+    ])->assertCreated()->assertJsonPath('data.is_done', false)->json('data.id');
 
     // Toggle + edit
     $this->actingAs($student)->patchJson("/api/tasks/{$taskId}", ['is_done' => true])
@@ -138,7 +139,7 @@ it('manages personal tasks Google-Tasks style, scoped to their author', function
     $this->actingAs($other)->deleteJson("/api/tasks/{$taskId}")->assertForbidden();
 
     // The author deletes it.
-    $this->actingAs($student)->deleteJson("/api/tasks/{$taskId}")->assertOk();
+    $this->actingAs($student)->deleteJson("/api/tasks/{$taskId}")->assertNoContent();
     expect(CustomTask::query()->count())->toBe(0);
 });
 
@@ -227,7 +228,7 @@ it('caps personal tasks at 100 per module and orders each new one after the last
 
     // max(order) + 1, not count + 1: deleting from the middle of the list must
     // not make the next task collide with an existing position.
-    $this->actingAs($student)->deleteJson("/api/tasks/{$first}")->assertOk();
+    $this->actingAs($student)->deleteJson("/api/tasks/{$first}")->assertNoContent();
     $create('Quatrième note.')->assertCreated();
 
     expect($orders())->toBe([2, 3, 4]);

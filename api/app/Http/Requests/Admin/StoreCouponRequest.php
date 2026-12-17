@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\Coupon;
 use App\Support\BusinessCalendar;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -24,6 +25,14 @@ class StoreCouponRequest extends FormRequest
             // The last day the code is valid, as the form's date field writes it.
             'expires_at' => ['nullable', 'date_format:Y-m-d'],
         ];
+    }
+
+    /** Checked free, and stored, as every code is (Coupon::normalizeCode). */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('code'))) {
+            $this->merge(['code' => Coupon::normalizeCode($this->input('code'))]);
+        }
     }
 
     /**

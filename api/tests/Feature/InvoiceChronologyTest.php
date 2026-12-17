@@ -58,7 +58,7 @@ it('refuses a second invoice for the same order with a 422, not a 500', function
     issueFor($order)->assertCreated();
 
     issueFor($order)
-        ->assertUnprocessable()
+        ->assertConflict()
         ->assertJsonPath('message', __('An invoice already exists for this order.'));
 
     expect(Invoice::query()->where('order_id', $order->id)->count())->toBe(1);

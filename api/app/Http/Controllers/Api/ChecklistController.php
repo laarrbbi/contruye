@@ -11,6 +11,7 @@ use App\Models\Module;
 use App\Support\Markdown;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * The student's roadmap: per-module curated checklists plus their own tasks.
@@ -124,10 +125,11 @@ class ChecklistController extends Controller
                 ->max('order') + 1,
         ]);
 
+        // A new task is not done: the column's default, which create() does not read back.
         return response()->json(['data' => [
             'id' => $task->id,
             'body' => $task->body,
-            'is_done' => $task->is_done,
+            'is_done' => (bool) $task->is_done,
         ]], 201);
     }
 
@@ -149,12 +151,12 @@ class ChecklistController extends Controller
         ]]);
     }
 
-    public function destroyTask(Request $request, CustomTask $task): JsonResponse
+    public function destroyTask(Request $request, CustomTask $task): Response
     {
         abort_unless($task->user_id === $request->user()->id, 403);
 
         $task->delete();
 
-        return response()->json(['data' => ['deleted' => true]]);
+        return response()->noContent();
     }
 }

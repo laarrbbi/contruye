@@ -78,7 +78,7 @@ it('rejects receipt uploads on non-manual orders', function () {
 
     $this->actingAs($user)
         ->post("/api/orders/{$order->id}/receipt", ['receipt' => fakeReceiptFile()], ['Accept' => 'application/json'])
-        ->assertUnprocessable();
+        ->assertConflict();
 });
 
 it('rejects receipt uploads once the order is paid', function () {
@@ -87,7 +87,7 @@ it('rejects receipt uploads once the order is paid', function () {
 
     $this->actingAs($user)
         ->post("/api/orders/{$order->id}/receipt", ['receipt' => fakeReceiptFile()], ['Accept' => 'application/json'])
-        ->assertUnprocessable();
+        ->assertConflict();
 });
 
 it('replaces the old receipt after a rejection and returns to awaiting_review', function () {

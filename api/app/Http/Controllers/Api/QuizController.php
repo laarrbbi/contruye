@@ -95,12 +95,13 @@ class QuizController extends Controller
             ]);
         });
 
+        // A new attempt is created (201); the running one, resumed, is not (200).
         return response()->json(['data' => [
             ...$this->meta($quiz),
             'questions' => $quiz->questionsForStudent(),
             'open_attempt' => $this->attemptMeta($attempt),
             'server_now' => now()->toISOString(),
-        ]], 201);
+        ]], $attempt->wasRecentlyCreated ? 201 : 200);
     }
 
     public function submit(Request $request, QuizAttempt $attempt): JsonResponse
@@ -133,16 +134,25 @@ class QuizController extends Controller
                 return null;
             }
 
-            $score = $late ? 0 : count(array_filter(
+            if ($late) {
+                // Past its time and the grace, the attempt has run out: it is
+                // closed as a read of the quiz closes it (closeRunOutAttempts),
+                // with nothing, at the moment it ran out.
+                $locked->update(['answers' => [], 'score' => 0, 'passed' => false, 'submitted_at' => $locked->expires_at]);
+
+                return $locked;
+            }
+
+            $score = count(array_filter(
                 $key,
                 fn (string $letter, int $number) => ($answers[$number] ?? $answers[(string) $number] ?? null) === $letter,
                 ARRAY_FILTER_USE_BOTH,
             ));
 
             $locked->update([
-                'answers' => $late ? [] : $answers,
+                'answers' => $answers,
                 'score' => $score,
-                'passed' => ! $late && $score >= $quiz->pass_mark,
+                'passed' => $score >= $quiz->pass_mark,
                 'submitted_at' => now(),
             ]);
 
@@ -162,7 +172,9 @@ class QuizController extends Controller
         }
 
         if ($late) {
-            throw ValidationException::withMessages(['answers' => [__('The time for this exam is over. The attempt has been closed.')]]);
+            // A conflict with the attempt as it is, not a mistake in the sheet:
+            // nothing of it counts, and the quiz, read again, shows it closed.
+            return response()->json(['message' => __('The time for this exam is over. The attempt has been closed.')], 409);
         }
 
         return response()->json(['data' => $this->gradedSheet($user, $quiz, $graded, $answers)]);

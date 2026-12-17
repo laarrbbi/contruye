@@ -104,10 +104,11 @@ export function useSubmitQuiz(slug: string | undefined, quizId: number | undefin
     },
     onError: (error) => {
       // The server's state changed: graded already, by another tab or before
-      // an answer lost on the way (409), or closed after the exam's deadline
-      // (422). A request that failed on the way changed nothing, and reloading
-      // the quiz then took a timed-out exam's questions off the page while
-      // its sheet was still being sent.
+      // an answer lost on the way, or closed once the exam's time ran out
+      // (409). A sheet that does not match the quiz (422) is read again
+      // against the quiz as it is now. A request that failed on the way
+      // changed nothing, and reloading the quiz then took a timed-out exam's
+      // questions off the page while its sheet was still being sent.
       const status = isAxiosError(error) ? error.response?.status : undefined
       if (status === 409 || status === 422) refresh()
     },

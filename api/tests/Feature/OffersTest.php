@@ -16,6 +16,8 @@ use App\Services\OfferService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
+use Tests\Support\EnforcedCsrf;
 
 it('shows nothing while an offer is not written and switched on', function () {
     $student = paidStudent(now()->subHours(30));
@@ -184,21 +186,83 @@ it('sends nothing when another run has just claimed the e-mail', function () {
     Mail::assertNothingQueued();
 });
 
-it('serves the e-mail links only when signed', function () {
+it('serves the e-mail links only when signed, and changes nothing when one is only opened', function () {
     liveOffer('after_purchase', ['delay_hours' => 0]);
     $student = paidStudent();
     $this->actingAs($student)->getJson('/api/me/offers')->assertOk();
     $moment = UserOffer::query()->where('user_id', $student->id)->firstOrFail();
     auth()->forgetGuards();
 
+    // Unsigned: refused, whatever the method.
     $this->get("/api/offers/open/{$moment->id}")->assertForbidden();
+    $this->post("/api/offers/open/{$moment->id}")->assertForbidden();
     $this->get("/api/offers/unsubscribe/{$student->id}")->assertForbidden();
+    $this->post("/api/offers/unsubscribe/{$student->id}")->assertForbidden();
 
-    $this->get(URL::signedRoute('offers.open', ['moment' => $moment->id]))->assertRedirect('https://example.es/oferta');
-    expect($moment->fresh()->clicked_at)->not->toBeNull();
+    // A company's mail gateway opens every link of an e-mail before the
+    // student reads it: opening one counts nothing and opts out of nothing.
+    $open = URL::signedRoute('offers.open', ['moment' => $moment->id]);
+    $unsubscribe = URL::signedRoute('offers.unsubscribe', ['user' => $student->id]);
+    $this->get($open)->assertOk()
+        ->assertHeader('X-Robots-Tag', 'noindex')
+        ->assertSee('<meta http-equiv="refresh" content="0;url=https://example.es/oferta">', false)
+        ->assertSee('<script src="'.url('/api/offers/click.js').'"></script>', false)
+        ->assertSee('[DEMO] Oferta after_purchase');
+    $this->call('HEAD', $open)->assertOk();
+    $this->get($unsubscribe)->assertOk()
+        ->assertHeader('X-Robots-Tag', 'noindex')
+        ->assertSee('<title>¿Dejar de recibir ofertas por correo? · Construye Academy</title>', false)
+        ->assertSee('<form method="post" action="'.e(Str::after($unsubscribe, rtrim(url('/'), '/'))).'"', false);
+    expect($moment->fresh()->clicked_at)->toBeNull()
+        ->and($student->fresh()->offer_emails_opted_out_at)->toBeNull();
 
-    $this->get(URL::signedRoute('offers.unsubscribe', ['user' => $student->id]))->assertOk()->assertSee('Ya no recibirás ofertas por correo.');
+    // The offer page's browser counts the click, once.
+    $this->post($open)->assertNoContent();
+    $clicked = $moment->fresh()->clicked_at;
+    $this->travel(1)->minutes();
+    $this->post($open)->assertNoContent();
+    expect($clicked)->not->toBeNull()
+        ->and($moment->fresh()->clicked_at->equalTo($clicked))->toBeTrue();
+
+    // The page's button, or a mail client's one-click POST (RFC 8058), opts out.
+    $this->post($unsubscribe, ['List-Unsubscribe' => 'One-Click'])->assertOk()
+        ->assertSee('Ya no recibirás ofertas por correo.');
     expect($student->fresh()->offer_emails_opted_out_at)->not->toBeNull();
+    // Opened again: it says so, and asks nothing.
+    $this->get($unsubscribe)->assertOk()->assertSee('Ya no recibirás ofertas por correo.')->assertDontSee('<form', false);
+});
+
+it('serves the offer page\'s script from the API\'s own address', function () {
+    // The page's policy (script-src 'self') runs no script written into the page.
+    $this->get('/api/offers/click.js')->assertOk()
+        ->assertHeader('Content-Type', 'text/javascript; charset=utf-8')
+        ->assertSee('navigator.sendBeacon(location.href)', false);
+});
+
+it('takes the offer pages\' POSTs without a form token, where every other form needs one', function () {
+    $origin = rtrim((string) config('app.url'), '/');
+    config([
+        'sanctum.stateful' => [parse_url($origin, PHP_URL_HOST).(parse_url($origin, PHP_URL_PORT) ? ':'.parse_url($origin, PHP_URL_PORT) : '')],
+        'sanctum.middleware.validate_csrf_token' => EnforcedCsrf::class,
+    ]);
+    liveOffer('after_purchase', ['delay_hours' => 0]);
+    $student = paidStudent();
+    $this->actingAs($student)->getJson('/api/me/offers')->assertOk();
+    $moment = UserOffer::query()->where('user_id', $student->id)->firstOrFail();
+    auth()->forgetGuards();
+    $open = URL::signedRoute('offers.open', ['moment' => $moment->id]);
+    $unsubscribe = URL::signedRoute('offers.unsubscribe', ['user' => $student->id]);
+
+    // From the site's own address a form needs its token, as in production…
+    $this->withHeaders(['Origin' => $origin])->postJson('/api/login', ['email' => $student->email, 'password' => 'password'])
+        ->assertStatus(419);
+
+    // …but the offer pages are served by the API, with no session to hold one:
+    // their signed address is what says whose they are.
+    $this->withHeaders(['Origin' => $origin, 'Referer' => $open])->post($open)->assertNoContent();
+    $this->withHeaders(['Origin' => $origin, 'Referer' => $unsubscribe])->post($unsubscribe)->assertOk();
+    expect($moment->fresh()->clicked_at)->not->toBeNull()
+        ->and($student->fresh()->offer_emails_opted_out_at)->not->toBeNull();
 });
 
 it('lets the admin write the three offers, and refuses one switched on with nothing to sell', function () {

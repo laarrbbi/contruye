@@ -164,7 +164,7 @@ export function AdminCompaniesPage() {
           <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" /> {t('directory.previous')}
           </Button>
-          <span className="text-sm tabular-nums text-muted-foreground">{t('directory.page', { page: data.meta.page, total: data.meta.last_page })}</span>
+          <span className="text-sm tabular-nums text-muted-foreground">{t('directory.page', { page: data.meta.current_page, total: data.meta.last_page })}</span>
           <Button variant="outline" disabled={page >= data.meta.last_page} onClick={() => setPage((p) => p + 1)}>
             {t('directory.next')} <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
           </Button>

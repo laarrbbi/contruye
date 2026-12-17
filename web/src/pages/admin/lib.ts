@@ -2,13 +2,16 @@ import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form'
 import type { OrderMethod } from '@/api/admin'
+import { apiErrorMessage } from '@/api/orders'
 import { intlLocale } from '@/lib/utils'
 import { BUSINESS_TIMEZONE, businessDay } from '@/lib/businessDate'
 
 /**
  * Maps a Laravel 422 validation error onto react-hook-form fields.
- * Returns a generic error message to display (or null when every error
- * was attached to a field / there is nothing to show).
+ * Returns the message to display: the fields' errors the form has nowhere
+ * to show, or, for any other refusal (a 409 «already sold», a 403), the
+ * server's own message; the fallback when the server said nothing. Null when
+ * every error was attached to a field.
  */
 export function applyServerErrors<T extends FieldValues>(
   error: unknown,
@@ -42,7 +45,7 @@ export function applyServerErrors<T extends FieldValues>(
     }
     return data.message ?? fallbackMessage
   }
-  return fallbackMessage
+  return apiErrorMessage(error) ?? fallbackMessage
 }
 
 /** A day (or the day an instant falls on, in Madrid) in the reader's language. */

@@ -7,14 +7,20 @@ use Illuminate\Http\Request;
 abstract class Controller
 {
     /**
-     * Page size for an admin collection, clamped.
-     *
-     * One definition rather than four: the clamp was copy-pasted into three
-     * admin controllers and forgotten in the fourth, where `per_page=-1`
-     * returned a 500 and a large value dumped the whole table.
+     * The size of a list's page, by one rule on every list of the API: `page`
+     * is a whole number from 1 and `per_page` one from 1 to the list's
+     * maximum, each left out for page 1 and the list's own size. Anything else
+     * is refused, 422 by field: it read as page 1, one row or a 500, and
+     * differently from one list to the next. Never more than `$max` rows: a
+     * large value used to dump a whole table.
      */
     protected function perPage(Request $request, int $default = 20, int $max = 100): int
     {
-        return min($max, max(1, (int) $request->query('per_page', $default)));
+        $valid = $request->validate([
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', "max:{$max}"],
+        ]);
+
+        return (int) ($valid['per_page'] ?? $default);
     }
 }

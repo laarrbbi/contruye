@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Notification;
  */
 function resetTokenFor(User $user): string
 {
-    test()->postJson('/api/forgot-password', ['email' => $user->email])->assertOk();
+    test()->postJson('/api/forgot-password', ['email' => $user->email])->assertNoContent(202);
 
     $token = null;
     Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$token) {
@@ -33,8 +33,7 @@ it('sends a queued reset notification with an SPA link for an existing user', fu
     $user = User::factory()->create(['email' => 'amina@example.es']);
 
     $this->postJson('/api/forgot-password', ['email' => 'amina@example.es'])
-        ->assertOk()
-        ->assertJsonStructure(['message']);
+        ->assertNoContent(202);
 
     Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use ($user) {
         expect($notification)->toBeInstanceOf(ShouldQueue::class);
@@ -55,10 +54,11 @@ it('returns the same 200 response for unknown emails and sends nothing', functio
 
     $user = User::factory()->create();
 
-    $known = $this->postJson('/api/forgot-password', ['email' => $user->email])->assertOk();
-    $unknown = $this->postJson('/api/forgot-password', ['email' => 'ghost@example.es'])->assertOk();
+    $known = $this->postJson('/api/forgot-password', ['email' => $user->email])->assertNoContent(202);
+    $unknown = $this->postJson('/api/forgot-password', ['email' => 'ghost@example.es'])->assertNoContent(202);
 
-    expect($unknown->json('message'))->toBe($known->json('message'));
+    expect($unknown->getContent())->toBe($known->getContent())
+        ->and($unknown->status())->toBe($known->status());
 
     // Only the known user's notification went out — nothing for the unknown email.
     Notification::assertSentToTimes($user, ResetPasswordNotification::class, 1);
@@ -70,7 +70,7 @@ it('resets the password end to end: old password stops working, new one logs in'
 
     $user = User::factory()->create(['password' => 'old-password-1']);
 
-    $this->postJson('/api/forgot-password', ['email' => $user->email])->assertOk();
+    $this->postJson('/api/forgot-password', ['email' => $user->email])->assertNoContent(202);
 
     $token = null;
     Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$token) {
@@ -86,7 +86,7 @@ it('resets the password end to end: old password stops working, new one logs in'
         'email' => $user->email,
         'password' => 'new-password-1',
         'password_confirmation' => 'new-password-1',
-    ])->assertOk()->assertJsonStructure(['message']);
+    ])->assertNoContent();
 
     $this->postJson('/api/login', [
         'email' => $user->email,
@@ -122,7 +122,7 @@ it('rejects a weak password with a 422', function () {
 
     $user = User::factory()->create();
 
-    $this->postJson('/api/forgot-password', ['email' => $user->email])->assertOk();
+    $this->postJson('/api/forgot-password', ['email' => $user->email])->assertNoContent(202);
 
     $token = null;
     Notification::assertSentTo($user, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) use (&$token) {
@@ -155,7 +155,7 @@ it('consumes the token, so a leaked reset e-mail is not a permanent backdoor', f
         'email' => $user->email,
         'password' => 'first-password-1',
         'password_confirmation' => 'first-password-1',
-    ])->assertOk();
+    ])->assertNoContent();
 
     // "Remember me" cookies issued before the reset must stop working too:
     // rotating the token is what actually signs the old browsers out.
@@ -191,9 +191,9 @@ it('writes the reset e-mail in the account language, not the request language', 
     // their password is logged out, and whatever browser they borrow says
     // nothing about the language they read. The STORED preference decides.
     $this->withHeader('Accept-Language', 'fr')
-        ->postJson('/api/forgot-password', ['email' => $arabicSpeaker->email])->assertOk();
+        ->postJson('/api/forgot-password', ['email' => $arabicSpeaker->email])->assertNoContent(202);
     $this->withHeader('Accept-Language', 'fr')
-        ->postJson('/api/forgot-password', ['email' => $frenchSpeaker->email])->assertOk();
+        ->postJson('/api/forgot-password', ['email' => $frenchSpeaker->email])->assertNoContent(202);
 
     Notification::assertSentTo($arabicSpeaker, ResetPasswordNotification::class, function (ResetPasswordNotification $notification) {
         expect($notification->locale)->toBe('ar');

@@ -53,7 +53,7 @@ return [
 
     'stripe' => [
         // false switches card payments off on purpose. Blank is not off.
-        'enabled' => (bool) env('STRIPE_ENABLED', true),
+        'enabled' => filter_var(env('STRIPE_ENABLED', true), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'secret' => env('STRIPE_SECRET'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
         // Seconds. A slow Stripe must not hold a PHP worker for the SDK's 30 s to

@@ -38,8 +38,9 @@ it('answers the same whether the address is new or already confirmed, and never 
     Mail::fake();
     NewsletterSubscriber::query()->create(['email' => 'javier@example.es', 'status' => 'confirmed', 'token' => NewsletterSubscriber::newToken(), 'confirmed_at' => now()]);
 
-    $known = $this->postJson('/api/newsletter', ['email' => 'javier@example.es'])->assertStatus(202)->json();
-    $new = $this->postJson('/api/newsletter', ['email' => 'nueva@example.es'])->assertStatus(202)->json();
+    // 202 and nothing else, either way: the answer says nothing of who is on the list.
+    $known = $this->postJson('/api/newsletter', ['email' => 'javier@example.es'])->assertNoContent(202)->getContent();
+    $new = $this->postJson('/api/newsletter', ['email' => 'nueva@example.es'])->assertNoContent(202)->getContent();
     expect($known)->toBe($new);
 
     // A confirmed address gets no new e-mail; a pending one gets one every ten minutes at most.
@@ -184,6 +185,17 @@ it('gives the addresses already subscribed two tokens, and their unsubscribe lin
         ->and($confirmed->token)->not->toBe($old['confirmed'])
         ->and($unsubscribed->unsubscribe_token)->toBe($old['unsubscribed'])
         ->and($unsubscribed->token)->toBeNull();
+});
+
+it('keeps the counts an object keyed by status, even before anyone signs up', function () {
+    $admin = User::factory()->create(['role' => 'admin']);
+
+    // An empty list is {} as a full one is: a JSON array would change type on a fresh install.
+    $empty = $this->actingAs($admin)->getJson('/api/admin/newsletter')->assertOk();
+    expect($empty->getContent())->toContain('"counts":{}');
+
+    NewsletterSubscriber::query()->create(['email' => 'pendiente@example.es', 'status' => 'pending', 'token' => NewsletterSubscriber::newToken()]);
+    expect($this->actingAs($admin)->getJson('/api/admin/newsletter')->json('meta.counts'))->toBe(['pending' => 1]);
 });
 
 it('refuses an address that is not one', function () {

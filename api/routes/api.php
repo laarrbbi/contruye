@@ -85,11 +85,19 @@ Route::get('/provinces', [ProvinceController::class, 'index'])->middleware('thro
 // the admin has filled, and never the fiscal-only fields.
 Route::get('/business', [BusinessController::class, 'show'])->middleware('throttle:60,1');
 
-// The two links of an offer e-mail: signed, they need no session.
+// The two links of an offer e-mail: signed, they need no session. Opening
+// one changes nothing (a mail gateway opens every link of an e-mail): the
+// offer's page counts the click from its browser, the unsubscribe page's
+// button opts out, as does a mail client's one-click POST (RFC 8058).
 Route::get('/offers/open/{moment}', [OfferLinkController::class, 'open'])
     ->name('offers.open')->middleware(['signed', 'throttle:30,1']);
-Route::match(['get', 'post'], '/offers/unsubscribe/{user}', [OfferLinkController::class, 'unsubscribe'])
+Route::post('/offers/open/{moment}', [OfferLinkController::class, 'click'])
+    ->middleware(['signed', 'throttle:30,1']);
+Route::get('/offers/click.js', [OfferLinkController::class, 'clickScript']);
+Route::get('/offers/unsubscribe/{user}', [OfferLinkController::class, 'confirmUnsubscribe'])
     ->name('offers.unsubscribe')->middleware(['signed', 'throttle:30,1']);
+Route::post('/offers/unsubscribe/{user}', [OfferLinkController::class, 'unsubscribe'])
+    ->middleware(['signed', 'throttle:30,1']);
 
 // Live pricing quote (guest-friendly; owned modules excluded when authenticated)
 // The newsletter: sign-up (double opt-in), confirmation and unsubscription by token.

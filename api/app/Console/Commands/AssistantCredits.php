@@ -21,7 +21,7 @@ class AssistantCredits extends Command
 
     public function handle(Credits $credits): int
     {
-        $user = User::query()->where('email', (string) $this->argument('email'))->first();
+        $user = User::query()->where('email', User::normalizeEmail((string) $this->argument('email')))->first();
         $amount = (int) $this->argument('credits');
         if ($user === null || $amount === 0) {
             $this->error($user === null ? 'No user has that e-mail.' : 'The number of credits cannot be 0.');

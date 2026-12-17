@@ -113,6 +113,7 @@ class CashOrderController extends Controller
 
         return AdminOrderResource::make($order->fresh()->load(['user', 'course', 'orderModules.module']))
             ->response()
-            ->setStatusCode(201);
+            ->setStatusCode(201)
+            ->header('Location', url("/api/admin/orders/{$order->id}"));
     }
 }

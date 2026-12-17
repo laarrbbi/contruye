@@ -130,7 +130,7 @@ it('lists the devices without ever sending a session id out', function () {
     expect($response->getContent())->not->toContain($phone);
 
     // One device closed by its public id; the other stays.
-    $this->actingAs($user)->deleteJson('/api/me/sessions/'.DeviceSessions::publicId($phone))->assertOk();
+    $this->actingAs($user)->deleteJson('/api/me/sessions/'.DeviceSessions::publicId($phone))->assertNoContent();
     expect(DB::table('sessions')->where('id', $phone)->exists())->toBeFalse();
     expect(DB::table('sessions')->where('id', str_repeat('d', 40))->exists())->toBeTrue();
 

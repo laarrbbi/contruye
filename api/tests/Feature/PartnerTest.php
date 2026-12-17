@@ -187,7 +187,7 @@ it('lets an admin manage partners and attach them to a module in order', functio
         ->assertOk();
     expect($module->fresh()->partners()->count())->toBe(0);
 
-    $this->actingAs($admin)->deleteJson("/api/admin/partners/{$id}")->assertOk();
+    $this->actingAs($admin)->deleteJson("/api/admin/partners/{$id}")->assertNoContent();
     $this->assertDatabaseMissing('partners', ['id' => $id]);
 });
 

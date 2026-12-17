@@ -53,7 +53,7 @@ it('refuses to invoice unpaid orders, incomplete settings, and duplicates', func
 
     // Seller settings incomplete → blocked with the missing list.
     $this->actingAs($admin)->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
-        ->assertUnprocessable()
+        ->assertConflict()
         ->assertJsonStructure(['missing']);
 
     completeSellerSettings();
@@ -68,13 +68,13 @@ it('refuses to invoice unpaid orders, incomplete settings, and duplicates', func
         'method' => 'cash',
     ]);
     $this->actingAs($admin)->postJson("/api/admin/orders/{$pending->id}/invoice", invoicePayload())
-        ->assertUnprocessable();
+        ->assertConflict();
 
     // First issuance passes, second is refused.
     $this->actingAs($admin)->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
         ->assertCreated();
     $this->actingAs($admin)->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
-        ->assertUnprocessable();
+        ->assertConflict();
 });
 
 it('computes the net/IVA breakdown from IVA-inclusive amounts, exactly', function () {
@@ -208,7 +208,7 @@ it('corrects from the stored snapshot even when the order lines are gone', funct
     // invoice is built from cannot be taken away behind its back.
     $soldModule = $order->orderModules()->first()->module_id;
     $this->actingAs($admin)->deleteJson("/api/admin/modules/{$soldModule}")
-        ->assertUnprocessable();
+        ->assertConflict();
     expect($order->orderModules()->count())->toBe(3);
 
     // Even so, a correction must never rebuild from live data: force the
@@ -233,7 +233,7 @@ it('corrects from the stored snapshot even when the order lines are gone', funct
     $other->orderModules()->delete();
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$other->id}/invoice", invoicePayload())
-        ->assertUnprocessable();
+        ->assertConflict();
 });
 
 it('rejects out-of-range issue dates', function () {
@@ -589,8 +589,7 @@ it('emails the invoice to the buyer, audits it, and throttles the endpoint', fun
         ->json('data.id');
 
     $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoiceId}/send")
-        ->assertOk()
-        ->assertJsonPath('message', "Invoice sent to {$student->email}.");
+        ->assertNoContent(202);
 
     // Queued (the PDF is rendered by the worker) and addressed to the BUYER —
     // never to the admin who pressed the button.
@@ -612,7 +611,7 @@ it('emails the invoice to the buyer, audits it, and throttles the endpoint', fun
     // Ten a minute: the eleventh call is refused, so a stuck admin (or a stuck
     // admin UI) cannot mailbomb a buyer with re-issued invoices.
     foreach (range(2, 10) as $ignored) {
-        $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoiceId}/send")->assertOk();
+        $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoiceId}/send")->assertNoContent(202);
     }
 
     $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoiceId}/send")->assertStatus(429);
@@ -691,7 +690,7 @@ it('issues no invoice, corrects none and sends none without the entry that recor
     $second = paidModulesOrder(User::factory()->create());
 
     // Sending it queues its e-mail as a job row.
-    $this->actingAs($admin)->postJson("/api/admin/invoices/{$created['id']}/send")->assertOk();
+    $this->actingAs($admin)->postJson("/api/admin/invoices/{$created['id']}/send")->assertNoContent(202);
     expect(DB::table('jobs')->count())->toBe(1);
     DB::table('jobs')->delete();
 

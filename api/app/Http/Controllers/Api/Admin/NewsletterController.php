@@ -26,10 +26,11 @@ class NewsletterController extends Controller
 
         $page = NewsletterSubscriber::query()
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
-            ->when($filters['search'] ?? null, fn ($query, string $search) => $query->where('email', 'like', Like::contains($search)))
+            // «0» is a search too, never read as no search.
+            ->when(($filters['search'] ?? null) !== null, fn ($query) => $query->where('email', 'like', Like::contains($filters['search'])))
             ->latest()
             ->latest('id')
-            ->paginate(50);
+            ->paginate($this->perPage($request, 50));
 
         return response()->json([
             'data' => collect($page->items())->map(fn (NewsletterSubscriber $subscriber) => [
@@ -45,8 +46,11 @@ class NewsletterController extends Controller
             'meta' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
                 'total' => $page->total(),
-                'counts' => NewsletterSubscriber::query()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
+                // Always an object keyed by status: an empty list would be [] on a fresh install.
+                'counts' => (object) NewsletterSubscriber::query()->selectRaw('status, count(*) as total')->groupBy('status')
+                    ->pluck('total', 'status')->all(),
             ],
         ]);
     }

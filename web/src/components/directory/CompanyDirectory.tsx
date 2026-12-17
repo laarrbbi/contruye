@@ -49,7 +49,7 @@ export function CompanyDirectory({ slug, moduleId = null, lessonId = null }: { s
           <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('directory.searchPlaceholder')} className="h-11 ps-9" />
         </label>
-        {!scoped && data?.phases && (
+        {!scoped && data?.meta.phases && (
           <select
             value={module ?? ''}
             onChange={(e) => setModule(e.target.value ? Number(e.target.value) : null)}
@@ -57,7 +57,7 @@ export function CompanyDirectory({ slug, moduleId = null, lessonId = null }: { s
             className="h-11 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">{t('directory.allModules')}</option>
-            {data.phases.map((phase) => (
+            {data.meta.phases.map((phase) => (
               <option key={phase.module_id} value={phase.module_id} disabled={phase.is_locked}>
                 {t('player.moduleLabel', { number: phase.phase })} · {phase.title}
                 {phase.is_locked ? ` · ${t('player.locked')}` : ''}
@@ -104,7 +104,7 @@ export function CompanyDirectory({ slug, moduleId = null, lessonId = null }: { s
               <Button variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                 <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" /> {t('directory.previous')}
               </Button>
-              <span className="text-sm tabular-nums text-muted-foreground">{t('directory.page', { page: data.meta.page, total: data.meta.last_page })}</span>
+              <span className="text-sm tabular-nums text-muted-foreground">{t('directory.page', { page: data.meta.current_page, total: data.meta.last_page })}</span>
               <Button variant="outline" disabled={page >= data.meta.last_page} onClick={() => setPage((p) => p + 1)}>
                 {t('directory.next')} <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
               </Button>

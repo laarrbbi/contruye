@@ -45,7 +45,7 @@ class ModuleController extends Controller
         if ($module === null) {
             return response()->json([
                 'message' => __('This course\'s modules come from the instructor\'s package: a new module comes with a new package.'),
-            ], 422);
+            ], 409);
         }
 
         AuditLog::record($request->user(), 'module.created', $module, ['title' => $module->title_es]);
@@ -74,7 +74,7 @@ class ModuleController extends Controller
         if ($module->isFromPackage()) {
             return response()->json([
                 'message' => __('This module comes from the instructor\'s package and cannot be deleted.'),
-            ], 422);
+            ], 409);
         }
 
         // Deleting a module takes its lessons, quiz, checklist and every
@@ -84,7 +84,7 @@ class ModuleController extends Controller
         if (self::hasSalesOrWork($module)) {
             return response()->json([
                 'message' => __('This module has been sold or has students\' work in it: it cannot be deleted.'),
-            ], 422);
+            ], 409);
         }
 
         AuditLog::record($request->user(), 'module.deleted', $module, ['title' => $module->title_es]);
@@ -99,7 +99,7 @@ class ModuleController extends Controller
         if ($course->isFromPackage()) {
             return response()->json([
                 'message' => __('The order of this course\'s modules is the instructor\'s package\'s.'),
-            ], 422);
+            ], 409);
         }
 
         $ids = array_map('intval', $request->validated('module_ids'));

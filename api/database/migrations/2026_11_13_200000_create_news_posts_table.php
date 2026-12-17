@@ -17,7 +17,9 @@ return new class extends Migration
             $table->id();
             // The address of the piece (/noticias/<slug>), the same in every language.
             $table->string('slug', 160)->unique();
-            foreach (config('locales.supported') as $locale) {
+            // Listed here, not read from config/locales.php: a migration builds the same
+            // schema whatever the config says later; a new language gets its own migration.
+            foreach (['es', 'en', 'fr', 'ar', 'ru', 'uk'] as $locale) {
                 $table->string("title_{$locale}", 160)->nullable();
                 $table->string("summary_{$locale}", 300)->nullable();
                 $table->text("body_{$locale}")->nullable();

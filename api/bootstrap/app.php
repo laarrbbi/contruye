@@ -43,6 +43,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->statefulApi();
 
+        // The offer e-mail's pages post to their own signed address, which is
+        // what says whose they are: served by the API, they have no session to
+        // hold a form token, and a mail client's one-click unsubscribe has none.
+        $middleware->validateCsrfTokens(except: ['api/offers/*']);
+
         // A browser following a link to a protected file (an invoice PDF, a
         // receipt) after its session expired was sent to route('login'), which
         // an API-only app does not have: a 500. It now lands on the SPA's sign-in

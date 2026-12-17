@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -57,6 +58,11 @@ class RegisterRequest extends FormRequest
     {
         if (is_string($this->phone)) {
             $this->merge(['phone' => self::normalisePhone($this->phone)]);
+        }
+
+        // Checked free, and stored, as every e-mail is (User::normalizeEmail).
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => User::normalizeEmail($this->input('email'))]);
         }
     }
 

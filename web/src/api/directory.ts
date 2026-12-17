@@ -26,9 +26,15 @@ export interface DirectoryFilters {
 
 export interface DirectoryPage {
   data: DirectoryCompany[]
-  meta: { page: number; last_page: number; total: number; categories: { key: string; count: number }[] }
-  /** The Partners page only: every phase, the student's open and the locked ones. */
-  phases?: { module_id: number; phase: number; title: string; is_locked: boolean }[]
+  meta: {
+    current_page: number
+    last_page: number
+    per_page: number
+    total: number
+    categories: { key: string; count: number }[]
+    /** The Partners page only: every phase, the student's open and the locked ones. */
+    phases?: { module_id: number; phase: number; title: string; is_locked: boolean }[]
+  }
 }
 
 const params = (filters: DirectoryFilters) =>
@@ -86,7 +92,7 @@ export interface AdminCompanyFilters {
 
 export interface AdminCompanyPage {
   data: AdminCompany[]
-  meta: { page: number; last_page: number; total: number; visible: number; categories: string[] }
+  meta: { current_page: number; last_page: number; per_page: number; total: number; visible: number; categories: string[] }
 }
 
 export function useAdminCompanies(filters: AdminCompanyFilters) {

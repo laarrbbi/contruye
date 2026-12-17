@@ -9,6 +9,7 @@ use App\Models\Partner;
 use App\Support\Like;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 class PartnerController extends Controller
@@ -98,12 +99,12 @@ class PartnerController extends Controller
         return array_values(array_diff(Partner::CATEGORIES, $covered));
     }
 
-    public function destroy(Request $request, Partner $partner): JsonResponse
+    public function destroy(Request $request, Partner $partner): Response
     {
         AuditLog::record($request->user(), 'partner.deleted', $partner);
         $partner->delete();
 
-        return response()->json(['data' => ['deleted' => true]]);
+        return response()->noContent();
     }
 
     /**

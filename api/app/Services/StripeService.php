@@ -82,7 +82,7 @@ class StripeService
                         // What this payment buys, on Stripe's page and in the
                         // owner's dashboard: the course alone named a
                         // one-module or an extra order as the whole course.
-                        'description' => self::purchased($order, $user->locale ?: 'es'),
+                        'description' => self::purchased($order, $user->locale ?: config('locales.default')),
                     ],
                 ],
             ]],

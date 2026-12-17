@@ -19,7 +19,9 @@ class CompanyController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = $this->filtered($request);
-        $page = (clone $query)->with('province:id,code,name_es')->orderBy('name')->paginate(50);
+        // By name; two companies of one name keep one order from page to page.
+        $page = (clone $query)->with('province:id,code,name_es')->orderBy('name')->orderBy('id')
+            ->paginate($this->perPage($request, 50));
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Company $company) => [
@@ -38,8 +40,9 @@ class CompanyController extends Controller
                 'is_visible' => $company->is_visible,
             ]),
             'meta' => [
-                'page' => $page->currentPage(),
+                'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
                 'total' => $page->total(),
                 'visible' => (clone $query)->where('is_visible', true)->count(),
                 'categories' => array_keys(config('directory.categories')),

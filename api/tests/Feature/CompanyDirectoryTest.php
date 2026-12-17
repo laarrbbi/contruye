@@ -119,8 +119,10 @@ it('lists the Partners page from the owned modules, naming the locked ones', fun
 
     $response = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/companies")->assertOk();
     expect(collect($response->json('data'))->pluck('name')->all())->toBe(['Constructora Uno'])
-        ->and(collect($response->json('phases'))->firstWhere('phase', 1)['is_locked'])->toBeTrue()
-        ->and(collect($response->json('phases'))->firstWhere('phase', 6)['is_locked'])->toBeFalse();
+        ->and(collect($response->json('meta.phases'))->firstWhere('phase', 1)['is_locked'])->toBeTrue()
+        ->and(collect($response->json('meta.phases'))->firstWhere('phase', 6)['is_locked'])->toBeFalse()
+        // The phases describe the listing: they sit in meta, and the top level is data and meta only.
+        ->and(array_keys($response->json()))->toBe(['data', 'meta']);
 
     // Not enrolled at all: nothing.
     $this->actingAs(User::factory()->create())->getJson("/api/courses/{$course->slug}/companies")->assertForbidden();

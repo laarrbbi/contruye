@@ -113,7 +113,7 @@ it('attributes promotions and the seller block every invoice is printed from', f
         'ends_at' => now()->addWeek()->toISOString(),
     ])->assertOk();
 
-    $this->actingAs($actor)->deleteJson("/api/admin/campaigns/{$campaignId}")->assertOk();
+    $this->actingAs($actor)->deleteJson("/api/admin/campaigns/{$campaignId}")->assertNoContent();
 
     // The issuer block is a fiscal identity: a NIF or registry correction has
     // to be attributable even though it edits a settings row and not a model.
@@ -169,7 +169,7 @@ it('records the money path: invoices issued and corrected, campaigns changed', f
     // 200 with a body, not 204 — the contract inconsistency Phase 1 recorded
     // across the admin DELETE routes. Pinned here as it actually behaves, so a
     // future clean-up is a deliberate change rather than a silent one.
-    $this->actingAs($actor)->deleteJson("/api/admin/campaigns/{$campaignId}")->assertOk();
+    $this->actingAs($actor)->deleteJson("/api/admin/campaigns/{$campaignId}")->assertNoContent();
 
     $actions = AuditLog::query()->where('user_id', $actor->id)->pluck('action')->all();
 

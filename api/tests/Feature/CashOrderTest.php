@@ -58,6 +58,9 @@ it('records a paid cash order, enrolls the student and tells them', function () 
         ->assertJsonPath('data.pricing_snapshot.total', 93);
 
     $order = Order::query()->findOrFail($response->json('data.id'));
+    // Created: the admin's order page reads it where the answer says.
+    $response->assertHeader('Location', url("/api/admin/orders/{$order->id}"));
+    $this->actingAs($admin)->getJson($response->headers->get('Location'))->assertOk()->assertJsonPath('data.id', $order->id);
 
     expect($order->amount)->toBe($response->json('data.pricing_snapshot.total'))
         ->and(Enrollment::query()->where('user_id', $student->id)->pluck('module_id')->sort()->values()->all())

@@ -2,6 +2,7 @@
 
 namespace App\Services\Assistant;
 
+use Carbon\CarbonImmutable;
 use RuntimeException;
 
 /**
@@ -14,6 +15,20 @@ final class AssistantUnavailable extends RuntimeException
     public function __construct(public readonly string $reason)
     {
         parent::__construct($reason);
+    }
+
+    /**
+     * Seconds until time alone lets the question through, or null: only the
+     * day's budget comes back by itself, at midnight in Madrid. Not configured
+     * or not open yet waits for the owner; no credits is the month's (402).
+     */
+    public function retryAfter(): ?int
+    {
+        if ($this->reason !== 'paused') {
+            return null;
+        }
+
+        return max(1, (int) ceil(CarbonImmutable::now()->diffInSeconds(Availability::today()->addDay())));
     }
 
     /** The HTTP status the API answers with. */

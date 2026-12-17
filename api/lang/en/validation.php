@@ -234,6 +234,8 @@ return [
         'buyer_address' => 'buyer address',
         'search' => 'search',
         'category' => 'category',
+        'page' => 'page',
+        'per_page' => 'page size',
     ],
 
 ];

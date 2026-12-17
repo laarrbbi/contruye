@@ -18,7 +18,9 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $locales = config('locales.supported');
+        // Listed here, not read from config/locales.php: a migration builds the same
+        // schema whatever the config says later; a new language gets its own migration.
+        $locales = ['es', 'en', 'fr', 'ar', 'ru', 'uk'];
 
         Schema::create('offers', function (Blueprint $table) use ($locales) {
             $table->id();

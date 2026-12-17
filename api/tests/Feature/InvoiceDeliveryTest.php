@@ -24,8 +24,7 @@ it('queues the invoice to the buyer, to nobody else, and records who sent it', f
         ->assertCreated()->json('data');
 
     $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoice['id']}/send")
-        ->assertOk()
-        ->assertJsonPath('message', 'Invoice sent to comprador@example.es.');
+        ->assertNoContent(202);
 
     // It must reach the buyer — not the admin who pressed the button.
     Mail::assertQueued(InvoiceIssuedMail::class, fn ($mail) => $mail->hasTo('comprador@example.es'));
@@ -69,7 +68,7 @@ it('throttles repeated sends so a loop cannot flood the buyer', function () {
 
     // The route carries throttle:10,1.
     foreach (range(1, 10) as $ignored) {
-        $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoice['id']}/send")->assertOk();
+        $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoice['id']}/send")->assertNoContent(202);
     }
 
     $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoice['id']}/send")
@@ -95,7 +94,7 @@ it('reaches the buyer in their own language: subject, sentence and button', func
             ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
             ->assertCreated()->json('data');
 
-        $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoice['id']}/send")->assertOk();
+        $this->actingAs($admin)->postJson("/api/admin/invoices/{$invoice['id']}/send")->assertNoContent(202);
 
         // Really sent (array transport, sync queue), the way production sends
         // it: in the buyer's language, whatever language the admin works in.

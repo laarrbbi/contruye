@@ -19,7 +19,7 @@ class ReceiptRejectedMail extends Mailable implements ShouldQueue
         public Order $order,
         public string $reason,
     ) {
-        $this->locale($order->user->locale ?: 'es');
+        $this->locale($order->user->locale ?: config('locales.default'));
     }
 
     public function envelope(): Envelope

@@ -24,7 +24,7 @@ it('refuses to delete a course that has been sold, and never destroys the order'
     ]);
 
     $this->actingAs($admin)->deleteJson("/api/admin/courses/{$course->id}")
-        ->assertUnprocessable();
+        ->assertConflict();
 
     // The record survives — that is the whole point.
     expect(Course::find($course->id))->not->toBeNull()
@@ -53,7 +53,7 @@ it('refuses to delete a module that appears on an order line', function () {
     $order->orderModules()->create(['module_id' => $sold->id, 'unit_price' => 12000]);
 
     $this->actingAs($admin)->deleteJson("/api/admin/modules/{$sold->id}")
-        ->assertUnprocessable();
+        ->assertConflict();
 
     expect(Module::find($sold->id))->not->toBeNull()
         ->and($order->fresh()->orderModules()->count())->toBe(1);
@@ -99,7 +99,7 @@ it('keeps a module a student has actually paid for, and their access with it', f
     expect(Enrollment::query()->where('module_id', $module->id)->count())->toBe(1);
 
     $this->actingAs($admin)->deleteJson("/api/admin/modules/{$module->id}")
-        ->assertUnprocessable()
+        ->assertConflict()
         ->assertJsonStructure(['message']);
 
     // enrollments.module_id cascades on delete, so a guard that stopped

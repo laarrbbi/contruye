@@ -224,7 +224,7 @@ it('lets an admin manage campaigns and refuses dishonest deadlines', function ()
         'is_active' => false,
     ])->assertOk()->assertJsonPath('data.percent_off', 25)->assertJsonPath('data.is_running', false);
 
-    $this->actingAs($admin)->deleteJson("/api/admin/campaigns/{$id}")->assertOk();
+    $this->actingAs($admin)->deleteJson("/api/admin/campaigns/{$id}")->assertNoContent();
     $this->assertDatabaseCount('campaigns', 0);
 });
 
@@ -368,7 +368,7 @@ it('records what a campaign was and what it became, as for a coupon', function (
     $this->actingAs($admin)->putJson("/api/admin/campaigns/{$id}", [
         'course_id' => $course->id, 'label_es' => 'Oferta de septiembre', 'percent_off' => 50, 'ends_at' => $ends->toISOString(),
     ])->assertOk();
-    $this->actingAs($admin)->deleteJson("/api/admin/campaigns/{$id}")->assertOk();
+    $this->actingAs($admin)->deleteJson("/api/admin/campaigns/{$id}")->assertNoContent();
 
     $entries = AuditLog::query()->where('auditable_id', $id)->orderBy('id')->get()->keyBy('action');
 

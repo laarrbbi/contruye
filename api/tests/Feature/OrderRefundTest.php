@@ -131,11 +131,11 @@ it('lets an admin record a refund given by hand, which closes the access', funct
     // Once refunded: no second refund, and no access granted on it again.
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/refund", ['reason' => 'Otra vez'])
-        ->assertUnprocessable()
+        ->assertConflict()
         ->assertJsonPath('message', 'Only paid orders can be refunded.');
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/grant")
-        ->assertUnprocessable()
+        ->assertConflict()
         ->assertJsonPath('message', 'This order was refunded.');
 
     expect($student->isEnrolledIn($course))->toBeFalse()
@@ -148,7 +148,7 @@ it('refunds only a paid order', function (string $status) {
 
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/refund", ['reason' => 'Devuelto'])
-        ->assertUnprocessable();
+        ->assertConflict();
 
     expect($order->fresh()->status)->toBe($status);
 })->with(['pending', 'awaiting_review', 'failed']);

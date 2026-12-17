@@ -123,7 +123,10 @@ makes that work lives in `docker/mysql-test/`.
 - The three offers (`Offer`, `OfferService`, `/admin/offers`): after the purchase (24–48 h), at the
   first milestone, at the end. A student's moment is stored once with its real time
   (`user_offers`), so a deadline never moves; `offers:send` (scheduler, every 10 min) e-mails them.
-  The slots ship empty and off: nothing is offered until the owner writes it.
+  The slots ship empty and off: nothing is offered until the owner writes it. Opening an e-mail's
+  link changes nothing, since mail scanners open every link: the unsubscribe link asks, and only its
+  button (or the mail client's one-click POST) opts out; the offer's link counts the click from its
+  page's script (`/api/offers/click.js`), then goes on to the offer.
 - Every law the course names links to its official text (`config/legal.php`, `Support/Legal`):
   added when the Markdown is rendered, never written into the text. A new law in a new package
   needs its entry (`LegalLinksTest` fails until it has one); `docs/fuentes-oficiales.md` says how
@@ -370,9 +373,25 @@ makes that work lives in `docker/mysql-test/`.
 
 - Money is whole euros on orders and courses, **cents** on invoices. The suffix says which:
   `total_gross_c` is cents. Invoices hold net (base imponible), `iva_c` and gross amounts.
-- `config/locales.php` is the only list of supported locales. Nothing hardcodes one.
+- `config/locales.php` is the only list of supported locales. Nothing hardcodes one, but a
+  migration: it creates the columns of the languages of its day, whatever the config says later
+  (a new language comes with its own migration).
 - Demo data is prefixed `[DEMO]`.
-- The business calendar is `Europe/Madrid` (`app.business_timezone`); instants are stored in UTC.
+- The API's fields are English snake_case, but the templates' and the quizzes' payloads, which keep
+  the package's own keys (`datos`, `hojas`, `entradas`, `ayuda`, `numero`, `pregunta`, `opciones`,
+  `letra`): they mirror the instructor's files and the engine, so nothing is renamed on the way.
+- A state that refuses a request (an order already approved, a sold module, an exam whose time is
+  over) answers 409 with its `message`; a field the request got wrong, 422 with `errors`. A delete
+  answers 204 (a body only where it tells something, such as the sessions it closed), a request
+  whose work goes on in the queue (an e-mail) 202 with no body, a create 201 with `Location` where
+  the new thing has its own address.
+- A list reads `page` and `per_page` by one rule (`Controller::perPage`): whole numbers from 1,
+  `per_page` up to the list's maximum, 422 otherwise. Its `meta` is `current_page`, `last_page`,
+  `per_page` and `total`, and its order ends on a unique key, so no row is shown twice or skipped.
+- An e-mail is stored and looked up in lower case (`User::normalizeEmail`), a coupon code in capitals
+  (`Coupon::normalizeCode`): MySQL compares them without case, the preview's SQLite does not.
+- The business calendar is `Europe/Madrid` (`app.business_timezone`); instants are stored in UTC,
+  and the MySQL session speaks UTC (`'timezone' => '+00:00'`), whatever the server's own zone.
 - Payment credentials are placeholders. Wiring the real ones is the last step of the project.
 - Phones: a list built with `components/ui/table.tsx` becomes cards under 640px (each value under
   its column's name; `stack={false}` opts out); fields are 16px on a touch screen (iOS zooms

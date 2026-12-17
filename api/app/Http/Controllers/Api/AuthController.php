@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Account\DeviceSessions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -23,7 +24,7 @@ class AuthController extends Controller
         $user = User::create([
             ...$request->validated(),
             'role' => 'student',
-            'locale' => $request->validated('locale', 'es'),
+            'locale' => $request->validated('locale') ?? config('locales.default'),
         ]);
 
         Auth::login($user);
@@ -32,7 +33,7 @@ class AuthController extends Controller
 
         Mail::to($user)->queue(new WelcomeMail($user));
 
-        return UserResource::make($user)->response()->setStatusCode(201);
+        return UserResource::make($user->load('province'))->response()->setStatusCode(201);
     }
 
     public function login(LoginRequest $request): UserResource
@@ -46,17 +47,17 @@ class AuthController extends Controller
         $request->session()->regenerate();
         DeviceSessions::keepNewest($request->user(), config('auth.max_devices'), $request->session()->getId());
 
-        return UserResource::make($request->user());
+        return UserResource::make($request->user()->load('province'));
     }
 
-    public function logout(Request $request): JsonResponse
+    public function logout(Request $request): Response
     {
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return response()->json(['message' => 'ok']);
+        return response()->noContent();
     }
 
     public function me(Request $request): UserResource

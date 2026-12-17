@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Campaign;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -67,14 +68,14 @@ class CampaignController extends Controller
         return response()->json(['data' => $this->payload($campaign->load('course'))]);
     }
 
-    public function destroy(Request $request, Campaign $campaign): JsonResponse
+    public function destroy(Request $request, Campaign $campaign): Response
     {
         DB::transaction(function () use ($request, $campaign): void {
             AuditLog::record($request->user(), 'campaign.deleted', $campaign, ['before' => $this->audited($campaign)]);
             $campaign->delete();
         });
 
-        return response()->json(['data' => ['deleted' => true]]);
+        return response()->noContent();
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Notifications\ResetPasswordNotification;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class User extends Authenticatable
 {
@@ -60,13 +62,29 @@ class User extends Authenticatable
     }
 
     /**
+     * An e-mail as it is stored and looked up: in lower case. MySQL compares
+     * «Ana@x.es» and «ana@x.es» as one, SQLite (the preview) did not: one
+     * account could be opened twice, and the sign-in found neither.
+     */
+    public static function normalizeEmail(string $email): string
+    {
+        return Str::lower(trim($email));
+    }
+
+    /** Every e-mail written to an account is the normalised one. */
+    protected function email(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value) => $value === null ? null : self::normalizeEmail($value));
+    }
+
+    /**
      * Send a queued, localized password reset notification that points
      * at the SPA reset page instead of a backend route.
      */
     public function sendPasswordResetNotification($token): void
     {
         $this->notify(
-            (new ResetPasswordNotification($token))->locale($this->locale ?? 'es')
+            (new ResetPasswordNotification($token))->locale($this->locale ?: config('locales.default'))
         );
     }
 

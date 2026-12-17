@@ -80,15 +80,23 @@ class CompanyDirectoryController extends Controller
         return $this->listing($request, $categories, ['phases' => $phases->values()]);
     }
 
-    /** @param list<string> $categories */
-    private function listing(Request $request, array $categories, array $extra = []): JsonResponse
+    /**
+     * One page of companies. What a route adds about the listing itself (the
+     * Partners page's phases) goes under `meta`, beside the page and the
+     * categories: `data` is the companies and nothing else.
+     *
+     * @param  list<string>  $categories
+     * @param  array<string, mixed>  $meta
+     */
+    private function listing(Request $request, array $categories, array $meta = []): JsonResponse
     {
         $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'category' => ['nullable', 'string', 'max:40'],
             'province' => ['nullable', 'integer'],
-            'page' => ['nullable', 'integer', 'min:1'],
         ]);
+        // Never more than a page of contacts at a time: the directory's size is its maximum.
+        $perPage = $this->perPage($request, self::PER_PAGE, self::PER_PAGE);
         $base = fn (): Builder => Company::query()->visible()->whereIn('category', $categories)
             ->when($request->filled('province'), fn (Builder $q) => $q->where('province_id', $request->integer('province')))
             ->search($request->input('q'));
@@ -99,13 +107,15 @@ class CompanyDirectoryController extends Controller
         $category = $category !== null && in_array($category, $categories, true) ? $category : null;
         $query = $base()->when($category !== null, fn (Builder $q) => $q->where('category', $category))
             ->with('province:id,code,name_es,name_en,name_fr,name_ar,name_ru,name_uk')
-            // Larger firms first: a promoter's first calls, then the alphabet.
-            // MySQL puts an unknown size (NULL) last in a descending sort, and
-            // companies_listing_order_index holds exactly this order.
-            ->orderByDesc('employees')->orderBy('name');
+            // Larger firms first: a promoter's first calls, then the alphabet,
+            // then the id, so two of one name and size keep one order from page
+            // to page. MySQL puts an unknown size (NULL) last in a descending
+            // sort, and companies_listing_order_index holds exactly this order
+            // (InnoDB ends every index with the primary key).
+            ->orderByDesc('employees')->orderBy('name')->orderBy('id');
         // The counts already give the total: no second count over the table.
         $total = (int) ($category !== null ? ($counts[$category] ?? 0) : $counts->sum());
-        $page = $query->paginate(self::PER_PAGE, total: $total);
+        $page = $query->paginate($perPage, total: $total);
 
         return response()->json([
             'data' => collect($page->items())->map(fn (Company $company) => [
@@ -122,12 +132,13 @@ class CompanyDirectoryController extends Controller
                 'website' => $company->website,
             ]),
             'meta' => [
-                'page' => $page->currentPage(),
+                'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
                 'total' => $page->total(),
                 'categories' => collect($categories)->map(fn (string $key) => ['key' => $key, 'count' => (int) ($counts[$key] ?? 0)])->values(),
+                ...$meta,
             ],
-            ...$extra,
         ]);
     }
 }

@@ -43,6 +43,7 @@ class PlaybackController extends Controller
         $files = config('services.video_files.base');
 
         // Bunny Stream not configured: a film of the preview's, behind the same gate, or nothing.
+        // No Retry-After: the server's settings bring it back, not time.
         if (! $bunny && blank($files)) {
             abort(503, __('Video playback is temporarily unavailable. Please try again later.'));
         }

@@ -17,6 +17,12 @@ class Order extends Model
      */
     public const RECEIPT_REVIEW_HOURS = 48;
 
+    /** Every state an order can be in (the column's enum). */
+    public const STATUSES = ['pending', 'awaiting_review', 'paid', 'failed', 'refunded'];
+
+    /** Every way an order is paid (the column's enum): the site's methods and the admin's cash. */
+    public const METHODS = ['stripe', 'manual_transfer', 'manual_bizum', 'cash'];
+
     /** Paid outside the site: access opens once an admin has checked the receipt. */
     public const MANUAL_METHODS = ['manual_transfer', 'manual_bizum'];
 

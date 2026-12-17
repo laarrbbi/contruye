@@ -305,7 +305,7 @@ it('opens one attempt when two starts arrive together: the second waits for the 
         }
     });
 
-    $id = $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated()->json('data.open_attempt.id');
+    $id = $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertOk()->json('data.open_attempt.id');
 
     expect($id)->toBe($other->id)
         ->and(QuizAttempt::query()->where('user_id', $student->id)->count())->toBe(1);
@@ -355,16 +355,26 @@ it('closes an exam answered after its time as failed, without grading it', funct
     $this->actingAs($student)->getJson("/api/quizzes/{$exam->id}")->assertJsonPath('data.open_attempt', null);
 
     // …and past the two minutes of grace for a slow connection, an answer
-    // sheet closes it as failed instead of being graded.
+    // sheet closes it as failed instead of being graded: a conflict with the
+    // attempt as it is (409, its message), not a mistake in the sheet.
     $this->travel(2)->minutes();
     $this->actingAs($student)->postJson("/api/quiz-attempts/{$attemptId}/submit", [
         'answers' => ['1' => 'B', '2' => 'B', '3' => 'B', '4' => 'B'],
-    ])->assertUnprocessable();
+    ])->assertConflict()
+        ->assertJsonPath('message', __('The time for this exam is over. The attempt has been closed.'))
+        ->assertJsonMissingPath('data');
 
+    // Closed as a read of the quiz closes it: nothing of the sheet, at the moment it ran out.
     $attempt = QuizAttempt::query()->findOrFail($attemptId);
     expect($attempt->passed)->toBeFalse()
         ->and($attempt->score)->toBe(0)
-        ->and($attempt->submitted_at)->not->toBeNull();
+        ->and($attempt->answers)->toBe([])
+        ->and($attempt->submitted_at?->equalTo($attempt->expires_at))->toBeTrue();
+
+    // Sent again, it is the sheet on record: graded already.
+    $this->actingAs($student)->postJson("/api/quiz-attempts/{$attemptId}/submit", [
+        'answers' => ['1' => 'B'],
+    ])->assertConflict()->assertJsonPath('data.score', 0);
 });
 
 it('still grades an exam that arrives within the grace after its deadline', function () {

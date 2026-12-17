@@ -19,7 +19,7 @@ class InvoiceIssuedMail extends Mailable implements ShouldQueue
 
     public function __construct(public Invoice $invoice)
     {
-        $this->locale($invoice->order->user->locale ?: 'es');
+        $this->locale($invoice->order->user->locale ?: config('locales.default'));
     }
 
     public function envelope(): Envelope

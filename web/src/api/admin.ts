@@ -738,9 +738,9 @@ export function useUpdateInvoice() {
 
 export function useSendInvoice() {
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { data } = await api.post(`/admin/invoices/${id}/send`)
-      return data as { message: string }
+    // 202: the e-mail goes from the queue.
+    mutationFn: async (id: number): Promise<void> => {
+      await api.post(`/admin/invoices/${id}/send`)
     },
   })
 }

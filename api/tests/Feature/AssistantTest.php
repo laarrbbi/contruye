@@ -27,6 +27,7 @@ use App\Services\Assistant\Router;
 use App\Services\Assistant\Scope;
 use App\Services\Assistant\Tools;
 use App\Support\Markdown;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -128,6 +129,8 @@ it('answers from the course with its sources, leaves a trace and spends a credit
     $student = assistantStudent($course, $one);
 
     $response = ask($student, '¿Dónde pido la nota simple? zafiro')->assertCreated();
+    // Created: the question and its answer, read back in their conversation.
+    $response->assertHeader('Location', url('/api/assistant/conversations/'.$response->json('data.conversation.id')));
 
     expect($response->json('data.answer.content'))->toContain('Registro de la Propiedad [1]')
         ->and($response->json('data.answer.html'))->toContain('<p>')
@@ -454,7 +457,8 @@ it('opens to students only when switched on, with a key and the evaluation passe
     config(['assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000']);
     expect($status($student))->toMatchArray(['available' => false, 'reason' => 'coming_soon'])
         ->and($status($admin))->toMatchArray(['available' => true, 'preview' => true]);
-    ask($student, 'Hola')->assertStatus(503)->assertJsonPath('reason', 'coming_soon');
+    // Not open yet waits for the owner, not for time: nothing to retry after.
+    ask($student, 'Hola')->assertStatus(503)->assertJsonPath('reason', 'coming_soon')->assertHeaderMissing('Retry-After');
 
     config(['assistant.enabled' => true]);
     expect($status($student)['reason'])->toBe('coming_soon');
@@ -472,10 +476,19 @@ it('opens to students only when switched on, with a key and the evaluation passe
 it('pauses for students when the day\'s budget is spent, not for the admins', function () {
     [$course, $one] = assistantCourse();
     openAssistant();
+    // 23:00 in Madrid on the day summer time starts: the day is 23 hours long,
+    // so midnight is one hour away, not what 24 hours from its start would say.
+    $this->travelTo(CarbonImmutable::parse('2027-03-28 23:00:00', 'Europe/Madrid'));
     AssistantTrace::query()->create(['route' => 'large', 'status' => 'ok', 'cost_usd' => 25]);
 
-    ask(assistantStudent($course, $one), 'Hola')->assertStatus(503)->assertJsonPath('reason', 'paused');
+    // The budget comes back at midnight in Madrid: Retry-After says when.
+    ask(assistantStudent($course, $one), 'Hola')->assertStatus(503)->assertJsonPath('reason', 'paused')
+        ->assertHeader('Retry-After', '3600');
     ask(User::factory()->admin()->create(), 'Hola')->assertCreated();
+
+    // And at midnight it does.
+    $this->travelTo(CarbonImmutable::parse('2027-03-29 00:00:01', 'Europe/Madrid'));
+    ask(assistantStudent($course, $one), 'Hola')->assertCreated();
 });
 
 it('keeps each student to their own conversations', function () {

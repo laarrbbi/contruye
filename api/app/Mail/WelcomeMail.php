@@ -17,7 +17,7 @@ class WelcomeMail extends Mailable implements ShouldQueue
 
     public function __construct(public User $user)
     {
-        $this->locale($user->locale ?? 'es');
+        $this->locale($user->locale ?: config('locales.default'));
     }
 
     public function envelope(): Envelope

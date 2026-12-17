@@ -7,7 +7,7 @@
 return [
 
     // The invisible mark of the reader in every text served (ContentFingerprint).
-    'fingerprint' => (bool) env('CONTENT_FINGERPRINT', true),
+    'fingerprint' => filter_var(env('CONTENT_FINGERPRINT', true), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
 
     // The key of the mark's check. Without it the application's key is used,
     // and a copy made before APP_KEY changes is read only while the old key

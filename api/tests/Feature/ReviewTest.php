@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Order;
@@ -255,6 +256,19 @@ it('filters the moderation list by a review\'s status, and refuses any other', f
         ->toBe($ids);
 });
 
+it('lets an admin delete a review, and keeps a record of it', function () {
+    $course = publishedCourse();
+    $review = Review::factory()->create(['course_id' => $course->id, 'user_id' => enrolledStudent($course)->id]);
+
+    $this->actingAs(enrolledStudent($course))->deleteJson("/api/admin/reviews/{$review->id}")->assertForbidden();
+
+    // A plain delete: 204 and nothing else, as every delete of the API.
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin)->deleteJson("/api/admin/reviews/{$review->id}")->assertNoContent();
+    expect(Review::query()->whereKey($review->id)->exists())->toBeFalse()
+        ->and(AuditLog::query()->where('action', 'review.deleted')->where('auditable_id', $review->id)->exists())->toBeTrue();
+});
+
 it('forbids review moderation for non-admins', function () {
     $course = publishedCourse();
     $review = Review::factory()->create(['course_id' => $course->id]);
@@ -357,11 +371,12 @@ it('pages the review list while the summary still counts every review — C10', 
     $last = $this->getJson("/api/courses/{$course->slug}/reviews?page=3")->assertOk();
     expect($last->json('data'))->toHaveCount(3);
 
-    // A caller cannot ask for the whole table in one go: 53 reviews, 50 max.
+    // A caller cannot ask for the whole table in one go: 53 reviews, 50 at most.
     Review::factory()->approved()->count(30)->create(['course_id' => $course->id, 'rating' => 4]);
-    $greedy = $this->getJson("/api/courses/{$course->slug}/reviews?per_page=1000")->assertOk();
+    $greedy = $this->getJson("/api/courses/{$course->slug}/reviews?per_page=50")->assertOk();
 
     expect($greedy->json('data'))->toHaveCount(50)
         ->and($greedy->json('meta.count'))->toBe(53)
         ->and($greedy->json('meta.last_page'))->toBe(2);
+    $this->getJson("/api/courses/{$course->slug}/reviews?per_page=1000")->assertUnprocessable()->assertJsonValidationErrors(['per_page']);
 });

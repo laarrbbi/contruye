@@ -81,20 +81,20 @@ it('lets the admin move, delete or add none of the package\'s modules and lesson
 
     // Modules 1 and 2 swapped, as a drag in the admin asks; the lessons of Module 1 reversed.
     $this->actingAs($this->admin)->putJson("/api/admin/courses/{$this->course->id}/modules/reorder", ['module_ids' => [$beforeModules[1], $beforeModules[0], ...array_slice($beforeModules, 2)]])
-        ->assertUnprocessable()->assertJsonPath('message', __('The order of this course\'s modules is the instructor\'s package\'s.'));
+        ->assertConflict()->assertJsonPath('message', __('The order of this course\'s modules is the instructor\'s package\'s.'));
     $this->actingAs($this->admin)->putJson("/api/admin/modules/{$one->id}/lessons/reorder", ['lesson_ids' => array_reverse($beforeLessons)])
-        ->assertUnprocessable()->assertJsonPath('message', __('The order of this module\'s lessons is the instructor\'s package\'s.'));
+        ->assertConflict()->assertJsonPath('message', __('The order of this module\'s lessons is the instructor\'s package\'s.'));
     $this->actingAs($this->admin)->deleteJson("/api/admin/modules/{$one->id}")
-        ->assertUnprocessable()->assertJsonPath('message', __('This module comes from the instructor\'s package and cannot be deleted.'));
+        ->assertConflict()->assertJsonPath('message', __('This module comes from the instructor\'s package and cannot be deleted.'));
     $this->actingAs($this->admin)->deleteJson('/api/admin/lessons/'.structureLesson('1.3')->id)
-        ->assertUnprocessable()->assertJsonPath('message', __('This lesson comes from the instructor\'s package and cannot be deleted.'));
+        ->assertConflict()->assertJsonPath('message', __('This lesson comes from the instructor\'s package and cannot be deleted.'));
     $this->actingAs($this->admin)->postJson("/api/admin/courses/{$this->course->id}/modules", ['title_es' => 'Módulo 14 — Otro'])
-        ->assertUnprocessable()->assertJsonPath('message', __('This course\'s modules come from the instructor\'s package: a new module comes with a new package.'));
+        ->assertConflict()->assertJsonPath('message', __('This course\'s modules come from the instructor\'s package: a new module comes with a new package.'));
     $this->actingAs($this->admin)->postJson("/api/admin/modules/{$one->id}/lessons", ['title_es' => 'Lección 1.5 — Otra'])
-        ->assertUnprocessable()->assertJsonPath('message', __('This module\'s lessons come from the instructor\'s package: a new lesson comes with a new package.'));
+        ->assertConflict()->assertJsonPath('message', __('This module\'s lessons come from the instructor\'s package: a new lesson comes with a new package.'));
     // Nor all of them at once, with the course (unsold here).
     $this->actingAs($this->admin)->deleteJson("/api/admin/courses/{$this->course->id}")
-        ->assertUnprocessable()->assertJsonPath('message', __('This is the instructor\'s package\'s course: it cannot be deleted. Unpublish it instead.'));
+        ->assertConflict()->assertJsonPath('message', __('This is the instructor\'s package\'s course: it cannot be deleted. Unpublish it instead.'));
 
     expect($modules())->toBe($beforeModules)
         ->and($lessons())->toBe($beforeLessons)
@@ -204,7 +204,7 @@ it('keeps a module of a course the admin built once it was sold or learned in', 
     };
 
     $this->actingAs($this->admin)->deleteJson("/api/admin/modules/{$module->id}")
-        ->assertUnprocessable()->assertJsonPath('message', __('This module has been sold or has students\' work in it: it cannot be deleted.'));
+        ->assertConflict()->assertJsonPath('message', __('This module has been sold or has students\' work in it: it cannot be deleted.'));
     expect(Module::query()->whereKey($module->id)->exists())->toBeTrue()
         ->and(Lesson::query()->whereKey($lesson->id)->exists())->toBeTrue();
 })->with(['the whole course paid', 'the whole course awaiting its transfer', 'an order line', 'an enrollment', 'progress', 'a quiz attempt', 'a ticked step', 'a task']);
@@ -227,7 +227,7 @@ it('keeps a lesson students worked in, and lets an unused one go', function () {
     LessonProgress::factory()->create(['lesson_id' => $worked->id]);
 
     $this->actingAs($this->admin)->deleteJson("/api/admin/lessons/{$worked->id}")
-        ->assertUnprocessable()->assertJsonPath('message', __('Students have worked in this lesson: it cannot be deleted.'));
+        ->assertConflict()->assertJsonPath('message', __('Students have worked in this lesson: it cannot be deleted.'));
     $this->actingAs($this->admin)->deleteJson("/api/admin/lessons/{$unused->id}")->assertNoContent();
 
     expect(Lesson::query()->whereKey($worked->id)->exists())->toBeTrue()

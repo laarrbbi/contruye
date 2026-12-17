@@ -79,10 +79,10 @@ class InstallProduction extends Command
 
     private function createAdmin(): int
     {
-        $email = $this->option('admin-email') ?: text(
+        $email = User::normalizeEmail((string) ($this->option('admin-email') ?: text(
             label: 'Admin e-mail (the owner\'s real address)',
             required: true,
-        );
+        )));
         $name = $this->option('admin-name') ?: text(label: 'Admin name', default: 'Administrador');
 
         // Typed, never passed as an option: options end up in shell history.

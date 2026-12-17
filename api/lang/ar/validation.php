@@ -220,6 +220,8 @@ return [
         'buyer_address' => 'عنوان العميل',
         'search' => 'البحث',
         'category' => 'الفئة',
+        'page' => 'الصفحة',
+        'per_page' => 'حجم الصفحة',
     ],
 
 ];

@@ -101,7 +101,7 @@ it('rejects approving an order that is not awaiting review', function () {
 
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/approve")
-        ->assertUnprocessable();
+        ->assertConflict();
 
     expect($order->fresh()->status)->toBe('pending');
     $this->assertDatabaseCount('enrollments', 0);
@@ -154,7 +154,7 @@ it('rejects rejecting an order that is not awaiting review', function () {
 
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/reject", ['reason' => 'nope'])
-        ->assertUnprocessable();
+        ->assertConflict();
 
     expect($order->fresh()->status)->toBe('paid');
 });
@@ -193,7 +193,7 @@ it('refuses to grant an order that is already paid', function () {
 
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/grant")
-        ->assertUnprocessable();
+        ->assertConflict();
 
     Mail::assertNothingQueued();
 });
@@ -247,7 +247,7 @@ it('keeps a receipt sent while the order was being approved out of the paid orde
 
     $this->actingAs($student)
         ->post("/api/orders/{$order->id}/receipt", ['receipt' => UploadedFile::fake()->image('justificante.jpg')])
-        ->assertUnprocessable()
+        ->assertConflict()
         ->assertJsonPath('message', 'This order can no longer be updated.');
 
     // Still paid, not back in the review queue; and the file is not kept.
@@ -264,7 +264,7 @@ it('rejects nothing that an approval paid meanwhile: no note, no entry, no e-mai
 
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/reject", ['reason' => 'El importe no coincide'])
-        ->assertUnprocessable();
+        ->assertConflict();
 
     expect($order->fresh()->status)->toBe('paid')
         ->and($order->fresh()->admin_note)->toBeNull();
@@ -280,7 +280,7 @@ it('approves nothing that a rejection closed meanwhile', function () {
 
     $this->actingAs($admin)
         ->postJson("/api/admin/orders/{$order->id}/approve")
-        ->assertUnprocessable();
+        ->assertConflict();
 
     expect($order->fresh()->status)->toBe('failed');
     $this->assertDatabaseCount('enrollments', 0);

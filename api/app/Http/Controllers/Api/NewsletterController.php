@@ -7,6 +7,7 @@ use App\Mail\NewsletterConfirmMail;
 use App\Models\NewsletterSubscriber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\Rule;
 
@@ -21,7 +22,7 @@ class NewsletterController extends Controller
 {
     private const RESEND_AFTER_MINUTES = 10;
 
-    public function subscribe(Request $request): JsonResponse
+    public function subscribe(Request $request): Response
     {
         $data = $request->validate([
             'email' => ['required', 'string', 'email:rfc', 'max:255'],
@@ -31,7 +32,9 @@ class NewsletterController extends Controller
             'website' => ['sometimes', 'nullable', 'string', 'max:255'],
         ]);
 
-        $accepted = response()->json(['message' => __('Check your inbox: we have sent you a link to confirm.')], 202);
+        // Accepted, and the same answer whoever signs up: the page says what
+        // comes next in its own words, and the e-mail goes from the queue.
+        $accepted = response()->noContent(202);
 
         if (filled($data['website'] ?? null)) {
             return $accepted;

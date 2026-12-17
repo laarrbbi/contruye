@@ -26,6 +26,11 @@ class AccountController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        // Checked free, and stored, as every e-mail is (User::normalizeEmail).
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => User::normalizeEmail($request->input('email'))]);
+        }
+
         $data = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'current_password' => ['required', 'string', 'current_password:web'],
@@ -72,13 +77,13 @@ class AccountController extends Controller
         ]);
     }
 
-    public function closeSession(Request $request, string $session): JsonResponse
+    public function closeSession(Request $request, string $session): Response
     {
         $current = $request->hasSession() ? $request->session()->getId() : null;
 
         abort_unless(DeviceSessions::close($request->user(), $session, $current), 404);
 
-        return response()->json(['message' => 'ok']);
+        return response()->noContent();
     }
 
     public function closeOtherSessions(Request $request): JsonResponse

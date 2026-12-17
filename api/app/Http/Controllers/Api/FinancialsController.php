@@ -16,6 +16,7 @@ use App\Support\Financials\TemplateHelp;
 use App\Support\Financials\XlsxFiller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -180,7 +181,7 @@ class FinancialsController extends Controller
         return response()->json(['data' => $scenario->only(['id', 'name', 'inputs', 'updated_at'])]);
     }
 
-    public function destroyScenario(Request $request, Course $course, FinancialScenario $scenario): JsonResponse
+    public function destroyScenario(Request $request, Course $course, FinancialScenario $scenario): Response
     {
         $user = $request->user();
         $this->authorizeFinancials($user, $course);
@@ -188,7 +189,7 @@ class FinancialsController extends Controller
 
         $scenario->delete();
 
-        return response()->json(['message' => __('Scenario deleted.')]);
+        return response()->noContent();
     }
 
     private function authorizeFinancials(User $user, Course $course): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\NewsPost;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,15 +16,16 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class NewsController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $posts = NewsPost::visible()->orderByDesc('published_at')->orderByDesc('id')->paginate(12);
+        $posts = NewsPost::visible()->orderByDesc('published_at')->orderByDesc('id')->paginate($this->perPage($request, 12, 48));
 
         return response()->json([
             'data' => $posts->getCollection()->map(fn (NewsPost $post) => self::card($post))->values(),
             'meta' => [
                 'current_page' => $posts->currentPage(),
                 'last_page' => $posts->lastPage(),
+                'per_page' => $posts->perPage(),
                 'total' => $posts->total(),
             ],
         ]);

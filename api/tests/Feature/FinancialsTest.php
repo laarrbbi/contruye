@@ -145,7 +145,7 @@ it('keeps each student\'s scenarios to themselves', function () {
     $this->actingAs($bob)->putJson("/api/courses/{$course->slug}/financials/scenarios/{$id}", ['name' => 'x', 'inputs' => []])->assertNotFound();
     $this->actingAs($bob)->deleteJson("/api/courses/{$course->slug}/financials/scenarios/{$id}")->assertNotFound();
 
-    $this->actingAs($alice)->deleteJson("/api/courses/{$course->slug}/financials/scenarios/{$id}")->assertOk();
+    $this->actingAs($alice)->deleteJson("/api/courses/{$course->slug}/financials/scenarios/{$id}")->assertNoContent();
     expect(FinancialScenario::query()->count())->toBe(0);
 });
 

@@ -104,9 +104,13 @@ final class Availability
     /** What the platform has spent today, Madrid's day, in US dollars. */
     public function spentToday(): float
     {
-        $start = CarbonImmutable::now(config('app.business_timezone'))->startOfDay()->utc();
+        return (float) DB::table('assistant_traces')->where('created_at', '>=', self::today()->utc())->sum('cost_usd');
+    }
 
-        return (float) DB::table('assistant_traces')->where('created_at', '>=', $start)->sum('cost_usd');
+    /** The day the budget counts: the business calendar's, from midnight to midnight in Madrid. */
+    public static function today(): CarbonImmutable
+    {
+        return CarbonImmutable::now(config('app.business_timezone'))->startOfDay();
     }
 
     /** The legal parameters in force, as a version: an answer quoting a rate is not served once the rate changes. */

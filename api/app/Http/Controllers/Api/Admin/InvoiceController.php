@@ -28,13 +28,15 @@ class InvoiceController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $perPage = $this->perPage($request);
+        // A search is a line of text: an array in the query string was a 500.
+        $search = trim($request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? '');
 
         $query = Invoice::query()
             ->with(['order.user', 'order.course'])
             ->orderByDesc('year')
             ->orderByDesc('sequence');
 
-        if ($search = trim((string) $request->query('search'))) {
+        if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('number', 'like', Like::contains($search))
                     ->orWhere('buyer_name', 'like', Like::contains($search))
@@ -52,7 +54,7 @@ class InvoiceController extends Controller
         if ($order->status !== 'paid') {
             return response()->json([
                 'message' => __('Only paid orders can be invoiced.'),
-            ], 422);
+            ], 409);
         }
 
         $settings = Invoice::sellerSettings();
@@ -61,7 +63,7 @@ class InvoiceController extends Controller
             return response()->json([
                 'message' => __('Fill in the seller information before issuing invoices.'),
                 'missing' => $settings['missing'],
-            ], 422);
+            ], 409);
         }
 
         if ($order->scope === 'modules' && $order->orderModules()->doesntExist()) {
@@ -70,7 +72,7 @@ class InvoiceController extends Controller
             // access" would fabricate a document.
             return response()->json([
                 'message' => __('The line items of this order are no longer available; this order cannot be invoiced automatically.'),
-            ], 422);
+            ], 409);
         }
 
         $data = $request->validated();
@@ -85,7 +87,7 @@ class InvoiceController extends Controller
             if (Invoice::query()->where('order_id', $order->id)->exists()) {
                 throw new HttpResponseException(response()->json([
                     'message' => __('An invoice already exists for this order.'),
-                ], 422));
+                ], 409));
             }
 
             // A factura issued at 00:30 in Madrid must carry that day's date
@@ -233,7 +235,7 @@ class InvoiceController extends Controller
     /**
      * Email the invoice (PDF attached) to the buyer.
      */
-    public function send(Request $request, Invoice $invoice): JsonResponse
+    public function send(Request $request, Invoice $invoice): Response
     {
         $invoice->load('order.user');
 
@@ -247,8 +249,7 @@ class InvoiceController extends Controller
             ]);
         });
 
-        return response()->json(['message' => __('Invoice sent to :email.', [
-            'email' => $invoice->order->user->email,
-        ])]);
+        // Accepted: the e-mail goes from the queue.
+        return response()->noContent(202);
     }
 }

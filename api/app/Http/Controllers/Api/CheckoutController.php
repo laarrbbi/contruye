@@ -131,7 +131,9 @@ class CheckoutController extends Controller
 
     private function resolveCoupon(?string $code, bool $failWhenInvalid = false): ?Coupon
     {
-        if (empty($code)) {
+        // Looked up as it is stored (Coupon::normalizeCode); «0» is a code too.
+        $code = $code === null ? '' : Coupon::normalizeCode($code);
+        if ($code === '') {
             return null;
         }
 
@@ -182,7 +184,7 @@ class CheckoutController extends Controller
                 'order' => OrderResource::make($order->load(['course', 'orderModules.module'])),
                 'checkout_url' => $session['url'],
             ],
-        ], 201);
+        ], 201, ['Location' => url("/api/orders/{$order->id}")]);
     }
 
     private function manualCheckout(Order $order): JsonResponse
@@ -192,7 +194,7 @@ class CheckoutController extends Controller
                 'order' => OrderResource::make($order->load(['course', 'orderModules.module'])),
                 'payment_instructions' => OrderResource::paymentInstructions($order),
             ],
-        ], 201);
+        ], 201, ['Location' => url("/api/orders/{$order->id}")]);
     }
 
     /**

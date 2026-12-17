@@ -133,15 +133,22 @@ class AssistantController extends Controller
         try {
             $result = $this->assistant->ask($user, $conversation, $data['question'], app()->getLocale());
         } catch (AssistantUnavailable $e) {
-            return response()->json(['message' => $this->reason($e->reason), 'reason' => $e->reason], $e->status());
+            $retryAfter = $e->retryAfter();
+
+            return response()->json(
+                ['message' => $this->reason($e->reason), 'reason' => $e->reason],
+                $e->status(),
+                $retryAfter === null ? [] : ['Retry-After' => (string) $retryAfter],
+            );
         }
 
+        // Created: the question and its answer, read back in their conversation (Location).
         return response()->json(['data' => [
             'conversation' => ['id' => $result['conversation']->id, 'title' => $result['conversation']->title],
             'question' => Assistant::present($result['question'], $user),
             'answer' => Assistant::present($result['answer'], $user),
             'credits' => ['balance' => $result['balance'], 'spent' => $result['spent']],
-        ]], 201);
+        ]], 201, ['Location' => url("/api/assistant/conversations/{$result['conversation']->id}")]);
     }
 
     private function own(Request $request, int $id): AssistantConversation

@@ -16,7 +16,7 @@ final class SpaStrings
 
     public static function get(string $locale, string $key): string
     {
-        $value = Arr::get(self::file($locale), $key) ?? Arr::get(self::file('es'), $key);
+        $value = Arr::get(self::file($locale), $key) ?? Arr::get(self::file(config('locales.default')), $key);
 
         return is_string($value) ? $value : $key;
     }

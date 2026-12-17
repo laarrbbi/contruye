@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Coupon extends Model
 {
@@ -25,6 +27,22 @@ class Coupon extends Model
             'uses' => 'integer',
             'expires_at' => 'datetime',
         ];
+    }
+
+    /**
+     * A code as it is stored and looked up: in capitals, as the admin's list
+     * shows it. MySQL compares «early20» and «EARLY20» as one, SQLite (the
+     * preview) did not: a buyer typing it in lower case was refused there.
+     */
+    public static function normalizeCode(string $code): string
+    {
+        return Str::upper(trim($code));
+    }
+
+    /** Every code written to a coupon is the normalised one. */
+    protected function code(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value) => $value === null ? null : self::normalizeCode($value));
     }
 
     public function isRedeemable(): bool

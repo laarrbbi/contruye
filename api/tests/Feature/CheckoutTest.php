@@ -82,6 +82,11 @@ it('creates a stripe checkout session with the EUR amount', function () {
         ->assertJsonPath('data.order.currency', 'EUR')
         ->assertJsonPath('data.order.amount', 490);
 
+    // Created: where it says, the buyer reads the order back.
+    $response->assertHeader('Location', url('/api/orders/'.$response->json('data.order.id')));
+    $this->actingAs($user)->getJson($response->headers->get('Location'))->assertOk()
+        ->assertJsonPath('data.id', $response->json('data.order.id'));
+
     $this->assertDatabaseHas('orders', [
         'id' => $response->json('data.order.id'),
         'currency' => 'EUR',
@@ -117,6 +122,7 @@ it('returns payment instructions for manual methods without a checkout url', fun
     // The reference the buyer writes on the transfer is what matches it to the order.
     expect($response->json('data.payment_instructions.reference'))->toBe('CONSTRUYE-'.$response->json('data.order.id'))
         ->and($response->json('data'))->not->toHaveKey('checkout_url');
+    $response->assertHeader('Location', url('/api/orders/'.$response->json('data.order.id')));
 });
 
 it('applies a redeemable coupon to the amount', function () {

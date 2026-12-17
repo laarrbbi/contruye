@@ -42,8 +42,8 @@ DB_USERNAME="$(env_get DB_USERNAME)"
 # Via the environment, never the command line, where `ps` would show it.
 export MYSQL_PWD="$(env_get DB_PASSWORD)"
 
+umask 077   # archives hold personal data and payment proofs: the directory too, from the start
 mkdir -p "$DEST"
-umask 077   # archives hold personal data and payment proofs
 
 MODE="${1:-}"
 if [ "$MODE" = "--database" ]; then
@@ -64,13 +64,15 @@ trap 'rm -f "$DB_FILE.part" "$FILES_FILE.part"' EXIT
 mysqldump --single-transaction --routines --triggers --no-tablespaces \
   -h "${DB_HOST:-127.0.0.1}" -P "${DB_PORT:-3306}" -u "$DB_USERNAME" "$DB_DATABASE" \
   | gzip -9 > "$DB_FILE.part"
-mv "$DB_FILE.part" "$DB_FILE"
 
 # A dump that stops early still gzips cleanly; the last line proves it finished.
-if ! gunzip -c "$DB_FILE" | tail -n1 | grep -q 'Dump completed'; then
-  echo "$(date -u +%FT%TZ) ERROR $DB_FILE is incomplete." >&2
+# Checked before it gets its name: an incomplete one never becomes the latest
+# backup, the one restore-drill.sh picks.
+if ! gunzip -c "$DB_FILE.part" | tail -n1 | grep -q 'Dump completed'; then
+  echo "$(date -u +%FT%TZ) ERROR the database dump is incomplete; nothing was kept." >&2
   exit 1
 fi
+mv "$DB_FILE.part" "$DB_FILE"
 
 if [ "$MODE" = "--database" ]; then
   echo "$(date -u +%FT%TZ) OK $(du -h "$DB_FILE" | cut -f1) database, before the deploy: $DB_FILE"
@@ -81,9 +83,14 @@ tar -czf "$FILES_FILE.part" -C "$API/storage/app" private
 mv "$FILES_FILE.part" "$FILES_FILE"
 
 find "$DEST" -maxdepth 1 -type f \( -name 'db-*.sql.gz' -o -name 'predeploy-*.sql.gz' -o -name 'files-*.tar.gz' \) -mtime "+$KEEP_DAYS" -delete
+# What a run killed outright (no EXIT trap) left half-written; a day old, so
+# never the file a run going on right now is writing.
+find "$DEST" -maxdepth 1 -type f -name '*.part' -mtime +0 -delete
 
 if [ -n "${BACKUP_RSYNC_TARGET:-}" ]; then
   rsync -a "$DEST/" "$BACKUP_RSYNC_TARGET/"
+  echo "$(date -u +%FT%TZ) OK $(du -h "$DB_FILE" | cut -f1) database, $(du -h "$FILES_FILE" | cut -f1) files, copied off-site"
+else
+  echo "$(date -u +%FT%TZ) OK $(du -h "$DB_FILE" | cut -f1) database, $(du -h "$FILES_FILE" | cut -f1) files"
+  echo "$(date -u +%FT%TZ) WARNING no off-site copy: BACKUP_RSYNC_TARGET is not set, and a backup on this server does not survive its loss." >&2
 fi
-
-echo "$(date -u +%FT%TZ) OK $(du -h "$DB_FILE" | cut -f1) database, $(du -h "$FILES_FILE" | cut -f1) files${BACKUP_RSYNC_TARGET:+, copied off-site}"

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Province;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
@@ -16,7 +17,10 @@ it('registers a new student and logs them in', function () {
     $response->assertCreated()
         ->assertJsonPath('data.email', 'pablo@example.es')
         ->assertJsonPath('data.role', 'student')
-        ->assertJsonPath('data.phone', '612345678');
+        ->assertJsonPath('data.phone', '612345678')
+        // The same user /api/me answers: the province is there, none yet.
+        ->assertJsonStructure(['data' => ['province', 'province_id']])
+        ->assertJsonPath('data.province', null);
 
     $this->assertAuthenticated();
     $this->assertDatabaseHas('users', ['email' => 'pablo@example.es', 'role' => 'student']);
@@ -108,14 +112,20 @@ it('refuses a phone number that is neither a Spanish mobile nor international', 
 ]);
 
 it('logs in with valid credentials', function () {
-    $user = User::factory()->create(['password' => 'password123']);
+    $province = Province::query()->firstOrCreate(['code' => 28], ['name_es' => 'Madrid', 'name_en' => 'Madrid']);
+    $user = User::factory()->create(['password' => 'password123', 'province_id' => $province->id]);
 
     $response = $this->postJson('/api/login', [
         'email' => $user->email,
         'password' => 'password123',
     ]);
 
-    $response->assertOk()->assertJsonPath('data.id', $user->id);
+    // The user as /api/me answers it, the province with its name included:
+    // a page that keeps the login's answer needs no second read.
+    $response->assertOk()->assertJsonPath('data.id', $user->id)
+        ->assertJsonPath('data.province.id', $province->id)
+        ->assertJsonPath('data.province.name', 'Madrid')
+        ->assertJsonPath('data.province', $this->actingAs($user)->getJson('/api/me')->json('data.province'));
     $this->assertAuthenticatedAs($user);
 });
 
@@ -147,7 +157,7 @@ it('blocks /api/me for guests', function () {
 it('logs out the authenticated user', function () {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->postJson('/api/logout')->assertOk();
+    $this->actingAs($user)->postJson('/api/logout')->assertNoContent();
 
     $this->assertGuest('web');
 });
@@ -235,7 +245,7 @@ it('ends the session on logout: guard dropped, session flushed, CSRF token rotat
     // client sends no session cookie and every request starts a fresh id.
     $this->withSession(['_token' => 'csrf-token-before-logout', 'checkout_draft' => 'order-42']);
 
-    $response = $this->postJson('/api/logout')->assertOk();
+    $response = $this->postJson('/api/logout')->assertNoContent();
 
     // regenerateToken(): a fresh CSRF token, never a blank one. Read before
     // any assertSessionMissing() below, which restarts the store and would

@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Review;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 
 /**
@@ -55,6 +56,7 @@ class ReviewController extends Controller
             'meta' => [
                 'current_page' => $reviews->currentPage(),
                 'last_page' => $reviews->lastPage(),
+                'per_page' => $reviews->perPage(),
                 'total' => $reviews->total(),
                 'pending_count' => Review::where('status', 'pending')->count(),
             ],
@@ -82,11 +84,11 @@ class ReviewController extends Controller
         ]]);
     }
 
-    public function destroy(Request $request, Review $review): JsonResponse
+    public function destroy(Request $request, Review $review): Response
     {
         AuditLog::record($request->user(), 'review.deleted', $review);
         $review->delete();
 
-        return response()->json(['data' => ['deleted' => true]]);
+        return response()->noContent();
     }
 }

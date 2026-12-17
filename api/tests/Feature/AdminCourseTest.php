@@ -60,7 +60,7 @@ it('lists courses with raw fields and counts for admins', function () {
 it('creates a course with an auto-generated slug from title_es', function () {
     $admin = User::factory()->admin()->create();
 
-    $this->actingAs($admin)
+    $response = $this->actingAs($admin)
         ->postJson('/api/admin/courses', [
             'title_es' => 'Promoción de Viviendas Completa',
             'title_en' => 'Complete Housing Development',
@@ -70,6 +70,11 @@ it('creates a course with an auto-generated slug from title_es', function () {
         ->assertJsonPath('data.slug', 'promocion-de-viviendas-completa')
         ->assertJsonPath('data.title_en', 'Complete Housing Development')
         ->assertJsonPath('data.status', 'draft');
+
+    // Created: the course is read back where the answer says.
+    $response->assertHeader('Location', url('/api/admin/courses/'.$response->json('data.id')));
+    $this->actingAs($admin)->getJson($response->headers->get('Location'))->assertOk()
+        ->assertJsonPath('data.slug', 'promocion-de-viviendas-completa');
 
     $this->assertDatabaseHas('courses', [
         'slug' => 'promocion-de-viviendas-completa',

@@ -20,6 +20,7 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrderController extends Controller
@@ -87,9 +88,16 @@ class OrderController extends Controller
 
     private function filteredQuery(Request $request)
     {
+        // What the list offers, and a search that is a line of text: a typo
+        // was an empty list that looked like «no orders», an array a 500.
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in([...Order::STATUSES, 'disputed'])],
+            'method' => ['nullable', Rule::in(Order::METHODS)],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
         $query = Order::query()->with(['user', 'course']);
 
-        $status = $request->query('status');
+        $status = $filters['status'] ?? null;
 
         // «En disputa» is not a status: an order the buyer's bank disputes,
         // until the dispute is closed.
@@ -107,11 +115,12 @@ class OrderController extends Controller
             $query->latest()->latest('id');
         }
 
-        if ($method = $request->query('method')) {
+        if ($method = $filters['method'] ?? null) {
             $query->where('method', $method);
         }
 
-        if ($search = trim((string) $request->query('search'))) {
+        // «0» is a search too, never read as no search.
+        if (($search = $filters['search'] ?? null) !== null) {
             $query->whereHas('user', function ($user) use ($search) {
                 $user->where(function ($q) use ($search) {
                     $q->where('name', 'like', Like::contains($search))
@@ -149,7 +158,7 @@ class OrderController extends Controller
         if ($order->status !== 'awaiting_review') {
             return response()->json([
                 'message' => __('Only orders awaiting review can be approved.'),
-            ], 422);
+            ], 409);
         }
 
         // The transition, its audit entry and the queued mail commit together:
@@ -169,7 +178,7 @@ class OrderController extends Controller
         if ($order->refresh()->status !== 'paid') {
             return response()->json([
                 'message' => __('Only orders awaiting review can be approved.'),
-            ], 422);
+            ], 409);
         }
 
         return AdminOrderResource::make($order->load(['user', 'course']));
@@ -180,7 +189,7 @@ class OrderController extends Controller
         if ($order->status !== 'awaiting_review') {
             return response()->json([
                 'message' => __('Only orders awaiting review can be rejected.'),
-            ], 422);
+            ], 409);
         }
 
         $reason = $request->validated('reason');
@@ -204,7 +213,7 @@ class OrderController extends Controller
         if (! $rejected) {
             return response()->json([
                 'message' => __('Only orders awaiting review can be rejected.'),
-            ], 422);
+            ], 409);
         }
 
         return AdminOrderResource::make($order->load(['user', 'course']));
@@ -218,14 +227,14 @@ class OrderController extends Controller
         if ($order->status === 'paid') {
             return response()->json([
                 'message' => __('This order has already been paid.'),
-            ], 422);
+            ], 409);
         }
 
         // Its money went back: access is given again with a new order.
         if ($order->status === 'refunded') {
             return response()->json([
                 'message' => __('This order was refunded.'),
-            ], 422);
+            ], 409);
         }
 
         // The transition, its audit entry and the queued mail commit together:
@@ -252,7 +261,7 @@ class OrderController extends Controller
         if ($order->status !== 'paid') {
             return response()->json([
                 'message' => __('Only paid orders can be refunded.'),
-            ], 422);
+            ], 409);
         }
 
         $reason = $request->validated('reason');

@@ -174,7 +174,9 @@ step "Nicolás: the search check on the index just built (no model, no cost)"
 # course it names. A failure does not stop the deploy; the evaluation below will not run on it.
 "$PHP" artisan assistant:retrieval --failed || printf '\033[33mThe search loses pieces of the course: see the cases above and docs/asistente-ia.md.\033[0m\n'
 
-if [ "$(env_get ASSISTANT_ENABLED)" = "true" ]; then
+# Read as config/assistant.php reads it: true, 1, on or yes, in any case.
+case "$(env_get ASSISTANT_ENABLED | tr '[:upper:]' '[:lower:]')" in true|"(true)"|1|on|yes) ASSISTANT_ON=1 ;; *) ASSISTANT_ON=0 ;; esac
+if [ "$ASSISTANT_ON" = 1 ]; then
   step "Nicolás: the evaluation set, if this version has not passed it yet (calls the model)"
   # A failure keeps students on «Pronto» for this version; the site stays up.
   "$PHP" artisan assistant:eval --if-needed || printf '\033[33mThe evaluation did not pass: students do not get this version of Nicolás. See /admin/assistant and docs/asistente-ia.md.\033[0m\n'

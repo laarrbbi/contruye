@@ -29,7 +29,7 @@ class LessonController extends Controller
         if ($module->isFromPackage()) {
             return response()->json([
                 'message' => __('This module\'s lessons come from the instructor\'s package: a new lesson comes with a new package.'),
-            ], 422);
+            ], 409);
         }
 
         $lesson = DB::transaction(function () use ($request, $module) {
@@ -71,14 +71,14 @@ class LessonController extends Controller
         if ($lesson->isFromPackage()) {
             return response()->json([
                 'message' => __('This lesson comes from the instructor\'s package and cannot be deleted.'),
-            ], 422);
+            ], 409);
         }
 
         // Its progress would go with it, and the module's completion with it.
         if (DB::table('lesson_progress')->where('lesson_id', $lesson->id)->exists()) {
             return response()->json([
                 'message' => __('Students have worked in this lesson: it cannot be deleted.'),
-            ], 422);
+            ], 409);
         }
 
         AuditLog::record($request->user(), 'lesson.deleted', $lesson, [
@@ -96,7 +96,7 @@ class LessonController extends Controller
         if ($module->isFromPackage()) {
             return response()->json([
                 'message' => __('The order of this module\'s lessons is the instructor\'s package\'s.'),
-            ], 422);
+            ], 409);
         }
 
         $ids = array_map('intval', $request->validated('lesson_ids'));

@@ -8,12 +8,12 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
 use Illuminate\Database\RecordsNotFoundException;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
+use Tests\Support\EnforcedCsrf;
 
 /**
  * C31: every 403 and 404 says something, in the reader's language. A bare
@@ -92,15 +92,6 @@ it('says in the reader\'s language that requests came too fast', function () {
  * form's other errors. Most of them are refused before the language is read.
  */
 
-/** Laravel lets every form through in tests; this one checks, as production does. */
-class EnforcedCsrfInErrorMessageTest extends ValidateCsrfToken
-{
-    protected function runningUnitTests()
-    {
-        return false;
-    }
-}
-
 it('asks a guest to sign in, in the reader\'s language', function (string $locale, string $expected) {
     $this->withHeader('Accept-Language', $locale)
         ->getJson('/api/me')
@@ -147,7 +138,7 @@ it('words a method a route does not take', function (string $locale, string $exp
 it('says a form whose session ended has expired', function (string $locale, string $expected) {
     config([
         'sanctum.stateful' => ['localhost:5174'],
-        'sanctum.middleware.validate_csrf_token' => EnforcedCsrfInErrorMessageTest::class,
+        'sanctum.middleware.validate_csrf_token' => EnforcedCsrf::class,
     ]);
 
     // From the SPA's own address, so the session and its form token apply,

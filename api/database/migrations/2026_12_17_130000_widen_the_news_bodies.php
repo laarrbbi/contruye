@@ -27,7 +27,8 @@ return new class extends Migration
     private function bodies(callable $define): void
     {
         $columns = array_values(array_filter(
-            array_map(fn (string $locale) => "body_{$locale}", config('locales.supported')),
+            // The languages news_posts was created with, not config/locales.php's of the day.
+            array_map(fn (string $locale) => "body_{$locale}", ['es', 'en', 'fr', 'ar', 'ru', 'uk']),
             fn (string $column) => Schema::hasColumn('news_posts', $column),
         ));
         if ($columns === []) {

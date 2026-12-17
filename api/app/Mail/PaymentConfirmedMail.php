@@ -17,7 +17,7 @@ class PaymentConfirmedMail extends Mailable implements ShouldQueue
 
     public function __construct(public Order $order)
     {
-        $this->locale($order->user->locale ?: 'es');
+        $this->locale($order->user->locale ?: config('locales.default'));
     }
 
     public function envelope(): Envelope

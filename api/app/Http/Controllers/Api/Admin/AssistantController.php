@@ -118,7 +118,7 @@ class AssistantController extends Controller
                 }
             }))
             ->latest('id')
-            ->paginate(50);
+            ->paginate($this->perPage($request, 50));
 
         return response()->json([
             'data' => collect($traces->items())->map(fn (AssistantTrace $t) => [
@@ -139,7 +139,7 @@ class AssistantController extends Controller
                 'flags' => $t->flags ?? [],
                 'error' => $t->error,
             ]),
-            'meta' => ['current_page' => $traces->currentPage(), 'last_page' => $traces->lastPage(), 'total' => $traces->total()],
+            'meta' => ['current_page' => $traces->currentPage(), 'last_page' => $traces->lastPage(), 'per_page' => $traces->perPage(), 'total' => $traces->total()],
         ]);
     }
 
@@ -151,7 +151,7 @@ class AssistantController extends Controller
             'credits' => ['required', 'integer', 'between:-10000,10000', 'not_in:0'],
             'note' => ['required', 'string', 'max:160'],
         ]);
-        $user = User::query()->where('email', $data['email'])->firstOrFail();
+        $user = User::query()->where('email', User::normalizeEmail($data['email']))->firstOrFail();
         $entry = $credits->grant($user, (int) $data['credits'], $data['note']);
         AuditLog::record($request->user(), 'assistant.credits_granted', $user, ['credits' => (int) $data['credits'], 'entry' => $entry->id]);
 

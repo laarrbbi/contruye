@@ -21,7 +21,9 @@
 return [
 
     // Students get it only when this is true AND an evaluation has passed.
-    'enabled' => (bool) env('ASSISTANT_ENABLED', false),
+    // Read as a yes or a no (true, 1, on, yes / false, 0, off, no), as
+    // deploy/deploy.sh reads it; anything else is no.
+    'enabled' => filter_var(env('ASSISTANT_ENABLED', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? false,
 
     // The assistant's name, as the menu and the chat say it. It is an AI and
     // says so: it never presents itself as the course's instructor.

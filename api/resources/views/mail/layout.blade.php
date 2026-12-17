@@ -11,6 +11,11 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{-- The pages a link of an e-mail opens (the offers'): a title for the tab, and what goes before the page. --}}
+    @hasSection('title')
+        <title>@yield('title') · Construye Academy</title>
+    @endif
+    @yield('head')
 </head>
 <body style="margin:0;padding:24px;background-color:#f5f6fa;font-family:Tahoma,Arial,sans-serif;color:#1f2937;">
     <div dir="{{ $rtl ? 'rtl' : 'ltr' }}" style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:12px;padding:32px;text-align:{{ $rtl ? 'right' : 'left' }};">

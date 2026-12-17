@@ -41,7 +41,8 @@ class CourseController extends Controller
 
         return AdminCourseResource::make($course)
             ->response()
-            ->setStatusCode(201);
+            ->setStatusCode(201)
+            ->header('Location', url("/api/admin/courses/{$course->id}"));
     }
 
     public function show(Course $course): AdminCourseResource
@@ -80,14 +81,14 @@ class CourseController extends Controller
         if ($course->orders()->exists()) {
             return response()->json([
                 'message' => __('This course has been sold and cannot be deleted. Unpublish it instead.'),
-            ], 422);
+            ], 409);
         }
 
         // Its modules and lessons are the instructor's package's: none goes, one by one or all at once.
         if ($course->isFromPackage()) {
             return response()->json([
                 'message' => __('This is the instructor\'s package\'s course: it cannot be deleted. Unpublish it instead.'),
-            ], 422);
+            ], 409);
         }
 
         AuditLog::record($request->user(), 'course.deleted', $course, ['slug' => $course->slug]);

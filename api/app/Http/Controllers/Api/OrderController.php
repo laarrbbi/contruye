@@ -60,7 +60,7 @@ class OrderController extends Controller
         if (! in_array($order->method, Order::MANUAL_METHODS, true)) {
             return response()->json([
                 'message' => __('This order does not accept receipt uploads.'),
-            ], 422);
+            ], 409);
         }
 
         if (! in_array($order->status, Order::RECEIPT_STATES, true)) {
@@ -103,6 +103,6 @@ class OrderController extends Controller
     {
         return response()->json([
             'message' => __('This order can no longer be updated.'),
-        ], 422);
+        ], 409);
     }
 }

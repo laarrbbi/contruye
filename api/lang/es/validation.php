@@ -222,6 +222,8 @@ return [
         'buyer_address' => 'domicilio del cliente',
         'search' => 'búsqueda',
         'category' => 'categoría',
+        'page' => 'página',
+        'per_page' => 'tamaño de página',
     ],
 
 ];

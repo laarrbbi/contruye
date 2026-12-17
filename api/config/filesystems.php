@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // No storage/{path} routes: private files (receipts, the course's
+            // files) are served only by controllers, behind the access gate.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

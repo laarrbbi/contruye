@@ -20,7 +20,7 @@ left the running release as it was.
 | `deploy/nginx/construye.conf` | The vhost: TLS, SPA routing, Laravel routes, cache and security headers, including a Content-Security-Policy on HTML pages. |
 | `deploy/supervisor/construye-queue.conf` | The queue worker (payment webhooks and every e-mail). |
 | `deploy/supervisor/construye-financials.conf` | The financial template service (`financials/`, Node.js, 127.0.0.1:3100). |
-| `deploy/supervisor/construye-scheduler.conf` | The scheduler (`schedule:work`): the offer e-mails, every ten minutes. |
+| `deploy/supervisor/construye-scheduler.conf` | The scheduler (`schedule:work`): the offer e-mails every ten minutes, the expiry of unpaid orders and the assistant's pruning each night. A command that fails is written to the Laravel log (`Scheduled command failed: …`). |
 | `deploy/php/99-construye.ini` | PHP upload limits: Ubuntu's 2 MB default refuses most receipt photos. |
 | `deploy/backup.sh` | Nightly dump of the database and the private files (transfer and Bizum receipts, attachments); with `--database`, the copy each deploy takes before its migrations. |
 | `deploy/restore-drill.sh` | Restores the latest backup into a scratch database and compares it with live. |
@@ -56,6 +56,13 @@ CREATE DATABASE construye CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER 'construye'@'localhost' IDENTIFIED BY '<a long random password>';
 GRANT ALL PRIVILEGES ON construye.* TO 'construye'@'localhost';
 ```
+
+The server's own time zone does not matter: the application speaks UTC to MySQL (`'timezone' =>
+'+00:00'` in `config/database.php`), the zone it writes every instant in, so an instant means the
+same on this server and in a dump restored on another. A database written before that, on a
+server set to another zone, has its instants brought back by the migration
+`2026_12_17_180000_keep_every_instant_when_the_connection_speaks_utc`, at the deploy that brings
+it (on a server set to UTC it changes nothing).
 
 Environment: copy the template and fill every blank. The comments in the file say what each
 value is for and where to find it.
@@ -128,7 +135,7 @@ the admin account:
 cd /var/www/construye/api && php artisan app:install
 ```
 
-`app:install` seeds the 58 provinces, the instructor's curriculum and checklists, and one admin. It
+`app:install` seeds the 52 provinces, the instructor's curriculum and checklists, and one admin. It
 asks for the owner's real e-mail and a password of 12 characters or more. **Never run
 `db:seed` or `migrate --seed` here.** The default seeder creates `admin@example.es` with the
 password `password`, invented students with paid orders, and coupons whose codes are public. It
@@ -251,10 +258,13 @@ issued for a refunded order needs a factura rectificativa, which the app does no
 ```
 
 Each night this writes `db-<time>.sql.gz` (a consistent InnoDB snapshot taken without locking the
-site) and `files-<time>.tar.gz` (`storage/app/private`: payment receipts and lesson attachments). It
-checks that the dump finished, keeps 30 days (the deploys' `predeploy-…` copies too), and copies
+site) and `files-<time>.tar.gz` (`storage/app/private`: payment receipts and lesson attachments),
+readable by the deploy user only. It checks that the dump finished before giving it its name (one
+cut short is deleted and the run fails, so the drill never picks it), keeps 30 days (the deploys'
+`predeploy-…` copies too), clears what a run killed outright left half-written, and copies
 everything to `BACKUP_RSYNC_TARGET`. Set that target: a backup that lives only on the server it
-backs up does not survive the failure it is for.
+backs up does not survive the failure it is for, and without it every run ends with `WARNING no
+off-site copy` in the log.
 
 **Before go-live, and after any change to the backup, prove it restores:**
 

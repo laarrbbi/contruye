@@ -41,7 +41,7 @@ class ReviewController extends Controller
 
         $page = $course->reviews()->approved()->withVerifiedPurchase()->with('user')
             ->latest()->latest('id')
-            ->paginate(min(max((int) $request->query('per_page', 10), 1), 50));
+            ->paginate($this->perPage($request, 10, 50));
 
         $user = $request->user('sanctum');
 
@@ -62,6 +62,7 @@ class ReviewController extends Controller
                     : round($distribution->map(fn (int $n, int $star) => $n * $star)->sum() / $count, 1),
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
                 'distribution' => $distribution,
                 'can_review' => $user !== null && $user->isEnrolledIn($course),
                 'my_review' => $mine === null ? null : ReviewResource::make($mine)->resolve(),
