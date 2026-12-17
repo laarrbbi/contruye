@@ -75,8 +75,10 @@ export function QuizPage() {
   const attempt = quiz.data?.open_attempt ?? null
   const attemptId = attempt?.id ?? null
   const questions = quiz.data?.questions ?? null
+  // The server's clock: the deadline and the next attempt are its times.
+  const offset = quiz.data?.clock_offset ?? 0
   const deadline = attempt?.expires_at ? new Date(attempt.expires_at).getTime() : null
-  const remaining = deadline === null ? null : Math.round((deadline - now) / 1000)
+  const remaining = deadline === null ? null : Math.round((deadline - (now + offset)) / 1000)
   const timeUp = remaining !== null && remaining <= 0
 
   // Another quiz on the same page (the sidebar keeps it): nothing of the
@@ -179,14 +181,14 @@ export function QuizPage() {
 
   // The exam's next attempt, if it has to wait: the button wakes up on time.
   const nextAttemptAt = quiz.data?.next_attempt_at ? new Date(quiz.data.next_attempt_at).getTime() : null
-  const waiting = nextAttemptAt !== null && nextAttemptAt > now
+  const waiting = nextAttemptAt !== null && nextAttemptAt > now + offset
   useEffect(() => {
     if (nextAttemptAt === null) return
-    const delay = Math.min(nextAttemptAt - Date.now() + 1000, 2_147_483_647)
+    const delay = Math.min(nextAttemptAt - (Date.now() + offset) + 1000, 2_147_483_647)
     if (delay <= 0) return
     const timer = window.setTimeout(() => setNow(Date.now()), delay)
     return () => window.clearTimeout(timer)
-  }, [nextAttemptAt])
+  }, [nextAttemptAt, offset])
 
   const answeredCount = Object.keys(answers).length
   const resultByNumber = useMemo(
@@ -451,7 +453,7 @@ export function QuizPage() {
             {data.attempts.map((past) => (
               <li key={past.id} className="flex items-center justify-between px-4 py-2">
                 <span className="text-muted-foreground">
-                  {past.submitted_at ? new Date(past.submitted_at).toLocaleString() : ''}
+                  {past.submitted_at ? when(past.submitted_at) : ''}
                 </span>
                 <span className={cn('font-medium tabular-nums', past.passed ? 'text-success' : 'text-muted-foreground')}>
                   {past.score}/{past.total}

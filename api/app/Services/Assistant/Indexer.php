@@ -189,7 +189,7 @@ final class Indexer
                 }
                 $title = $document->{'title_'.$locale} ?: $document->title_es;
                 foreach ($this->split((string) $text) as $part) {
-                    $pieces[] = $this->piece($locale, 'document', $document->id, null, null, $document->access === 'full' ? 'full' : 'enrolled', $title, "/learn/{$course->slug}/docs/{$document->slug}", $part);
+                    $pieces[] = $this->piece($locale, 'document', $document->id, null, null, $document->needsFullAccess() ? 'full' : 'enrolled', $title, "/learn/{$course->slug}/docs/{$document->slug}", $part);
                 }
             }
         }

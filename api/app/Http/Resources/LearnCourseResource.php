@@ -100,7 +100,7 @@ class LearnCourseResource extends JsonResource
                     'slug' => $document->slug,
                     'title' => $document->localizedTitle(),
                     'access' => $document->access,
-                    'is_locked' => $document->access === 'full' && ! $fullAccess,
+                    'is_locked' => $document->needsFullAccess() && ! $fullAccess,
                 ])->values(),
                 // The course's downloads and whether this student may take them.
                 'files' => collect(CourseFiles::FILES)->map(fn (array $file, string $key) => [
@@ -205,7 +205,6 @@ class LearnCourseResource extends JsonResource
             // that badge is an admin-only editorial signal.
             'key_points' => $playable && $this->withContent ? $lesson->localizedKeyPoints() : [],
             'blocks' => $playable && $this->withContent ? $this->blocks($lesson->contentBlocks, $module) : [],
-            'has_reflex_sheet' => $playable && $lesson->is_reflex_sheet,
             // False while the lesson's video has not been shot yet, so the
             // player can say "próximamente" instead of showing an error.
             'has_video' => $lesson->videoFor(app()->getLocale()) !== null,

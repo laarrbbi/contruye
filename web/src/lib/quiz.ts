@@ -67,3 +67,16 @@ export function forgetSheet(attemptId: number): void {
 export function sendCanBeRetried(status: number | undefined): boolean {
   return status === undefined || status === 408 || status === 419 || status === 429 || status >= 500
 }
+
+/**
+ * The server's clock minus this device's, in milliseconds, from the time the
+ * server gave in its answer (`server_now`): the request took as long to go as
+ * to come back, so the server read its clock halfway. The exam's deadline is
+ * the server's, and a device clock two minutes behind sent its sheet after
+ * the grace (a score of 0); one ahead ended the exam early. Zero when the
+ * answer has no time.
+ */
+export function clockOffset(serverNow: string | undefined, sentAt: number, receivedAt: number): number {
+  const server = serverNow ? Date.parse(serverNow) : Number.NaN
+  return Number.isNaN(server) ? 0 : Math.round(server - (sentAt + receivedAt) / 2)
+}

@@ -48,7 +48,6 @@ use App\Http\Controllers\Api\ProgressController;
 use App\Http\Controllers\Api\ProvinceController;
 use App\Http\Controllers\Api\ProvinceDirectoryController;
 use App\Http\Controllers\Api\QuizController;
-use App\Http\Controllers\Api\ReflexSheetController;
 use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\SmallTemplateController;
 use App\Http\Controllers\Api\SolarCalculatorController;
@@ -158,7 +157,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/lessons/{lesson}/attachments/{index}', [AttachmentController::class, 'download'])
         ->whereNumber('index')->middleware('content');
     // Printable safety sheet — same access gate as the lesson.
-    Route::get('/lessons/{lesson}/reflex-sheet', [ReflexSheetController::class, 'download'])->middleware('content');
 
     // Course documents (introduction, resources, annexes) and package downloads
     Route::get('/courses/{course:slug}/documents/{slug}', [CourseDocumentController::class, 'show'])
@@ -180,16 +178,16 @@ Route::middleware('auth:sanctum')->group(function () {
     // Module quizzes and the final exam (graded on the server)
     Route::get('/quizzes/{quiz}', [QuizController::class, 'show'])->whereNumber('quiz')->middleware('content');
     Route::post('/quizzes/{quiz}/attempts', [QuizController::class, 'start'])
-        ->whereNumber('quiz')->middleware('throttle:30,1');
+        ->whereNumber('quiz')->middleware(['throttle:30,1', 'content']);
     Route::post('/quiz-attempts/{attempt}/submit', [QuizController::class, 'submit'])
         ->whereNumber('attempt')->middleware('throttle:30,1');
 
     // Financials: the professional template (the extra), calculated on the server
     Route::get('/courses/{course:slug}/extra', [FinancialsExtraController::class, 'show']);
     Route::prefix('/courses/{course:slug}/financials')->group(function () {
-        Route::get('/inputs', [FinancialsController::class, 'inputs']);
+        Route::get('/inputs', [FinancialsController::class, 'inputs'])->middleware('content');
         Route::post('/calculate', [FinancialsController::class, 'calculate'])->middleware('throttle:20,1');
-        Route::post('/excel', [FinancialsController::class, 'excel'])->middleware('throttle:20,1');
+        Route::post('/excel', [FinancialsController::class, 'excel'])->middleware(['throttle:20,1', 'content']);
         Route::get('/scenarios', [FinancialsController::class, 'scenarios']);
         Route::post('/scenarios', [FinancialsController::class, 'storeScenario'])->middleware('throttle:30,1');
         Route::put('/scenarios/{scenario}', [FinancialsController::class, 'updateScenario'])->whereNumber('scenario');
@@ -200,9 +198,9 @@ Route::middleware('auth:sanctum')->group(function () {
     // by number, the professional's «números gordos» (Module 1) by its id
     Route::prefix('/courses/{course:slug}/templates')->group(function () {
         Route::get('/', [SmallTemplateController::class, 'index']);
-        Route::get('/{key}', [SmallTemplateController::class, 'show'])->where('key', '[1-9]|[a-z][a-z_]{0,40}');
+        Route::get('/{key}', [SmallTemplateController::class, 'show'])->where('key', '[1-9]|[a-z][a-z_]{0,40}')->middleware('content');
         Route::post('/{key}/calculate', [SmallTemplateController::class, 'calculate'])->where('key', '[1-9]|[a-z][a-z_]{0,40}')->middleware('throttle:60,1');
-        Route::post('/{key}/excel', [SmallTemplateController::class, 'excel'])->where('key', '[1-9]|[a-z][a-z_]{0,40}')->middleware('throttle:20,1');
+        Route::post('/{key}/excel', [SmallTemplateController::class, 'excel'])->where('key', '[1-9]|[a-z][a-z_]{0,40}')->middleware(['throttle:20,1', 'content']);
     });
 
     // Checkout + orders

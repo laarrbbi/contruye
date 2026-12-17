@@ -1,7 +1,7 @@
 // When a dialog asks «¿Cerrar sin guardar?»: `npm test` (Node's own runner).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { formChanged } from '../src/lib/forms.ts'
+import { durationMinutesShown, formChanged, lessonDurationSeconds } from '../src/lib/forms.ts'
 
 test('a form as it was opened has no changes', () => {
   const opened = { buyer_name: 'Ana', notes: '', iva_rate: 21 }
@@ -44,3 +44,21 @@ test('a list: an added, removed, moved or edited row is a change', () => {
   emptied[0].note_es = ''
   assert.equal(formChanged(emptied, rows), false)
 })
+
+test('a lesson saved without touching its duration keeps its exact seconds', () => {
+  for (const seconds of [230, 135, 25, 3599]) {
+    assert.equal(lessonDurationSeconds(durationMinutesShown(seconds), seconds), seconds)
+  }
+  assert.equal(durationMinutesShown(230), '4')
+  assert.equal(durationMinutesShown(25), '0')
+  assert.equal(lessonDurationSeconds(durationMinutesShown(null), null), null)
+})
+
+test('a changed duration, or a new lesson\'s, is the minutes typed', () => {
+  assert.equal(lessonDurationSeconds('5', 230), 300)
+  assert.equal(lessonDurationSeconds('', 230), null)
+  assert.equal(lessonDurationSeconds('2.5', 135), 150)
+  assert.equal(lessonDurationSeconds('3', undefined), 180)
+  assert.equal(lessonDurationSeconds('', undefined), null)
+})
+

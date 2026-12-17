@@ -8,9 +8,12 @@ use App\Models\User;
  * An invisible mark of the reader in the course text they are served, so a
  * copy that turns up elsewhere names the account it came from.
  *
- * The mark is the user's id and a short keyed check, written in characters
+ * The mark is the user's id and a 32-bit keyed check, written in characters
  * that take no space and change nothing in the layout (U+2061…U+2063,
- * invisible operators): a start sign, then one character per bit. It goes
+ * invisible operators): a start sign, then one character per bit. Without
+ * the key nobody can write another account's mark: with a check of 8 bits,
+ * the 256 variants of anyone's mark, written into a text, always held one
+ * that named them. It goes
  * after the first space of each paragraph, list item and table cell (its
  * heading too), also when it opens in bold or with a link, at a word
  * boundary, so no word is cut, no Arabic letter loses its join and no
@@ -30,7 +33,7 @@ final class ContentFingerprint
 
     private const ID_BITS = 24;
 
-    private const CHECK_BITS = 8;
+    private const CHECK_BITS = 32;
 
     /**
      * A paragraph, list item or table cell, then what comes before the first
@@ -69,14 +72,16 @@ final class ContentFingerprint
     public static function mark(int $userId): string
     {
         $bits = str_pad(decbin($userId & ((1 << self::ID_BITS) - 1)), self::ID_BITS, '0', STR_PAD_LEFT)
-            .str_pad(decbin(self::check($userId)), self::CHECK_BITS, '0', STR_PAD_LEFT);
+            .str_pad(decbin(self::check($userId, self::keys()[0])), self::CHECK_BITS, '0', STR_PAD_LEFT);
 
         return self::START.strtr($bits, ['0' => self::ZERO, '1' => self::ONE]);
     }
 
     /**
      * The user ids marked in a piece of text, most frequent first. A mark
-     * whose check does not match (damaged, or forged) is ignored.
+     * whose check does not match (damaged, or forged) is ignored. The check
+     * is tried with every key a mark may have been made with (keys()), so a
+     * copy made before the key changed is still read.
      *
      * @return array<int, int> user id => times found
      */
@@ -87,13 +92,21 @@ final class ContentFingerprint
 
         preg_match_all($pattern, $text, $matches);
 
+        $keys = self::keys();
+        $checks = [];
         $found = [];
         foreach ($matches[1] as $encoded) {
             $bits = strtr($encoded, [self::ZERO => '0', self::ONE => '1']);
             $id = bindec(substr($bits, 0, self::ID_BITS));
             $check = bindec(substr($bits, self::ID_BITS));
 
-            if (is_int($id) && $check === self::check($id)) {
+            if (! is_int($id)) {
+                continue;
+            }
+
+            $checks[$id] ??= array_map(fn (string $key) => self::check($id, $key), $keys);
+
+            if (in_array($check, $checks[$id], true)) {
                 $found[$id] = ($found[$id] ?? 0) + 1;
             }
         }
@@ -103,8 +116,26 @@ final class ContentFingerprint
         return $found;
     }
 
-    private static function check(int $userId): int
+    /**
+     * The keys of the check: the mark's own (`CONTENT_FINGERPRINT_KEY`), which
+     * outlives a change of the application's key, then the application's key
+     * and the ones it replaced (`APP_PREVIOUS_KEYS`). New marks are made with
+     * the first.
+     *
+     * @return non-empty-list<string>
+     */
+    private static function keys(): array
     {
-        return ord(hash_hmac('sha256', 'fingerprint:'.$userId, (string) config('app.key'), true)[0]);
+        $keys = array_filter(
+            [config('protection.fingerprint_key'), config('app.key'), ...(array) config('app.previous_keys', [])],
+            fn (mixed $key) => is_string($key) && $key !== '',
+        );
+
+        return array_values(array_unique($keys)) ?: [''];
+    }
+
+    private static function check(int $userId, string $key): int
+    {
+        return unpack('N', hash_hmac('sha256', 'fingerprint:'.$userId, $key, true))[1];
     }
 }

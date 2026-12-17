@@ -126,8 +126,8 @@ it('refuses the attachment of a free-preview lesson in a module the student has 
         'module_id' => $owned->id,
     ]);
 
-    // Deliberately stricter than the other lesson endpoints: playback,
-    // progress and the reflex sheet all pass allowFreePreview: true, this one
+    // Deliberately stricter than the other lesson endpoints: playback and
+    // progress let a published course's free preview through, this one
     // does not. A preview lets you WATCH the teaser; the downloadable
     // template is the thing the module is sold for.
     $response = $this->actingAs($student)

@@ -54,8 +54,11 @@ export function formatDuration(seconds: number, t: TFunction): string | null {
   // callers get null and show nothing instead.
   if (!seconds || seconds <= 0) return null
 
-  const h = Math.floor(seconds / 3600)
-  const m = Math.round((seconds % 3600) / 60)
+  // Whole minutes, at least one, rounded once: a 29-second film is «1 min»,
+  // never «0 min», and 59 min 50 s is «1 h 00», never «60 min».
+  const total = Math.max(1, Math.round(seconds / 60))
+  const h = Math.floor(total / 60)
+  const m = total % 60
   if (h > 0) return t('common.durationHM', { h, m: String(m).padStart(2, '0') })
   return t('common.durationM', { m })
 }

@@ -27,7 +27,6 @@ export interface LearnLesson {
   /** Tagged blocks attached to the lesson (empty when locked). */
   blocks: LearnContentBlock[]
   /** True for a printable safety sheet. */
-  has_reflex_sheet: boolean
   /** False while the lesson's video has not been produced yet. */
   has_video: boolean
   is_completed: boolean
@@ -321,9 +320,6 @@ export function attachmentUrl(lessonId: number, index: number) {
 }
 
 /** Printable safety sheet PDF, same cookie-auth navigation. */
-export function reflexSheetUrl(lessonId: number) {
-  return `${API_URL}/api/lessons/${lessonId}/reflex-sheet`
-}
 
 /** A file of the course package (template, directory, course PDF), same cookie-auth navigation. */
 export interface CourseFile {

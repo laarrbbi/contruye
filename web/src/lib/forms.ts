@@ -19,3 +19,21 @@ export function formChanged(current: unknown, initial: unknown): boolean {
   }
   return !Object.is(normalize(current), normalize(initial))
 }
+
+/** A lesson's duration as its form shows it: whole minutes, or nothing for a lesson not filmed. */
+export function durationMinutesShown(seconds: number | null | undefined): string {
+  return seconds ? String(Math.round(seconds / 60)) : ''
+}
+
+/**
+ * The seconds a lesson's form saves. The field shows whole minutes, so the
+ * lesson keeps its exact seconds unless the figure was changed: a 230-second
+ * film shows «4» and stays 230, a 25-second one shows «0» and stays 25 (saving
+ * any other field used to rewrite every film to whole minutes). A new lesson,
+ * or a changed figure, takes the minutes typed.
+ */
+export function lessonDurationSeconds(minutes: string, seconds: number | null | undefined): number | null {
+  if (seconds !== undefined && minutes.trim() === durationMinutesShown(seconds)) return seconds
+  return minutes.trim() === '' ? null : Math.round(Number(minutes) * 60)
+}
+

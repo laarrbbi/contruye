@@ -34,7 +34,7 @@ pueden ofrecerse como vista previa gratuita.
 
 Según la oferta elegida, el alumno accede al curso completo o solo a las fases compradas, y a los
 recursos asociados: [a confirmar en el lanzamiento: lecciones en vídeo y contenidos escritos],
-checklists de cada fase, la ficha de actuación imprimible, documentos adjuntos y los datos de
+checklists de cada fase, documentos adjuntos y los datos de
 proveedores y colaboradores que facilite el formador.
 
 El contenido del curso es formativo y procede de la experiencia del formador. No es asesoramiento

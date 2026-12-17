@@ -6,6 +6,9 @@ use App\Models\Module;
 use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\User;
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 /**
  * The quizzes and the final exam are graded on the server. A module's quiz is
@@ -234,6 +237,96 @@ it('counts an exam left to run out like any other attempt', function () {
     $this->travel(61)->minutes();
 
     $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertStatus(429);
+});
+
+it('closes an exam left to run out at its deadline, so it is in the history as the attempt it was', function () {
+    [$course] = quizCourse();
+    $exam = Quiz::factory()->finalExam($course)->create();
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => null]);
+    config(['curso.exam_retry_hours' => 24]);
+    $this->travelTo(now()->startOfMinute());
+
+    $abandoned = $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->json('data.open_attempt');
+
+    // Within the grace a sheet can still arrive: nothing is closed yet.
+    $this->travel(61)->minutes();
+    $this->actingAs($student)->getJson("/api/quizzes/{$exam->id}")->assertJsonPath('data.attempts', []);
+
+    // Past it, the attempt ends at its deadline: failed, not graded.
+    $this->travel(2)->minutes();
+    $this->actingAs($student)->getJson("/api/quizzes/{$exam->id}")
+        ->assertJsonPath('data.attempts.0.id', $abandoned['id'])
+        ->assertJsonPath('data.attempts.0.score', 0)
+        ->assertJsonPath('data.attempts.0.passed', false)
+        ->assertJsonPath('data.attempts.0.submitted_at', $abandoned['expires_at']);
+
+    // A sheet that turns up later is refused with that grading.
+    $this->actingAs($student)->postJson("/api/quiz-attempts/{$abandoned['id']}/submit", ['answers' => ['1' => 'B']])
+        ->assertStatus(409)->assertJsonPath('data.score', 0)->assertJsonPath('data.passed', false);
+
+    // The next start closes what it finds too, without the page being read.
+    $this->travel(24)->hours();
+    $second = $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated()->json('data.open_attempt');
+    $this->travel(25)->hours();
+    $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated();
+
+    $closed = QuizAttempt::query()->findOrFail($second['id']);
+    expect($closed->passed)->toBeFalse()
+        ->and($closed->score)->toBe(0)
+        ->and($closed->answers)->toBe([])
+        ->and($closed->submitted_at->toIso8601String())->toBe($second['expires_at'])
+        ->and(QuizAttempt::query()->where('user_id', $student->id)->whereNull('submitted_at')->count())->toBe(1);
+});
+
+it('opens one attempt when two starts arrive together: the second waits for the student and resumes the first', function () {
+    [$course] = quizCourse();
+    $exam = Quiz::factory()->finalExam($course)->create();
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => null]);
+
+    // Another start commits its attempt as this one begins.
+    $other = null;
+    $statements = [];
+    $inside = false;
+    Event::listen(TransactionBeginning::class, function () use (&$inside, &$other, $student, $exam) {
+        if ($inside) {
+            return;
+        }
+        $inside = true;
+        $other = QuizAttempt::query()->create([
+            'quiz_id' => $exam->id, 'user_id' => $student->id, 'total' => $exam->questionCount(),
+            'started_at' => now(), 'expires_at' => now()->addMinutes(60),
+        ]);
+    });
+    DB::listen(function ($query) use (&$statements, &$inside) {
+        if ($inside) {
+            $statements[] = $query->sql;
+        }
+    });
+
+    $id = $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated()->json('data.open_attempt.id');
+
+    expect($id)->toBe($other->id)
+        ->and(QuizAttempt::query()->where('user_id', $student->id)->count())->toBe(1);
+    // The student's row is locked before any attempt is read or written.
+    $first = collect($statements)->first(fn (string $sql) => ! str_starts_with($sql, 'insert into `quiz_attempts`'));
+    expect($first)->toContain('from `users`')->toContain('for update');
+});
+
+it('gives the page the server\'s clock with the exam, to count it down on', function () {
+    [$course] = quizCourse();
+    $exam = Quiz::factory()->finalExam($course)->create();
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => null]);
+    $this->travelTo('2026-12-17 10:00:00.250');
+
+    $this->actingAs($student)->getJson("/api/quizzes/{$exam->id}")
+        ->assertJsonPath('data.server_now', '2026-12-17T10:00:00.250000Z');
+    $this->actingAs($student)->postJson("/api/quizzes/{$exam->id}/attempts")
+        ->assertCreated()
+        ->assertJsonPath('data.server_now', '2026-12-17T10:00:00.250000Z')
+        ->assertJsonPath('data.open_attempt.expires_at', now()->addMinutes(60)->toIso8601String());
 });
 
 it('keeps the module quizzes open to retakes at once, with their answers', function () {

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
 import { Download, RefreshCw, RotateCcw } from 'lucide-react'
+import { useUser } from '@/api/auth'
 import type { InputValues } from '@/api/financials'
 import {
   downloadWorkbook,
@@ -16,6 +17,7 @@ import { LegalParametersPanel } from '@/components/templates/LegalParametersPane
 import { Button } from '@/components/ui/button'
 import { useNumberField } from '@/hooks/useNumberField'
 import { decodeAddress, formatCellValue as formatCell, formatGroupsThousands, numberToInput, parseLocaleNumber } from '@/lib/sheet'
+import { keepTemplateInputs, readTemplateInputs } from '@/lib/templateMemory'
 import { cn } from '@/lib/utils'
 
 /** Rows 1 and 2 of each template are its title and its instructions: the page says both. */
@@ -38,24 +40,12 @@ function toRaw(input: SmallTemplateInput, value: number | string | null): string
   return numberToInput(input.tipo === 'porcentaje' ? Math.round(value * 100 * 1e8) / 1e8 : value)
 }
 
-function storageKey(slug: string, key: TemplateKey) {
-  return `construye.template.${slug}.${key}`
-}
-
-function readSaved(slug: string, key: TemplateKey): Record<string, string> | null {
+/** This browser's storage, or none where it is blocked. */
+function browserStore(): Storage | undefined {
   try {
-    const raw = localStorage.getItem(storageKey(slug, key))
-    return raw ? (JSON.parse(raw) as Record<string, string>) : null
+    return window.localStorage
   } catch {
-    return null
-  }
-}
-
-function save(slug: string, key: TemplateKey, values: Record<string, string>) {
-  try {
-    localStorage.setItem(storageKey(slug, key), JSON.stringify(values))
-  } catch {
-    // A private window: the inputs simply are not remembered.
+    return undefined
   }
 }
 
@@ -192,13 +182,19 @@ interface CalculatorProps {
 }
 
 export function SmallTemplateCalculator(props: CalculatorProps) {
-  // One instance per template. The sidebar moves from one module's «Plantilla»
-  // to another's on the same page: the instance was kept, and the previous
-  // template's figures filled the new one and were saved over its own.
-  return <Calculator key={`${props.slug}/${props.templateKey}`} {...props} />
+  const { data: user, isPending } = useUser()
+  // Known already on a signed-in page; the sheet's own placeholder meanwhile.
+  if (isPending) return <div className="h-64 animate-pulse rounded-2xl border border-foreground/[0.08] bg-card" />
+  const userId = user?.id ?? null
+  // One instance per template and account. The sidebar moves from one module's
+  // «Plantilla» to another's on the same page: the instance was kept, and the
+  // previous template's figures filled the new one and were saved over its own.
+  // Another account signed in on this browser (in another tab) opens its own
+  // figures here, and the previous student's are not saved under its name.
+  return <Calculator key={`${userId ?? 'guest'}/${props.slug}/${props.templateKey}`} userId={userId} {...props} />
 }
 
-function Calculator({ slug, templateKey, helpHint = true }: CalculatorProps) {
+function Calculator({ slug, templateKey, helpHint = true, userId }: CalculatorProps & { userId: number | null }) {
   const { t } = useTranslation()
   const template = useSmallTemplate(slug, templateKey)
   const calculate = useCalculateSmallTemplate(slug, templateKey)
@@ -221,7 +217,7 @@ function Calculator({ slug, templateKey, helpHint = true }: CalculatorProps) {
   // The example of the template, or what this student left last time.
   useEffect(() => {
     if (!template.data || values !== null) return
-    const saved = readSaved(slug, templateKey) ?? {}
+    const saved = readTemplateInputs(browserStore(), userId, slug, templateKey) ?? {}
     const next = { ...defaults }
     for (const input of template.data.entradas) {
       const kept = saved[input.celda]
@@ -234,7 +230,7 @@ function Calculator({ slug, templateKey, helpHint = true }: CalculatorProps) {
       next[input.celda] = kept
     }
     setValues(next)
-  }, [template.data, defaults, values, slug, templateKey])
+  }, [template.data, defaults, values, slug, templateKey, userId])
 
   /** Whether a cell's figures are grouped, by its own format in the template (known with the first result). */
   const grouped = useMemo(() => {
@@ -301,10 +297,10 @@ function Calculator({ slug, templateKey, helpHint = true }: CalculatorProps) {
     // datosKey is `datos`: retyping a figure another way calculates nothing. `attempt` asks for it again.
   }, [datosKey, ready, invalid.size, mutate, attempt])
 
-  // Remembered on this device while every cell reads as what it is.
+  // Remembered in this browser, under the student's account, while every cell reads as what it is.
   useEffect(() => {
-    if (values !== null && invalid.size === 0) save(slug, templateKey, values)
-  }, [values, invalid.size, slug, templateKey])
+    if (values !== null && invalid.size === 0) keepTemplateInputs(browserStore(), userId, slug, templateKey, values)
+  }, [values, invalid.size, slug, templateKey, userId])
 
   const grid = useMemo(() => {
     if (!result) return null

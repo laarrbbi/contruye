@@ -3,12 +3,11 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { useTranslation } from 'react-i18next'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useWatchPosition } from '@/hooks/useWatchPosition'
-import { ArrowLeft, ArrowRight, Boxes, Calculator, ClipboardCheck, CircleCheck, Download, FileDown, Lock, Video } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Boxes, Calculator, ClipboardCheck, CircleCheck, Download, Lock, Video } from 'lucide-react'
 import { useUser } from '@/api/auth'
 import {
   attachmentUrl,
   moduleFiles,
-  reflexSheetUrl,
   useLearn,
   useLessonContent,
   useModuleContent,
@@ -322,16 +321,6 @@ export function PlayerPage() {
             ))}
           </ul>
         </section>
-      )}
-
-      {/* Printable safety sheet */}
-      {!currentLesson.is_locked && currentLesson.has_reflex_sheet && (
-        <Button asChild variant="outline">
-          <a href={reflexSheetUrl(currentLesson.id)}>
-            <FileDown className="h-4 w-4" />
-            {t('player.downloadReflexSheet')}
-          </a>
-        </Button>
       )}
 
       {/* Tagged blocks of the lesson */}

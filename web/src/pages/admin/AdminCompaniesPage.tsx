@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { formatNumber } from '@/lib/utils'
 import { useDebouncedValue } from './lib'
 
 const selectClass = 'h-10 rounded-md border border-input bg-background px-3 text-sm'
@@ -18,7 +19,7 @@ const selectClass = 'h-10 rounded-md border border-input bg-background px-3 text
  * at once.
  */
 export function AdminCompaniesPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [search, setSearch] = useState('')
   const q = useDebouncedValue(search.trim())
   const [category, setCategory] = useState<string | null>(null)
@@ -44,12 +45,12 @@ export function AdminCompaniesPage() {
   const applyAll = (is_visible: boolean) => {
     if (!data || !listIsCurrent) return
     const total = data.meta.total
-    if (!window.confirm(t(is_visible ? 'admin.companies.confirmShow' : 'admin.companies.confirmHide', { total: total.toLocaleString() }))) return
+    if (!window.confirm(t(is_visible ? 'admin.companies.confirmShow' : 'admin.companies.confirmHide', { total: formatNumber(total, i18n.language) }))) return
     setNotice(null)
     bulk.mutate(
       { filters, is_visible, expected: total },
       {
-        onSuccess: (r) => setNotice({ text: t('admin.companies.updated', { total: r.data.updated.toLocaleString() }), failed: false }),
+        onSuccess: (r) => setNotice({ text: t('admin.companies.updated', { total: formatNumber(r.data.updated, i18n.language) }), failed: false }),
         onError: (error) => setNotice({ text: apiErrorMessage(error) ?? t('common.error'), failed: true }),
       },
     )
@@ -94,7 +95,7 @@ export function AdminCompaniesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
         <p className="text-sm">
           {data
-            ? t('admin.companies.summary', { total: data.meta.total.toLocaleString(), visible: data.meta.visible.toLocaleString() })
+            ? t('admin.companies.summary', { total: formatNumber(data.meta.total, i18n.language), visible: formatNumber(data.meta.visible, i18n.language) })
             : t('common.loading')}
         </p>
         <div className="flex flex-wrap gap-2">
@@ -151,7 +152,7 @@ export function AdminCompaniesPage() {
                     </a>
                   )}
                 </TableCell>
-                <TableCell className="text-end text-sm tabular-nums">{c.employees?.toLocaleString() ?? '—'}</TableCell>
+                <TableCell className="text-end text-sm tabular-nums">{c.employees != null ? formatNumber(c.employees, i18n.language) : '—'}</TableCell>
               </TableRow>
             ))}
           </TableBody>

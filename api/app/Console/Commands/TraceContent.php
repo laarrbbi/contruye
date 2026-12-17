@@ -45,6 +45,14 @@ class TraceContent extends Command
             $count,
         ])->values()->all());
 
+        // A mark cannot be written without the key, so one found is the
+        // account's; what the table cannot say is how the copy was made.
+        if (count($found) > 1) {
+            $this->warn('The copy carries the marks of '.count($found).' accounts: it was put together from text served to each.');
+        } elseif (max($found) < 3) {
+            $this->warn('Few marks: the copy is short or was edited. Look for more of it before acting on one paragraph.');
+        }
+
         return self::SUCCESS;
     }
 }

@@ -127,12 +127,12 @@ export function AdminAssistantPage() {
                       {money(row.avg_cost_usd, i18n.language)}
                     </TableCell>
                     <TableCell className="text-end tabular-nums">
-                      {row.tokens.input.toLocaleString(i18n.language)}
+                      {row.tokens.input.toLocaleString(intlLocale(i18n.language))}
                       {row.tokens.input > 0 && (
                         <span className="block text-xs text-muted-foreground">{t('admin.assistant.fromCache', { percent: Math.round((100 * row.tokens.cached) / row.tokens.input) })}</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-end tabular-nums">{row.tokens.output.toLocaleString(i18n.language)}</TableCell>
+                    <TableCell className="text-end tabular-nums">{row.tokens.output.toLocaleString(intlLocale(i18n.language))}</TableCell>
                   </TableRow>
                 ))}
             </TableBody>

@@ -116,7 +116,7 @@ it('gives a student everything the platform holds about them, and nothing of any
     ]);
 
     // Offers, devices, the newsletter.
-    UserOffer::query()->create(['user_id' => $student->id, 'stage' => 'purchase', 'triggered_at' => now()->subDays(9), 'emailed_at' => now()->subDays(8)]);
+    UserOffer::query()->create(['user_id' => $student->id, 'stage' => 'after_purchase', 'triggered_at' => now()->subDays(9), 'emailed_at' => now()->subDays(8)]);
     $sessionId = str_repeat('s', 40);
     DB::table('sessions')->insert([
         'id' => $sessionId, 'user_id' => $student->id, 'ip_address' => '203.0.113.7',
@@ -173,7 +173,7 @@ it('gives a student everything the platform holds about them, and nothing of any
         ->and($export['assistant']['credits'])->toBe([['change' => 100, 'reason' => 'monthly', 'month' => '2026-12', 'note' => null, 'at' => '2026-12-16T12:00:00.000000Z']])
         ->and($export['assistant']['questions'])->toBe([['at' => '2026-12-16T12:00:00.000000Z', 'model' => 'small-model', 'status' => 'ok', 'credits' => 1]])
         ->and($export['offers'])->toHaveCount(1)
-        ->and($export['offers'][0])->toMatchArray(['moment' => 'purchase', 'reached_at' => '2026-12-07T12:00:00.000000Z', 'emailed_at' => '2026-12-08T12:00:00.000000Z'])
+        ->and($export['offers'][0])->toMatchArray(['moment' => 'after_purchase', 'reached_at' => '2026-12-07T12:00:00.000000Z', 'emailed_at' => '2026-12-08T12:00:00.000000Z'])
         ->and($export['devices'])->toHaveCount(1)
         ->and($export['devices'][0])->toMatchArray(['ip' => '203.0.113.7', 'browser' => 'Safari', 'system' => 'iPhone', 'last_active_at' => '2026-12-16T11:55:00.000000Z'])
         ->and($export['newsletter'])->toMatchArray([

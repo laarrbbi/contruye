@@ -43,6 +43,18 @@ it('signs the token as sha256(key . videoId . expires)', function () {
         ->toBe(hash('sha256', 'test-token-key'.'vid-sign-me'.$query['expires']));
 });
 
+it('plays a preview only of a published course, as its text is shown', function () {
+    $lesson = Lesson::factory()->freePreview()->create(['bunny_video_id' => 'vid-draft']);
+    $lesson->module->course->update(['status' => 'draft']);
+
+    $this->getJson("/api/lessons/{$lesson->id}/preview")->assertNotFound();
+    $this->getJson("/api/lessons/{$lesson->id}/playback")->assertUnauthorized();
+    $this->actingAs(User::factory()->create())->getJson("/api/lessons/{$lesson->id}/playback")->assertForbidden();
+    // The admin who writes the course still plays it (a new reader: the guard keeps the last one).
+    $this->app['auth']->forgetGuards();
+    $this->actingAs(User::factory()->admin()->create())->getJson("/api/lessons/{$lesson->id}/playback")->assertOk();
+});
+
 it('returns 401 for a guest on a paid lesson', function () {
     $lesson = Lesson::factory()->create(['bunny_video_id' => 'vid-paid-1']);
 

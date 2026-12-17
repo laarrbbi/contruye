@@ -202,3 +202,59 @@ it('closes the device used longest ago when the account signs in on one too many
     expect(DB::table('sessions')->where('id', str_repeat('i', 40))->exists())->toBeTrue();
     expect(DB::table('sessions')->where('id', str_repeat('j', 40))->exists())->toBeFalse();
 });
+
+it('counts the device signing in, so sign-ins at the same moment keep no more than the limit', function () {
+    config(['session.driver' => 'database']);
+    $user = User::factory()->create();
+    signedInOn($user, str_repeat('x', 40), IPHONE, 30);
+
+    // Two sign-ins at once: each is decided before either request has ended…
+    DeviceSessions::keepNewest($user, 2, str_repeat('a', 40));
+    DeviceSessions::keepNewest($user, 2, str_repeat('b', 40));
+    // …then each ends, and the session store writes its row (an update if it is there).
+    foreach (['a', 'b'] as $device) {
+        DB::table('sessions')->upsert([
+            'id' => str_repeat($device, 40), 'user_id' => $user->id, 'ip_address' => '203.0.113.7',
+            'user_agent' => WINDOWS_EDGE, 'payload' => base64_encode('a:1:{s:1:"k";i:1;}'), 'last_activity' => now()->getTimestamp(),
+        ], ['id'], ['payload', 'last_activity']);
+    }
+
+    expect(DB::table('sessions')->where('user_id', $user->id)->orderBy('id')->pluck('id')->all())
+        ->toBe([str_repeat('a', 40), str_repeat('b', 40)]);
+});
+
+it('never runs without a limit of devices', function () {
+    config(['session.driver' => 'database']);
+    $user = User::factory()->create();
+    signedInOn($user, str_repeat('k', 40), IPHONE, 5);
+
+    // A limit of 0 keeps the device signing in, and only it.
+    DeviceSessions::keepNewest($user, 0, str_repeat('m', 40));
+    expect(DB::table('sessions')->where('user_id', $user->id)->pluck('id')->all())->toBe([str_repeat('m', 40)]);
+
+    // AUTH_MAX_DEVICES left empty, or 0, is the two of the default.
+    $was = $_SERVER['AUTH_MAX_DEVICES'] ?? null;
+    foreach (['' => 2, '0' => 2, '3' => 3] as $value => $devices) {
+        $_SERVER['AUTH_MAX_DEVICES'] = (string) $value;
+        expect((require config_path('auth.php'))['max_devices'])->toBe($devices);
+    }
+    if ($was === null) {
+        unset($_SERVER['AUTH_MAX_DEVICES']);
+    } else {
+        $_SERVER['AUTH_MAX_DEVICES'] = $was;
+    }
+});
+
+it('neither lists nor counts a session idle past its lifetime', function () {
+    config(['session.driver' => 'database', 'session.lifetime' => 120]);
+    $user = User::factory()->create();
+    signedInOn($user, str_repeat('n', 40), IPHONE, 10);
+    signedInOn($user, str_repeat('p', 40), WINDOWS_EDGE, 600);
+
+    expect(DeviceSessions::list($user, null)->pluck('browser')->all())->toBe(['Safari']);
+
+    // The expired one takes no place and goes: the phone stays beside the new sign-in.
+    DeviceSessions::keepNewest($user, 2, str_repeat('q', 40));
+    expect(DB::table('sessions')->where('user_id', $user->id)->orderBy('id')->pluck('id')->all())
+        ->toBe([str_repeat('n', 40), str_repeat('q', 40)]);
+});

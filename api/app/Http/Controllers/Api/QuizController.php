@@ -43,6 +43,7 @@ class QuizController extends Controller
         $user = $request->user();
         $this->authorizeQuiz($user, $quiz);
 
+        $this->closeRunOutAttempts($user, $quiz);
         $open = $this->openAttempt($user, $quiz);
 
         return response()->json(['data' => [
@@ -56,6 +57,8 @@ class QuizController extends Controller
             'next_attempt_at' => $quiz->isFinal() && $open === null
                 ? $this->nextExamAttemptAt($user, $quiz)?->toIso8601String()
                 : null,
+            // The page counts the exam down on this clock, not the device's.
+            'server_now' => now()->toISOString(),
         ]]);
     }
 
@@ -68,6 +71,8 @@ class QuizController extends Controller
         // attempts, nor both slip past the exam's wait.
         $attempt = DB::transaction(function () use ($user, $quiz): QuizAttempt {
             User::query()->whereKey($user->id)->lockForUpdate()->first(['id']);
+
+            $this->closeRunOutAttempts($user, $quiz);
 
             // Starting again resumes the running attempt: reloading the exam
             // page must not reset its clock.
@@ -94,6 +99,7 @@ class QuizController extends Controller
             ...$this->meta($quiz),
             'questions' => $quiz->questionsForStudent(),
             'open_attempt' => $this->attemptMeta($attempt),
+            'server_now' => now()->toISOString(),
         ]], 201);
     }
 
@@ -251,6 +257,29 @@ class QuizController extends Controller
 
         abort_if($quiz->module === null, 404);
         $this->authorizeModuleAccess($user, $quiz->module);
+    }
+
+    /**
+     * An exam attempt whose time and grace ran out with no sheet ends as a
+     * sheet that comes too late does: failed and not graded, at its deadline.
+     * It is then in the student's history and the course outline as the
+     * attempt it was, instead of staying open for ever. The update checks
+     * that no sheet was recorded in the meantime.
+     */
+    private function closeRunOutAttempts(User $user, Quiz $quiz): void
+    {
+        QuizAttempt::query()
+            ->where('quiz_id', $quiz->id)
+            ->where('user_id', $user->id)
+            ->whereNull('submitted_at')
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<', now()->subSeconds(self::GRACE_SECONDS))
+            ->update([
+                'answers' => '[]',
+                'score' => 0,
+                'passed' => false,
+                'submitted_at' => DB::raw('expires_at'),
+            ]);
     }
 
     private function openAttempt(User $user, Quiz $quiz): ?QuizAttempt

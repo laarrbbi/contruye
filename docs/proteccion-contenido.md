@@ -33,11 +33,16 @@ que el curso no salga nunca de golpe y que cualquier copia diga de qué cuenta s
   docker compose exec -T php php artisan content:trace copia.txt
   ```
 
-  Una marca dañada o inventada se ignora (lleva una comprobación con la clave de la aplicación).
+  Una marca dañada o inventada se ignora: lleva una comprobación de 32 bits hecha con una clave, y
+  sin ella nadie puede escribir la marca de otra cuenta. La clave es la de la marca,
+  `CONTENT_FINGERPRINT_KEY`, que se genera una vez y no se cambia nunca; sin ella se usa la de la
+  aplicación, y si `APP_KEY` cambia, la anterior va en `APP_PREVIOUS_KEYS` para que las copias de
+  antes se sigan leyendo. Si el texto lleva marcas de varias cuentas, o muy pocas, el comando lo dice.
   Se desactiva con `CONTENT_FINGERPRINT=false` (los tests lo hacen, salvo `ContentProtectionTest`).
 - **Dos dispositivos por cuenta** (`AUTH_MAX_DEVICES`, `DeviceSessions`): al entrar en un tercero
-  se cierra la sesión que lleva más tiempo sin usarse. El alumno ve y cierra sus dispositivos en
-  «Mi cuenta › Seguridad».
+  se cierra la sesión que lleva más tiempo sin usarse (también si entra en dos a la vez; una sesión
+  caducada no cuenta, no se lista y se borra). Sin valor, o con 0, son dos. El alumno ve y cierra
+  sus dispositivos en «Mi cuenta › Seguridad».
 
 ## En el navegador
 

@@ -8,20 +8,24 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A tagged block of course content, attached to a module or a lesson.
+ * A block of course text that is not a lesson's own: it belongs to a module
+ * or to a lesson, exactly one (the schema says so).
  *
- * Types mirror the tags used in the source programme:
- * - `legal`        → [BASE LEGALE], the statutory references behind the lesson
- * - `partner_slot` → [PARTENAIRE A INTEGRER], a provider slot. It renders a
- *                    placeholder until real partners are attached to the
- *                    module; contacts are NEVER invented.
- * - `expert_tip`   → CONSEIL D'OR DE L'EXPERT, highlighted practitioner advice
+ * CONSTRUYE's package gives each module two kinds, cut by CourseSource from
+ * the module's file as the instructor wrote it:
+ * - `overview` → a section before the lessons, with its own "## " heading:
+ *                «Leyes que aplican», «Dónde ir» (and in Financials «De dónde
+ *                sale la plantilla», «Mapa de la plantilla»)
+ * - `section`  → a section after them: «Resumen del Módulo N», «Partners en
+ *                tu provincia»
+ *
+ * The other four are the tags of the Algerian edition's programme, which the
+ * player still shows as Ebni does; no seeder of this package writes them:
+ * - `legal`        → the statutory references behind a lesson
+ * - `partner_slot` → a provider slot, filled by the real partners attached to
+ *                    the module, or a placeholder: contacts are NEVER invented
+ * - `expert_tip`   → a practitioner's advice, highlighted
  * - `text`         → plain prose
- * - `overview`     → a module section that comes before its lessons, as the
- *                    instructor wrote it ("Leyes que aplican", "Dónde ir"):
- *                    Markdown with its own "## " heading
- * - `section`      → the same, for a section after the lessons ("Partners en
- *                    tu provincia")
  */
 class ContentBlock extends Model
 {

@@ -46,7 +46,6 @@ export interface AdminLesson {
   is_free_preview: boolean
   content_es: string | null
   content_en: string | null
-  is_reflex_sheet?: boolean
   /** Each bullet with its admin-only "A VALIDAR" state. */
   key_points?: { text: string; needs_validation: boolean }[]
   attachments: AdminAttachment[] | null

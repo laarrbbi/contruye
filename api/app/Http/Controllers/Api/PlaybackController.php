@@ -16,15 +16,21 @@ class PlaybackController extends Controller
     /**
      * Signed Bunny embed URL for a lesson.
      *
-     * Deliberately not behind auth middleware: free-preview lessons are
-     * playable by guests, everything else requires an enrolled (or admin)
-     * authenticated user — enforced here.
+     * Deliberately not behind auth middleware: the free-preview lessons of a
+     * published course are playable by guests, everything else requires an
+     * enrolled (or admin) authenticated user — enforced here.
      */
     public function show(Request $request, Lesson $lesson): JsonResponse
     {
         $user = $request->user('sanctum');
 
-        if (! $lesson->is_free_preview) {
+        // A preview is the published course's, as its text is
+        // (LessonPreviewController): a draft's, or one whose module is gone,
+        // goes through the gate like any lesson, where an admin still plays it.
+        $lesson->loadMissing('module.course');
+        $preview = $lesson->is_free_preview && $lesson->module?->course?->status === 'published';
+
+        if (! $preview) {
             abort_if($user === null, 401);
             $this->authorizeLessonAccess($user, $lesson);
         }

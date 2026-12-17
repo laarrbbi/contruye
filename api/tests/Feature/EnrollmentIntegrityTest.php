@@ -25,8 +25,6 @@ function enrollmentGateLesson(): array
         'content_es' => 'Contenido de pago.',
         'key_points_es' => ['Point payant'],
         'attachments' => [['name' => 'Ficha.pdf', 'path' => 'lessons/attachments/ficha.pdf']],
-        // So the reflex-sheet gate is exercised too: only flagged lessons have one.
-        'is_reflex_sheet' => true,
     ]);
 
     return [$course, $module, $lesson];
@@ -59,7 +57,7 @@ it('shuts every gate the moment an enrollment expires', function () {
     $this->actingAs($student)->postJson("/api/lessons/{$lesson->id}/progress", ['position_seconds' => 12])->assertOk();
     $this->actingAs($student)->postJson("/api/lessons/{$lesson->id}/complete")->assertOk();
     $this->actingAs($student)->get("/api/lessons/{$lesson->id}/attachments/0")->assertOk();
-    $this->actingAs($student)->get("/api/lessons/{$lesson->id}/reflex-sheet")->assertOk();
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/lessons/{$lesson->id}/content")->assertOk();
 
     // The access lapses. The row is still there and the dashboard filtering it
     // out is not enough — the same predicate has to close the player, the
@@ -73,7 +71,7 @@ it('shuts every gate the moment an enrollment expires', function () {
     $this->actingAs($student)->postJson("/api/lessons/{$lesson->id}/progress", ['position_seconds' => 30])->assertForbidden();
     $this->actingAs($student)->postJson("/api/lessons/{$lesson->id}/complete")->assertForbidden();
     $this->actingAs($student)->getJson("/api/lessons/{$lesson->id}/attachments/0")->assertForbidden();
-    $this->actingAs($student)->getJson("/api/lessons/{$lesson->id}/reflex-sheet")->assertForbidden();
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/lessons/{$lesson->id}/content")->assertForbidden();
 });
 
 it('treats the expiry instant as expired and one second earlier as live', function () {

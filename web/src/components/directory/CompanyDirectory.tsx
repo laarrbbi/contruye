@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
-import { cn } from '@/lib/utils'
+import { cn, formatNumber } from '@/lib/utils'
 
 /**
  * The companies a promoter works with, from the directory: searchable,
@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
  * (neither), every owned module's, with a module filter.
  */
 export function CompanyDirectory({ slug, moduleId = null, lessonId = null }: { slug: string; moduleId?: number | null; lessonId?: number | null }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { data: user } = useUser()
   const [search, setSearch] = useState('')
   const q = useDebouncedValue(search.trim(), 350)
@@ -93,7 +93,7 @@ export function CompanyDirectory({ slug, moduleId = null, lessonId = null }: { s
         <p className="rounded-2xl border bg-card p-8 text-center text-sm text-muted-foreground">{t('directory.empty')}</p>
       ) : (
         <>
-          <SectionLabel>{t('directory.count', { formatted: data.meta.total.toLocaleString() })}</SectionLabel>
+          <SectionLabel>{t('directory.count', { formatted: formatNumber(data.meta.total, i18n.language) })}</SectionLabel>
           <ul className={cn('grid gap-4 sm:grid-cols-2 xl:grid-cols-3', result.isFetching && 'opacity-60 transition-opacity')}>
             {data.data.map((company) => (
               <CompanyCard key={company.id} company={company} />
@@ -117,6 +117,7 @@ export function CompanyDirectory({ slug, moduleId = null, lessonId = null }: { s
 }
 
 function Chip({ active, onClick, label, count }: { active: boolean; onClick(): void; label: string; count?: number }) {
+  const { i18n } = useTranslation()
   return (
     <button
       type="button"
@@ -128,7 +129,7 @@ function Chip({ active, onClick, label, count }: { active: boolean; onClick(): v
       )}
     >
       {label}
-      {count !== undefined && <span className={cn('tabular-nums text-xs', active ? 'text-background/70' : 'text-muted-foreground')}>{count.toLocaleString()}</span>}
+      {count !== undefined && <span className={cn('tabular-nums text-xs', active ? 'text-background/70' : 'text-muted-foreground')}>{formatNumber(count, i18n.language)}</span>}
     </button>
   )
 }

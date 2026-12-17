@@ -26,7 +26,7 @@ class CourseDocumentController extends Controller
 
         $document = $course->documents()->where('slug', $slug)->firstOrFail();
 
-        if ($document->access === 'full') {
+        if ($document->needsFullAccess()) {
             $this->authorizeFullAccess($user, $course);
         }
 

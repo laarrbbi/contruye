@@ -113,6 +113,26 @@ it('returns 403 for a non-enrolled user on both endpoints', function () {
         ->assertForbidden();
 });
 
+it('records progress on a free preview only of a published course, as the preview is shown', function () {
+    $user = User::factory()->create();
+    $lesson = Lesson::factory()->create(['is_free_preview' => true]);
+
+    $this->actingAs($user)
+        ->postJson("/api/lessons/{$lesson->id}/progress", ['position_seconds' => 10])
+        ->assertOk();
+
+    $lesson->module->course->update(['status' => 'draft']);
+
+    $this->actingAs($user)
+        ->postJson("/api/lessons/{$lesson->id}/progress", ['position_seconds' => 20])
+        ->assertForbidden();
+    $this->actingAs($user)
+        ->postJson("/api/lessons/{$lesson->id}/complete")
+        ->assertForbidden();
+
+    expect(LessonProgress::query()->where('lesson_id', $lesson->id)->value('last_position_seconds'))->toBe(10);
+});
+
 it('returns 401 for guests', function () {
     $lesson = Lesson::factory()->create();
 

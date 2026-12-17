@@ -50,7 +50,6 @@ class Lesson extends Model
         'key_points_ru',
 
         'key_points_uk',
-        'is_reflex_sheet',
         'attachments',
     ];
 
@@ -68,7 +67,6 @@ class Lesson extends Model
             'key_points_ar' => 'array',
             'key_points_ru' => 'array',
             'key_points_uk' => 'array',
-            'is_reflex_sheet' => 'boolean',
         ];
     }
 

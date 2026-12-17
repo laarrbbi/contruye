@@ -1,7 +1,7 @@
 // What a quiz page keeps on the device and what it sends again: `npm test` (Node's own runner).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseSheet, sendCanBeRetried } from '../src/lib/quiz.ts'
+import { clockOffset, parseSheet, sendCanBeRetried } from '../src/lib/quiz.ts'
 
 const numbers = new Set([1, 2, 3])
 
@@ -35,3 +35,20 @@ test('the server\'s answer about the attempt stands', () => {
     assert.equal(sendCanBeRetried(status), false, String(status))
   }
 })
+
+test('counts the exam on the server\'s clock: a device behind or ahead is corrected', () => {
+  const sentAt = Date.parse('2026-12-17T10:00:00.000Z')
+  // The device is two minutes behind; the answer took 400 ms there and back.
+  const behind = clockOffset('2026-12-17T10:02:00.200000Z', sentAt, sentAt + 400)
+  assert.equal(behind, 120_000)
+  // Three minutes ahead.
+  assert.equal(clockOffset('2026-12-17T09:57:00.200Z', sentAt, sentAt + 400), -180_000)
+  // On time.
+  assert.equal(clockOffset('2026-12-17T10:00:00.200Z', sentAt, sentAt + 400), 0)
+})
+
+test('keeps the device\'s clock when the answer carries no time', () => {
+  assert.equal(clockOffset(undefined, 0, 10), 0)
+  assert.equal(clockOffset('not a date', 0, 10), 0)
+})
+

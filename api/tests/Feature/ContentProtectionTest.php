@@ -1,13 +1,23 @@
 <?php
 
+use App\Http\Controllers\Api\FinancialsController;
+use App\Http\Controllers\Api\LearnContentController;
+use App\Http\Controllers\Api\PlaybackController;
+use App\Http\Controllers\Api\QuizController;
+use App\Http\Controllers\Api\SmallTemplateController;
 use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Module;
+use App\Models\Quiz;
 use App\Models\User;
 use App\Support\Protection\ContentFingerprint;
+use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 
 /** A course with one owned module and one locked one, each with a lesson. */
 function protectedCourse(): array
@@ -75,7 +85,7 @@ it('marks the text with its reader, invisibly, and reads the mark back', functio
     expect(ContentFingerprint::trace(strip_tags($html)))->toBe([$student->id => 2]);
 
     // Another account's mark is never mistaken for this one, and a forged one is ignored.
-    $forged = "\u{2061}".str_repeat("\u{2063}", 32);
+    $forged = "\u{2061}".str_repeat("\u{2063}", 56);
     expect(ContentFingerprint::trace($forged))->toBe([]);
 
     $file = tempnam(sys_get_temp_dir(), 'copy');
@@ -83,6 +93,41 @@ it('marks the text with its reader, invisibly, and reads the mark back', functio
     expect(Artisan::call('content:trace', ['file' => $file]))->toBe(0);
     expect(Artisan::output())->toContain($student->email);
     unlink($file);
+});
+
+it('cannot be made to name an account without the key', function () {
+    config(['protection.fingerprint' => true, 'app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
+    $target = 4242;
+    $mark = ContentFingerprint::mark($target);
+    $idBits = mb_substr($mark, 1, 24);
+
+    // Every value of the check's last byte, the rest of it guessed: with a check
+    // of one byte, one of these 256 always named the account.
+    $forged = '';
+    foreach (range(0, 255) as $byte) {
+        $check = str_pad(decbin($byte), 32, '0', STR_PAD_LEFT);
+        $forged .= "\u{2061}".$idBits.strtr($check, ['0' => "\u{2062}", '1' => "\u{2063}"]).' ';
+    }
+
+    expect(ContentFingerprint::trace($forged))->toBe([])
+        ->and(ContentFingerprint::trace($mark))->toBe([$target => 1]);
+});
+
+it('still reads a copy made before the application key changed', function () {
+    config(['protection.fingerprint' => true, 'protection.fingerprint_key' => null, 'app.key' => 'base64:'.base64_encode(str_repeat('a', 32))]);
+    $copy = 'El solar '.ContentFingerprint::mark(77).'se compra con números.';
+
+    // A new application key: the copy is read while the old one is listed.
+    config(['app.key' => 'base64:'.base64_encode(str_repeat('b', 32)), 'app.previous_keys' => []]);
+    expect(ContentFingerprint::trace($copy))->toBe([]);
+    config(['app.previous_keys' => ['base64:'.base64_encode(str_repeat('a', 32))]]);
+    expect(ContentFingerprint::trace($copy))->toBe([77 => 1]);
+
+    // The mark's own key outlives any change of the application's.
+    config(['protection.fingerprint_key' => 'una-clave-estable-de-la-marca', 'app.previous_keys' => []]);
+    $copy = 'El solar '.ContentFingerprint::mark(77).'se compra con números.';
+    config(['app.key' => 'base64:'.base64_encode(str_repeat('c', 32))]);
+    expect(ContentFingerprint::trace($copy))->toBe([77 => 1]);
 });
 
 it('marks every paragraph, item and cell, also one that opens in bold, with a link or a term', function () {
@@ -129,6 +174,56 @@ it('stops a script walking the course, and tells the owner once', function () {
     $this->actingAs($student)->getJson($url)->assertStatus(429);
 
     expect(AuditLog::query()->where('action', 'content.rate_limited')->where('user_id', $student->id)->count())->toBe(1);
+});
+
+it('serves no more than its ceiling to requests that come together', function () {
+    config(['protection.per_minute' => 3]);
+    ['course' => $course, 'lesson' => $lesson, 'student' => $student] = protectedCourse();
+    $url = "/api/courses/{$course->slug}/lessons/{$lesson->id}/content";
+    $key = 'content:m:'.$student->id;
+
+    $this->actingAs($student)->getJson($url)->assertOk();
+    $this->actingAs($student)->getJson($url)->assertOk();
+
+    // The third page of the minute is served to another tab at the same moment:
+    // it is counted right after this request first reads the count.
+    $together = false;
+    Event::listen(CacheHit::class, function (CacheHit $event) use ($key, &$together) {
+        if (! $together && $event->key === $key) {
+            $together = true;
+            RateLimiter::hit($key, 60);
+        }
+    });
+
+    $this->actingAs($student)->getJson($url)->assertTooManyRequests();
+    expect($together)->toBeTrue();
+});
+
+it('counts starting a quiz as reading it', function () {
+    config(['protection.per_minute' => 1]);
+    ['course' => $course, 'owned' => $owned, 'student' => $student] = protectedCourse();
+    $quiz = Quiz::factory()->create(['course_id' => $course->id, 'module_id' => $owned->id]);
+
+    $this->actingAs($student)->postJson("/api/quizzes/{$quiz->id}/attempts")->assertSuccessful();
+    $this->actingAs($student)->postJson("/api/quizzes/{$quiz->id}/attempts")->assertTooManyRequests();
+});
+
+it('meters every route that serves course material, the quizzes and the templates included', function () {
+    // Calculating with a template is not material: it is not metered.
+    $material = [
+        [LearnContentController::class, 'lesson'], [LearnContentController::class, 'module'],
+        [PlaybackController::class, 'show'],
+        [QuizController::class, 'show'], [QuizController::class, 'start'],
+        [SmallTemplateController::class, 'show'], [SmallTemplateController::class, 'excel'],
+        [FinancialsController::class, 'inputs'], [FinancialsController::class, 'excel'],
+    ];
+
+    $routes = collect(Route::getRoutes()->getRoutes())
+        ->filter(fn ($route) => in_array([$route->getControllerClass(), $route->getActionMethod()], $material, true));
+
+    expect($routes)->toHaveCount(count($material))
+        ->and($routes->reject(fn ($route) => in_array('content', $route->gatherMiddleware(), true))
+            ->map(fn ($route) => $route->uri())->values()->all())->toBe([]);
 });
 
 it('flags an account that opens an unusual number of pages in a day', function () {

@@ -44,7 +44,10 @@ export function ProtectedArea({ children, className }: { children: ReactNode; cl
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || isEditable(event.target)) return
-      if (['s', 'p', 'u'].includes(event.key.toLowerCase())) event.preventDefault()
+      // The letter (a Latin layout) or the key it sits on: with a Russian,
+      // Ukrainian or Arabic layout `key` is «ы», «з», «г»… and the browser
+      // still saves, prints or shows the source on that key.
+      if (['s', 'p', 'u'].includes(event.key.toLowerCase()) || ['KeyS', 'KeyP', 'KeyU'].includes(event.code)) event.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)

@@ -216,7 +216,6 @@ class CurriculumV2Seeder extends Seeder
                     // The first two lessons of module 1 are open to everyone,
                     // as the course's plan has it.
                     'is_free_preview' => $data['number'] === 1 && $lessonIndex < 2,
-                    'is_reflex_sheet' => false,
                     'duration_seconds' => 0,
                 ]);
             }

@@ -52,6 +52,14 @@ it('serves a document to students of the course, and a full-access one to full a
     $this->actingAs(User::factory()->create())->getJson("/api/courses/{$course->slug}/documents/introduccion")->assertForbidden();
 });
 
+it('reads any access level but «enrolled» as the whole course\'s', function () {
+    expect((new CourseDocument(['access' => 'enrolled']))->needsFullAccess())->toBeFalse()
+        ->and((new CourseDocument(['access' => 'full']))->needsFullAccess())->toBeTrue()
+        // A typo, or a level the code does not know yet: never open to every student.
+        ->and((new CourseDocument(['access' => 'enroled']))->needsFullAccess())->toBeTrue()
+        ->and((new CourseDocument(['access' => 'module']))->needsFullAccess())->toBeTrue();
+});
+
 it('gives a province\'s rows for the phases a student owns, and counts the others', function () {
     $this->seed(ProvinceSeeder::class);
     [$course, $phase1] = resourcesCourse();

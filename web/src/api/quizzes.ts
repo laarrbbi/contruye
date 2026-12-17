@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
+import { clockOffset } from '@/lib/quiz'
 import { api } from './client'
 
 export interface QuizQuestion {
@@ -35,6 +36,16 @@ export interface QuizData {
   attempts?: QuizAttemptMeta[]
   /** The exam: when a new attempt can start, if not now. */
   next_attempt_at?: string | null
+  /** The server's clock when it answered. */
+  server_now?: string
+  /** Measured here, not sent: the server's clock minus this device's, in ms (lib/quiz `clockOffset`). */
+  clock_offset?: number
+}
+
+/** A quiz as the server sent it, with how far this device's clock is from the server's. */
+async function timed(request: Promise<{ data: { data: QuizData } }>, sentAt: number): Promise<QuizData> {
+  const { data } = await request
+  return { ...data.data, clock_offset: clockOffset(data.data.server_now, sentAt, Date.now()) }
 }
 
 export interface QuizResult extends QuizAttemptMeta {
@@ -53,10 +64,7 @@ export function useQuiz(quizId: number | undefined) {
     // the connection came back, an exam past its deadline lost its questions
     // from the page while its sheet was still being sent.
     refetchOnReconnect: false,
-    queryFn: async () => {
-      const { data } = await api.get(`/quizzes/${quizId}`)
-      return data.data as QuizData
-    },
+    queryFn: () => timed(api.get(`/quizzes/${quizId}`), Date.now()),
   })
 }
 
@@ -64,10 +72,7 @@ export function useQuiz(quizId: number | undefined) {
 export function useStartQuiz(quizId: number | undefined) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      const { data } = await api.post(`/quizzes/${quizId}/attempts`)
-      return data.data as QuizData
-    },
+    mutationFn: () => timed(api.post(`/quizzes/${quizId}/attempts`), Date.now()),
     onSuccess: (quiz) => qc.setQueryData(['quiz', quizId], (old: QuizData | undefined) => ({ ...old, ...quiz })),
     // Refused (the exam's wait, or passed already): the page shows why from
     // the quiz. A request that never arrived changed nothing.

@@ -85,7 +85,9 @@ return [
     |
     */
 
-    'max_devices' => (int) env('AUTH_MAX_DEVICES', 2),
+    // Two unless set to a number of one or more: an empty value or 0 used to
+    // mean no limit at all.
+    'max_devices' => (int) env('AUTH_MAX_DEVICES') >= 1 ? (int) env('AUTH_MAX_DEVICES') : 2,
 
     /*
     |--------------------------------------------------------------------------

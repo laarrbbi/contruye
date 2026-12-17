@@ -29,9 +29,11 @@ trait AuthorizesCourseAccess
      * leaking their existence.
      *
      * `$allowFreePreview` mirrors what the player payload already exposes:
-     * a free-preview lesson is playable even inside an unowned module, so the
-     * endpoints that follow playback (progress, completion) must accept it
-     * too — otherwise the UI offers actions that silently 403.
+     * a free-preview lesson of a published course is playable even inside an
+     * unowned module, so the endpoints that follow playback (progress,
+     * completion) must accept it too — otherwise the UI offers actions that
+     * silently 403. A draft course's preview is shown to no one but its
+     * owners and the admins, as its text and its video are.
      */
     private function authorizeLessonAccess(User $user, Lesson $lesson, bool $allowFreePreview = false): void
     {
@@ -39,7 +41,7 @@ trait AuthorizesCourseAccess
 
         abort_if($module === null || $module->course === null, 404);
 
-        if ($allowFreePreview && $lesson->is_free_preview) {
+        if ($allowFreePreview && $lesson->is_free_preview && $module->course->status === 'published') {
             return;
         }
 

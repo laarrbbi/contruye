@@ -39,7 +39,6 @@ it('empties every carrier of the written curriculum in a locked lesson', functio
         'order' => 1,
         'content_es' => 'El plan financiero completo de una promoción sobre plano.',
         'key_points_es' => ['Garantie CGCI obligatoire', 'Apport minimum de 30 %'],
-        'is_reflex_sheet' => true,
     ]);
     $paid->contentBlocks()->create([
         'order' => 1,
@@ -51,7 +50,6 @@ it('empties every carrier of the written curriculum in a locked lesson', functio
         'order' => 2,
         'content_es' => 'Ce que couvre ce module.',
         'key_points_es' => ['Aperçu offert'],
-        'is_reflex_sheet' => true,
     ]);
     $preview->contentBlocks()->create([
         'order' => 1,
@@ -74,8 +72,7 @@ it('empties every carrier of the written curriculum in a locked lesson', functio
         ->and($paidPayload['title'])->toBe($paid->title_es)
         ->and($paidPayload['content'])->toBeNull()
         ->and($paidPayload['key_points'])->toBe([])
-        ->and($paidPayload['blocks'])->toBe([])
-        ->and($paidPayload['has_reflex_sheet'])->toBeFalse();
+        ->and($paidPayload['blocks'])->toBe([]);
 
     // Its text is refused on its own address too.
     $this->actingAs($student)->getJson("/api/courses/{$course->slug}/lessons/{$paid->id}/content")->assertForbidden();
@@ -83,8 +80,7 @@ it('empties every carrier of the written curriculum in a locked lesson', functio
     // ...while the free preview sitting in the SAME locked module keeps its
     // content, so the gate stays playability and never collapses into
     // ownership — which would silently take the teaser away.
-    expect($previewPayload['is_locked'])->toBeFalse()
-        ->and($previewPayload['has_reflex_sheet'])->toBeTrue();
+    expect($previewPayload['is_locked'])->toBeFalse();
 
     $previewContent = $this->actingAs($student)
         ->getJson("/api/courses/{$course->slug}/lessons/{$preview->id}/content")->assertOk()->json('data');

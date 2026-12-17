@@ -31,7 +31,6 @@ class AdminLessonResource extends JsonResource
             'is_free_preview' => $this->is_free_preview,
             'content_es' => $this->content_es,
             'content_en' => $this->content_en,
-            'is_reflex_sheet' => (bool) $this->is_reflex_sheet,
             // Each bullet carries its own admin-only "A VALIDER" state.
             'key_points' => ContentValidation::annotate($this->key_points_es ?? []),
             'attachments' => $this->attachments,

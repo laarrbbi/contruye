@@ -16,6 +16,16 @@ class CourseDocument extends Model
 
     public const ACCESS = ['enrolled', 'full'];
 
+    /**
+     * Whether reading it takes the whole course. Only `enrolled` is open to
+     * every student of the course: any other value, a typo or a level the
+     * code does not know yet, is read as the strictest one.
+     */
+    public function needsFullAccess(): bool
+    {
+        return $this->access !== 'enrolled';
+    }
+
     protected $fillable = [
         'course_id',
         'slug',

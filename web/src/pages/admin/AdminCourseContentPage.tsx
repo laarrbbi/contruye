@@ -37,6 +37,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { durationMinutesShown, lessonDurationSeconds } from '@/lib/forms'
 import { cn, formatDuration } from '@/lib/utils'
 import {
   useAdminCourse,
@@ -201,7 +202,7 @@ function lessonToValues(lesson: AdminLesson): LessonFormValues {
     title_en: lesson.title_en ?? '',
     bunny_video_id: lesson.bunny_video_id ?? '',
     bunny_video_ids: Object.fromEntries(VIDEO_LOCALES.map((l) => [l, lesson.bunny_video_ids?.[l] ?? ''])),
-    duration_minutes: lesson.duration_seconds ? String(Math.round(lesson.duration_seconds / 60)) : '',
+    duration_minutes: durationMinutesShown(lesson.duration_seconds),
     is_free_preview: lesson.is_free_preview,
     content_es: lesson.content_es ?? '',
     content_en: lesson.content_en ?? '',
@@ -261,8 +262,7 @@ function LessonFormDialog({
       title_en: values.title_en.trim() || null,
       bunny_video_id: values.bunny_video_id.trim() || null,
       bunny_video_ids: Object.fromEntries(VIDEO_LOCALES.map((l) => [l, (values.bunny_video_ids[l] ?? '').trim()]).filter(([, id]) => id !== '')),
-      duration_seconds:
-        values.duration_minutes.trim() === '' ? null : Math.round(Number(values.duration_minutes) * 60),
+      duration_seconds: lessonDurationSeconds(values.duration_minutes, lesson ? lesson.duration_seconds : undefined),
       is_free_preview: values.is_free_preview,
       content_es: values.content_es.trim() || null,
       content_en: values.content_en.trim() || null,
