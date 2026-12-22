@@ -1,6 +1,7 @@
 # The constitution's quality gates, run on every push and pull request.
-# To make them block merges, mark the "api", "web" and "financials" checks as required in
-# GitHub → Settings → Branches → branch protection for main.
+# On their own they stop nothing: to make them block a merge, mark the "api", "web" and
+# "financials" checks as required for the default branch (GitHub → Settings → Branches); to make
+# the preview wait for them, in the Vercel project's settings (Deployment Checks).
 name: CI
 
 on:
@@ -75,11 +76,12 @@ jobs:
       - name: Format (pint leaves no diff)
         run: ./vendor/bin/pint --test
 
-      - name: Dependency advisories
-        run: composer audit
-
       - name: Tests
         run: php artisan test --parallel --processes=4
+
+      # Last: an advisory published today must not hide whether the code works.
+      - name: Dependency advisories
+        run: composer audit
 
   web:
     runs-on: ubuntu-latest
@@ -104,7 +106,8 @@ jobs:
       - name: Lint
         run: npx eslint src
 
-      # How the calculators read a figure («800.000», «1.250.000,50»): Node's own runner, no dependency.
+      # The rules the pages follow (how a figure is read, prices, sessions, the exam's sheet…):
+      # Node's own runner, no dependency.
       - name: Tests
         run: npm test
 
@@ -131,8 +134,8 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: curso/2_plantilla_financiera/motor
 
-      # The package's 39 checks (original against Excel and LibreOffice, the corrected
-      # template, the legal parameters, the five small templates), on today's date.
+      # The package's 44 checks (original against Excel and LibreOffice, the corrected
+      # template, the legal parameters, the small templates), on today's date.
       - name: The engine calculates like Excel (the package's own test)
         run: npm test
         working-directory: curso/2_plantilla_financiera/motor

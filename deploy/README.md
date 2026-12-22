@@ -147,6 +147,9 @@ now refuses to run in production, and so do the showcase and benchmark seeders.
 cd /var/www/construye && PHP_FPM_SERVICE=php8.3-fpm deploy/deploy.sh
 ```
 
+Deploy a commit whose CI is green (GitHub → Actions): the script builds and checks the release, but
+it does not run the tests.
+
 No `git pull` first: the script fetches the branch the checkout follows and moves the checkout
 forward to it itself (fast-forward only), once the release has passed its checks. A pull would put
 the new code live before any of them. In this order:
@@ -320,4 +323,5 @@ These cannot be done from the repository. The deploy gate catches each one that 
       (RDL 1/2007, art. 103 m): the checkout has no consent box for it yet.
 - [ ] Bunny Stream library and token key, and one real lesson video playing with the watermark.
 - [ ] The restore drill run once on the server.
-- [ ] Branch protection on `main`, with the `api` and `web` CI checks required.
+- [ ] Branch protection on the branch that is deployed, with the `api`, `web` and `financials` CI
+      checks required.
