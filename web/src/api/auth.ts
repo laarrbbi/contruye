@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { isAxiosError } from 'axios'
 import { api } from './client'
 import type { Locale, User } from './types'
-import { forgetSessionEnded } from '@/lib/session'
+import { forgetSessionEnded, logoutDone, saysSignedOut } from '@/lib/session'
 
 export interface RegisterPayload {
   name: string
@@ -31,8 +31,7 @@ export interface ResetPasswordPayload {
 
 /** The server saying nobody is signed in: no session, or one that ended. */
 function signedOutAnswer(error: unknown) {
-  const status = isAxiosError(error) ? error.response?.status : undefined
-  return status === 401 || status === 419
+  return saysSignedOut(isAxiosError(error) ? error.response?.status : undefined)
 }
 
 /**
@@ -152,7 +151,7 @@ export function useLogout() {
       try {
         await api.post('/logout')
       } catch (error) {
-        if (isAxiosError(error) && error.response?.status === 401) return
+        if (isAxiosError(error) && logoutDone(error.response?.status)) return
         throw error
       }
     },

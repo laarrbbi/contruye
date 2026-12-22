@@ -203,3 +203,20 @@ export function formatGroupsThousands(format: string | undefined): boolean {
   if (!format) return true
   return cleanSection(format.split(';')[0]).includes(',')
 }
+
+/**
+ * What a figure's field holds once it is left (useNumberField): the number
+ * understood, in its plain form, so «800.000» stays eight hundred thousand
+ * whatever is typed after it; null when it holds that already or is not a
+ * number (it stays as typed, and says so).
+ */
+export function valueOnLeave(value: string, grouped: boolean): string | null {
+  const parsed = parseLocaleNumber(value, { grouped })
+  return parsed !== null && numberToInput(parsed) !== value ? numberToInput(parsed) : null
+}
+
+/** What a figure's field shows: what is typed while it has the cursor (or is not a number), what was understood once left. */
+export function fieldShown(value: string, grouped: boolean, focused: boolean): string {
+  const parsed = parseLocaleNumber(value, { grouped })
+  return focused || parsed === null ? value : formatInputNumber(parsed, grouped)
+}

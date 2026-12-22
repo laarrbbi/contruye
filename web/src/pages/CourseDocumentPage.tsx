@@ -7,7 +7,7 @@ import { courseFileUrl, useCourseDocument, useLearn, useProvinceDirectory, type 
 import { provinceLabel, useProvinces } from '@/api/provinces'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { apiErrorMessage } from '@/api/orders'
-import { PageLoadFailed } from '@/components/LoadFailed'
+import { LoadFailed, PageLoadFailed } from '@/components/LoadFailed'
 import { refusal } from '@/lib/refusal'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { OfficialLinks } from '@/components/legal/OfficialLinks'
@@ -89,6 +89,8 @@ function ProvinceAnnex({ slug }: { slug: string }) {
         <p className="text-sm text-muted-foreground">{t('directory.chooseHint')}</p>
       ) : directory.isPending ? (
         <Skeleton className="h-64 w-full" />
+      ) : directory.isError && !directory.data ? (
+        <LoadFailed error={directory.error} onRetry={() => void directory.refetch()} retrying={directory.isFetching} />
       ) : directory.data?.section_html ? (
         <>
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{directory.data.ccaa}</p>

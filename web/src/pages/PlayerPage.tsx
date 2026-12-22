@@ -27,7 +27,7 @@ import { ModuleReference } from '@/components/player/ModuleReference'
 import { SectionTitle } from '@/components/player/SectionTitle'
 import { VideoPlayer } from '@/components/player/VideoPlayer'
 import { MarkdownContent } from '@/components/MarkdownContent'
-import { PageLoadFailed } from '@/components/LoadFailed'
+import { LoadFailed, PageLoadFailed } from '@/components/LoadFailed'
 import { refusal } from '@/lib/refusal'
 import { ContentLanguageNote } from '@/components/player/ContentLanguageNote'
 import { moduleLabel } from '@/lib/modules'
@@ -381,6 +381,12 @@ export function PlayerPage() {
                 {t('player.checklistTitle', { module: moduleLabel(currentModule, t) })}
               </SectionTitle>
               <ModuleChecklist slug={slug} module={moduleChecklist} titled={false} />
+            </section>
+          )}
+          {checklists.isError && !checklists.data && (
+            <section aria-labelledby={`checklist-${currentModule.id}`} className="space-y-4">
+              <SectionTitle id={`checklist-${currentModule.id}`}>{t('player.checklistTitle', { module: moduleLabel(currentModule, t) })}</SectionTitle>
+              <LoadFailed error={checklists.error} onRetry={() => void checklists.refetch()} retrying={checklists.isFetching} />
             </section>
           )}
 

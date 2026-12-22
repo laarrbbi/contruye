@@ -1,5 +1,4 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
 import type { Locale } from '@/i18n/locales'
 import type { Currency, OrderMethod, OrderScope, OrderStatus } from './orders'
 import type { ProvinceRef } from './provinces'
@@ -589,11 +588,7 @@ export function useCashOrder(studentId: number) {
   return { preview, record }
 }
 
-/** The new quote of a cash order refused because its price changed (409), or null. */
-export function priceChangedQuote(error: unknown): CashQuote | null {
-  if (!isAxiosError(error) || error.response?.status !== 409) return null
-  return (error.response.data as { data?: { quote?: CashQuote } } | undefined)?.data?.quote ?? null
-}
+export { priceChangedQuote } from '@/lib/serverErrors'
 
 // ---------------------------------------------------------------------------
 // Invoicing (factura on demand)

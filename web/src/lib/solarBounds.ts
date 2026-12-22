@@ -23,3 +23,13 @@ export function solarBounds(limits: SolarLimits | undefined): { notaryMax: numbe
   while (10 ** (digits + 1) <= due_diligence + 1) digits++
   return { notaryMax: Math.round(notary_rate * 10_000) / 100, dueDiligenceDigits: digits }
 }
+
+/**
+ * The VAT rate as the page's words take it («IVA (21 %)», their `{{vat}}`):
+ * nothing before the options arrive, nor when no general rate is in force,
+ * so that they never read «IVA ()» or a rate nobody set. The server's page
+ * does the same (SeoPageController::solarCalculator).
+ */
+export function vatInWords(rate: number | null | undefined, percent: (rate: number) => string): string {
+  return typeof rate === 'number' ? ` (${percent(rate)})` : ''
+}

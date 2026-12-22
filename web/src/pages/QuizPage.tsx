@@ -13,7 +13,7 @@ import { refusal } from '@/lib/refusal'
 import { PlayerShell } from '@/components/player/PlayerShell'
 import { PlayerSkeleton } from '@/components/player/PlayerSkeleton'
 import { Button } from '@/components/ui/button'
-import { forgetSheet, keepSheet, readSheet, sendCanBeRetried } from '@/lib/quiz'
+import { failedSend, forgetSheet, keepSheet, readSheet, sendAgainAtTimeUp } from '@/lib/quiz'
 import { cn, intlLocale, latinDir } from '@/lib/utils'
 
 /** Between two tries of the exam's sheet sent at 0:00. */
@@ -138,16 +138,16 @@ export function QuizPage() {
       const status = isAxiosError(error) ? error.response?.status : undefined
       // Graded already: its answer was lost on the way, or another tab or
       // device sent the same attempt. The refusal carries the grading on record.
-      const recorded = status === 409 && isAxiosError(error) ? (error.response?.data as { data?: QuizResult } | undefined)?.data : undefined
-      if (recorded?.submitted_at && sentAttempt) {
-        showResult(recorded, sentAttempt)
+      const failure = failedSend<QuizResult>(status, isAxiosError(error) ? error.response?.data : undefined)
+      if (failure.kind === 'graded' && sentAttempt) {
+        showResult(failure.recorded, sentAttempt)
         return 'graded'
       }
       // The session ended: the sign-in page takes over (lib/session), and
       // the answers wait on this device.
-      if (status === 401) return 'failed'
+      if (failure.kind === 'signed-out') return 'failed'
       setSendError(apiErrorMessage(error) ?? t('quiz.sendFailed'))
-      return sendCanBeRetried(status) ? 'retry' : 'failed'
+      return failure.kind === 'retry' ? 'retry' : 'failed'
     } finally {
       sending.current = false
     }
@@ -159,7 +159,7 @@ export function QuizPage() {
   useEffect(() => {
     if (!timeUp || result || (attemptId ?? attemptRef.current) === null) return
     void send().then((outcome) => {
-      if ((outcome === 'retry' || outcome === 'busy') && autoTries + 1 < MAX_TRIES) setAutoWaiting(true)
+      if (sendAgainAtTimeUp(outcome, autoTries, MAX_TRIES)) setAutoWaiting(true)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp, autoTries])

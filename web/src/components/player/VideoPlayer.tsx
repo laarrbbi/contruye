@@ -7,6 +7,7 @@ import { LOCALE_NAMES, type Locale } from '@/i18n/locales'
 import { usePlayback } from '@/api/courses'
 import { cn, intlLocale } from '@/lib/utils'
 import { playerListen, readPlayerMessage, type WatchMoment } from '@/lib/watchPosition'
+import { playbackProblem } from '@/lib/playback'
 import { WatermarkOverlay } from './WatermarkOverlay'
 
 /** The speeds offered under a video. */
@@ -146,10 +147,11 @@ export function VideoPlayer({ lessonId, startAt = 0, watermark, onPosition, clas
   const status = isAxiosError(playback.error) ? playback.error.response?.status : undefined
   // A session that ended is not "reserved for enrolled students": the
   // reader is asked to sign in again, and comes back here.
-  const signedOut = status === 401
-  const isLocked = status === 403
   // A refresh that fails keeps a video that plays; a refusal covers it.
-  const failed = playback.isError && (!playback.data || signedOut || isLocked)
+  const problem = playbackProblem(status, playback.isError, !!playback.data)
+  const signedOut = problem === 'signed-out'
+  const isLocked = problem === 'locked'
+  const failed = problem !== null
 
   const watermarkText = watermark ?? playback.data?.watermark ?? null
 

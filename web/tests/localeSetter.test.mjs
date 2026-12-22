@@ -1,4 +1,4 @@
-// The language switch when two choices cross: `npm test`.
+// The language switch when two choices cross, or a language cannot be had: `npm test`.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { localeSetter } from '../src/i18n/localeSetter.ts'
@@ -60,4 +60,19 @@ test('leaves the direction to a choice made while the language was changing', as
   await first
 
   assert.deepEqual(log, ['remember ar', 'remember en', 'change en', 'direction en', 'change ar'])
+})
+
+test('a language whose texts fail to arrive changes nothing on screen, and says so to the caller', async () => {
+  const log = []
+  const setLocale = localeSetter({
+    remember: (l) => log.push(`remember ${l}`),
+    load: async () => {
+      throw new Error('chunk missing')
+    },
+    change: async (l) => log.push(`change ${l}`),
+    direction: (l) => log.push(`direction ${l}`),
+  })
+  await assert.rejects(setLocale('ar'), /chunk missing/)
+  // No right-to-left page around Spanish texts.
+  assert.deepEqual(log.filter((step) => !step.startsWith('remember')), [])
 })

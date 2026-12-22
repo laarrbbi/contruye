@@ -23,11 +23,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { cn, formatPrice } from '@/lib/utils'
+import { receiptProblem } from '@/lib/receipt'
 import { hasContactChannel, useBusinessProfile } from '@/api/business'
 import { ContactOptions } from '@/components/ContactOptions'
-
-const MAX_RECEIPT_BYTES = 5 * 1024 * 1024
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'application/pdf']
 
 function CopyButton({ value }: { value: string }) {
   const { t } = useTranslation()
@@ -94,12 +92,9 @@ function ReceiptUploader({ order, onUploaded }: { order: Order; onUploaded?: () 
     setClientError(null)
     upload.reset()
     if (!picked) return
-    if (!ACCEPTED_TYPES.includes(picked.type)) {
-      setClientError(t('checkout.manual.uploadBadType'))
-      return
-    }
-    if (picked.size > MAX_RECEIPT_BYTES) {
-      setClientError(t('checkout.manual.uploadTooLarge'))
+    const problem = receiptProblem(picked)
+    if (problem !== null) {
+      setClientError(t(problem === 'type' ? 'checkout.manual.uploadBadType' : 'checkout.manual.uploadTooLarge'))
       return
     }
     setFile(picked)

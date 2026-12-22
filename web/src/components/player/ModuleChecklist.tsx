@@ -6,6 +6,7 @@ import { useAddTask, useDeleteTask, useToggleChecklistItem, useUpdateTask } from
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Progress } from '@/components/ui/progress'
+import { serverMessage } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
 
 function CheckRow({
@@ -104,9 +105,9 @@ export function ModuleChecklist({
   const [draft, setDraft] = useState('')
 
   // Optimistic updates roll the UI back on failure. Rolling back silently
-  // reads as "the app lost my work", so say what happened instead.
-  const failed =
-    toggleItem.isError || addTask.isError || updateTask.isError || deleteTask.isError
+  // reads as "the app lost my work", so say what happened instead. A new
+  // task that was not taken says so under its field.
+  const failed = toggleItem.isError || updateTask.isError || deleteTask.isError
 
   const total = module.items.length + module.custom_tasks.length
   const done =
@@ -189,6 +190,8 @@ export function ModuleChecklist({
             onChange={(event) => setDraft(event.target.value)}
             placeholder={t('checklist.addPlaceholder')}
             maxLength={500}
+            aria-invalid={addTask.isError}
+            aria-describedby={addTask.isError ? `task-error-${module.id}` : undefined}
             className="h-9"
           />
           <Button type="submit" size="sm" variant="outline" disabled={!draft.trim() || addTask.isPending}>
@@ -196,6 +199,12 @@ export function ModuleChecklist({
             {t('checklist.add')}
           </Button>
         </form>
+        {/* What the server said when it refused it (the list is full), else that it was not saved. */}
+        {addTask.isError && (
+          <p id={`task-error-${module.id}`} role="alert" className="mt-2 text-xs font-medium text-destructive">
+            {serverMessage(addTask.error, ['body']) ?? t('checklist.saveFailed')}
+          </p>
+        )}
       </div>
     </section>
   )

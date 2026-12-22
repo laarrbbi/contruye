@@ -7,6 +7,7 @@ import {
   type InvoicingSeller,
 } from '@/api/admin'
 import { apiErrorMessage } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -146,6 +147,18 @@ export function BusinessSettingsCard() {
         }
       },
     })
+
+  // Without the saved values there is nothing to edit: the form would stay grey, with no word of why.
+  if (!loaded && !settings.isLoading) {
+    return (
+      <LoadFailed
+        error={settings.error}
+        onRetry={() => void settings.refetch()}
+        retrying={settings.isFetching}
+        className="justify-center rounded-lg border bg-card py-12"
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">

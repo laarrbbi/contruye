@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import i18n, { setLocale, type Locale } from '@/i18n'
 import { storedLocale } from '@/i18n/locales'
-import { localizedPath } from '@/i18n/paths'
+import { publicLocaleRedirect } from '@/i18n/paths'
 
 /**
  * Wraps the public pages of one language (/…, /en/…) and keeps the interface
@@ -13,11 +13,7 @@ import { localizedPath } from '@/i18n/paths'
 export function PublicLocale({ locale }: { locale: Locale }) {
   const location = useLocation()
 
-  const stored = storedLocale()
-  const redirect =
-    locale === 'es' && stored !== null && stored !== 'es'
-      ? localizedPath(location.pathname, stored) + location.search + location.hash
-      : null
+  const redirect = publicLocaleRedirect(locale, storedLocale(), location.pathname, location.search, location.hash)
 
   // On arrival at a URL only. Reacting to a language change instead would
   // undo the switcher: the old page is still mounted when the language

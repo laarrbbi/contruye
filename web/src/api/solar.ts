@@ -9,7 +9,8 @@ export interface SolarOptions {
   defaults: { community: string; price: number; seller_company: boolean; buildable_m2: number; notary_rate: number; due_diligence: number }
   /** The plusvalía: the template's default, which the full template lets you change. */
   defaulted: { label: string; value: number; type: string }[]
-  vat: number
+  /** The general VAT rate in force; null when there is none to give. */
+  vat: number | null
   regions: { name: string; itp: number; ajd: number; note: string | null }[]
   /** The bounds the server holds the notary's share and the due diligence to. */
   limits: SolarLimits

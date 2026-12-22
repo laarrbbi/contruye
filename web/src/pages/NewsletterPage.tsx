@@ -7,6 +7,7 @@ import { apiErrorMessage } from '@/api/orders'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { LOCALES, type Locale } from '@/i18n'
 import { localizedPath } from '@/i18n/paths'
+import { newsletterLinkState } from '@/lib/newsletterLink'
 
 /**
  * Where the newsletter's links land. Confirming happens here, on the page's
@@ -33,8 +34,9 @@ export function NewsletterPage() {
   // request that failed on the way, or one too many, says so and can be sent
   // again: a good link must not be called dead by a bad connection.
   const status = isAxiosError(done.error) ? done.error.response?.status : undefined
-  const invalid = token.length !== 64 || status === 404 || status === 422
-  const failed = done.isError && !invalid
+  const linkState = newsletterLinkState(token, done.isError, status)
+  const invalid = linkState === 'invalid'
+  const failed = linkState === 'failed'
 
   return (
     <div className="bg-creme-100 text-plume">

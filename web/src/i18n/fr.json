@@ -1973,7 +1973,7 @@
       "itpTerm": "Si un particulier vend",
       "itp": "vous payez l'impôt sur les transmissions patrimoniales (ITP) de la communauté où se trouve le terrain.",
       "ajdTerm": "Si une entreprise vend",
-      "ajd": "vous payez la TVA ({{vat}}), que vous avancez et qu'une société de promotion (SL) récupère, et l'impôt sur les actes juridiques documentés (AJD) de la communauté.",
+      "ajd": "vous payez la TVA{{vat}}, que vous avancez et qu'une société de promotion (SL) récupère, et l'impôt sur les actes juridiques documentés (AJD) de la communauté.",
       "costTerm": "Coût du terrain (hors TVA)",
       "cost": "prix + ITP/AJD + notaire et registre + plus-value si vous la prenez en charge + due diligence, expertise et études.",
       "perM2Term": "Coût du sol par m²",
@@ -1991,7 +1991,7 @@
       "title": "Questions fréquentes",
       "taxes": {
         "q": "Quels impôts paie-t-on en achetant un terrain à bâtir en Espagne ?",
-        "a": "Cela dépend du vendeur. Si c'est un particulier, l'impôt sur les transmissions patrimoniales (ITP) de la communauté autonome où se trouve le terrain. Si c'est une entreprise, la TVA ({{vat}}) plus l'impôt sur les actes juridiques documentés (AJD) de cette communauté. Dans les deux cas, ajoutez le notaire et le registre."
+        "a": "Cela dépend du vendeur. Si c'est un particulier, l'impôt sur les transmissions patrimoniales (ITP) de la communauté autonome où se trouve le terrain. Si c'est une entreprise, la TVA{{vat}} plus l'impôt sur les actes juridiques documentés (AJD) de cette communauté. Dans les deux cas, ajoutez le notaire et le registre."
       },
       "vat": {
         "q": "La TVA du terrain est-elle un coût ?",

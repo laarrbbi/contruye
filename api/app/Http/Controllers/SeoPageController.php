@@ -118,9 +118,10 @@ final class SeoPageController
         $reviewedAt = $options['reviewed_at'] !== null
             ? BusinessCalendar::longDate(Carbon::parse($options['reviewed_at']), $locale)
             : null;
-        // The page's words, with the figures they name filled in from the parameters in force.
+        // The page's words, with the figures they name filled in from the parameters
+        // in force («IVA (21 %)»; «IVA» alone when there is no rate to give).
         $s = fn (string $key) => strtr(SpaStrings::get($locale, "solar.{$key}"), [
-            '{{vat}}' => $percent($options['vat']),
+            '{{vat}}' => $options['vat'] === null ? '' : ' ('.$percent($options['vat']).')',
             '{{date}}' => (string) $reviewedAt,
         ]);
 

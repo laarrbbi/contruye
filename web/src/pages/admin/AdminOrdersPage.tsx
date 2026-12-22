@@ -54,7 +54,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { formatPrice, intlLocale } from '@/lib/utils'
+import { formatCents, formatPrice } from '@/lib/utils'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { formatDate, useDebouncedValue, useMethodLabel } from './lib'
 import { InvoiceFormDialog, type InvoiceFormTarget } from './InvoiceFormDialog'
@@ -65,10 +65,6 @@ import { LoadFailed } from '@/components/LoadFailed'
 // «En disputa» is not a status but filters like one: the dashboard's disputes tile lands on it.
 const STATUSES: OrderStatusFilter[] = ['pending', 'awaiting_review', 'paid', 'failed', 'refunded', 'disputed']
 
-/** Cents as euros with their cents: a partial refund is rarely a round figure. */
-function formatCents(cents: number, locale: string) {
-  return new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'EUR' }).format(cents / 100)
-}
 const METHODS: OrderMethod[] = ['stripe', 'manual_transfer', 'manual_bizum', 'cash']
 
 const ALL = 'all'

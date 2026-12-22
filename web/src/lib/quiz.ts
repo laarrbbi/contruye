@@ -80,3 +80,25 @@ export function clockOffset(serverNow: string | undefined, sentAt: number, recei
   const server = serverNow ? Date.parse(serverNow) : Number.NaN
   return Number.isNaN(server) ? 0 : Math.round(server - (sentAt + receivedAt) / 2)
 }
+
+/**
+ * What a sheet that was not graded leads to (QuizPage): graded already (409
+ * carrying the grading on record: a lost answer, another tab) is shown as
+ * graded; a session that ended is the sign-in page's, nothing said here; a
+ * sheet that never arrived or could not be taken now is said and sent again;
+ * any other answer about the attempt is said and stands.
+ */
+export function failedSend<R extends { submitted_at?: string | null }>(
+  status: number | undefined,
+  data: unknown,
+): { kind: 'graded'; recorded: R } | { kind: 'signed-out' } | { kind: 'retry' } | { kind: 'failed' } {
+  const recorded = status === 409 && data && typeof data === 'object' ? (data as { data?: R }).data : undefined
+  if (recorded?.submitted_at) return { kind: 'graded', recorded }
+  if (status === 401) return { kind: 'signed-out' }
+  return sendCanBeRetried(status) ? { kind: 'retry' } : { kind: 'failed' }
+}
+
+/** Whether the exam's sheet sent at 0:00 goes again: it failed on the way (or another send was on its way), and tries are left. */
+export function sendAgainAtTimeUp(outcome: 'graded' | 'retry' | 'failed' | 'busy', tries: number, maxTries: number): boolean {
+  return (outcome === 'retry' || outcome === 'busy') && tries + 1 < maxTries
+}

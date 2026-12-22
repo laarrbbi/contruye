@@ -13,6 +13,7 @@ import {
   type AssistantMessage,
   type AssistantStatus,
 } from '@/api/assistant'
+import { LoadFailed } from '@/components/LoadFailed'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { ProtectedArea } from '@/components/protection/ProtectedArea'
 import {
@@ -186,7 +187,9 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
           {t('assistantChat.newConversation')}
         </Button>
         <p className="etiquette mt-6 text-plume/60">{t('assistantChat.conversations')}</p>
-        {conversations.data && conversations.data.length === 0 ? (
+        {conversations.isError && !conversations.data ? (
+          <LoadFailed error={conversations.error} onRetry={() => void conversations.refetch()} retrying={conversations.isFetching} className="mt-2" />
+        ) : conversations.data && conversations.data.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">{t('assistantChat.noConversations')}</p>
         ) : (
           <ul className="mt-2 flex gap-2 overflow-x-auto pb-1 lg:block lg:space-y-1 lg:overflow-visible lg:pb-0">
@@ -233,7 +236,14 @@ export function AssistantChat({ status }: { status: AssistantStatus }) {
         )}
 
         <div ref={thread} className="h-[min(62svh,40rem)] overflow-y-auto overscroll-contain px-4 py-5 sm:px-6" aria-live="polite">
-          {messages.length === 0 && waiting === null ? (
+          {conversationId !== null && !conversation.data && waiting === null ? (
+            // A conversation on its way, or that did not come: never shown as a new one.
+            conversation.isError ? (
+              <LoadFailed error={conversation.error} onRetry={() => void conversation.refetch()} retrying={conversation.isFetching} />
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('assistantChat.loading')}</p>
+            )
+          ) : messages.length === 0 && waiting === null ? (
             <div className="mx-auto flex h-full max-w-lg flex-col justify-center text-center">
               <h2 className="text-xl font-semibold">{t('assistantChat.emptyTitle')}</h2>
               <p className="mt-2 text-sm text-muted-foreground">{t('assistantChat.emptyLead')}</p>

@@ -7,6 +7,7 @@ import {
   type AdminModule,
   type ModulePartnerInput,
 } from '@/api/admin'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -48,8 +49,8 @@ export function ModulePartnersDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
-  const { data: partnerList } = useAdminPartners()
-  const partners = partnerList?.data
+  const partnerList = useAdminPartners()
+  const partners = partnerList.data?.data
   const sync = useSyncModulePartners(courseId)
 
   const [rows, setRows] = useState<Row[]>([])
@@ -118,32 +119,37 @@ export function ModulePartnersDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="flex items-end gap-2">
-            <div className="flex-1 space-y-2">
-              <Label htmlFor="add-partner">{t('admin.content.partners.add')}</Label>
-              <Select value={toAdd} onValueChange={setToAdd}>
-                <SelectTrigger id="add-partner">
-                  <SelectValue placeholder={t('admin.content.partners.choose')} />
-                </SelectTrigger>
-                <SelectContent>
-                  {available.length === 0 ? (
-                    <SelectItem value="none" disabled>
-                      {t('admin.content.partners.noneAvailable')}
-                    </SelectItem>
-                  ) : (
-                    available.map((p) => (
-                      <SelectItem key={p.id} value={String(p.id)}>
-                        {p.name} — {t(`partners.category.${p.category}`)}
+          {!partners && partnerList.isError ? (
+            // Not loaded is not «none available».
+            <LoadFailed error={partnerList.error} onRetry={() => void partnerList.refetch()} retrying={partnerList.isFetching} />
+          ) : (
+            <div className="flex items-end gap-2">
+              <div className="flex-1 space-y-2">
+                <Label htmlFor="add-partner">{t('admin.content.partners.add')}</Label>
+                <Select value={toAdd} onValueChange={setToAdd} disabled={!partners}>
+                  <SelectTrigger id="add-partner">
+                    <SelectValue placeholder={t('admin.content.partners.choose')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {available.length === 0 ? (
+                      <SelectItem value="none" disabled>
+                        {t('admin.content.partners.noneAvailable')}
                       </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
+                    ) : (
+                      available.map((p) => (
+                        <SelectItem key={p.id} value={String(p.id)}>
+                          {p.name} — {t(`partners.category.${p.category}`)}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button type="button" variant="outline" onClick={addPartner} disabled={!toAdd || toAdd === 'none'}>
+                <Plus className="h-4 w-4" />
+              </Button>
             </div>
-            <Button type="button" variant="outline" onClick={addPartner} disabled={!toAdd || toAdd === 'none'}>
-              <Plus className="h-4 w-4" />
-            </Button>
-          </div>
+          )}
 
           {rows.length === 0 ? (
             <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">

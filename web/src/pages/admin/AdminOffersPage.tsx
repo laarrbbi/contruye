@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isAxiosError } from 'axios'
 import { Check, Mail } from 'lucide-react'
 import { useAdminCourses } from '@/api/admin'
 import { useAdminOffers, useUpdateOffer, type AdminOffer, type AdminOfferPayload, type StudentOffer } from '@/api/offers'
+import { LoadFailed } from '@/components/LoadFailed'
 import { OfferCard } from '@/components/offers/OfferCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,9 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { LOCALES, LOCALE_NAMES, isRtl, type Locale } from '@/i18n/locales'
-import { cn } from '@/lib/utils'
+import { serverMessages } from '@/lib/refusal'
 import { readWholeEuros } from '@/lib/sheet'
+import { cn } from '@/lib/utils'
 
 const selectClass = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm'
 
@@ -26,7 +27,7 @@ const selectClass = 'h-10 w-full rounded-md border border-input bg-background px
  */
 export function AdminOffersPage() {
   const { t } = useTranslation()
-  const { data, isLoading } = useAdminOffers()
+  const { data, isLoading, error, refetch, isFetching } = useAdminOffers()
 
   return (
     <div className="space-y-6">
@@ -36,8 +37,10 @@ export function AdminOffersPage() {
       </div>
       {isLoading ? (
         <Skeleton className="h-96 w-full rounded-2xl" />
+      ) : data ? (
+        data.map((offer, index) => <OfferEditor key={offer.id} offer={offer} number={index + 1} />)
       ) : (
-        (data ?? []).map((offer, index) => <OfferEditor key={offer.id} offer={offer} number={index + 1} />)
+        <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} className="justify-center rounded-2xl border bg-card py-12" />
       )}
     </div>
   )
@@ -63,21 +66,13 @@ function payloadOf(offer: AdminOffer): AdminOfferPayload {
   return payload
 }
 
-function serverErrors(error: unknown): string[] {
-  if (isAxiosError(error) && error.response?.status === 422) {
-    const data = error.response.data as { message?: string; errors?: Record<string, string[]> }
-    const messages = Object.values(data.errors ?? {}).map((list) => list[0])
-    return messages.length ? messages : [data.message ?? '']
-  }
-  return []
-}
-
 /** Hours typed in a box: empty is null, anything else a whole number. */
 const hours = (value: string): number | null => (value.trim() === '' ? null : Math.max(0, Math.round(Number(value))))
 
 function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
   const { t } = useTranslation()
-  const { data: courses } = useAdminCourses()
+  const courseList = useAdminCourses()
+  const courses = courseList.data
   const update = useUpdateOffer()
   const [form, setForm] = useState<AdminOfferPayload>(() => payloadOf(offer))
   const [target, setTarget] = useState<'course' | 'url'>(offer.course_id ? 'course' : 'url')
@@ -112,7 +107,7 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
           setSaved(true)
         },
         onError: (error) => {
-          const messages = serverErrors(error)
+          const messages = serverMessages(error)
           setErrors(messages.length ? messages : [t('admin.offers.saveFailed')])
         },
       },
@@ -220,6 +215,9 @@ function OfferEditor({ offer, number }: { offer: AdminOffer; number: number }) {
                     </option>
                   ))}
                 </select>
+                {courseList.isError && !courses && (
+                  <LoadFailed error={courseList.error} onRetry={() => void courseList.refetch()} retrying={courseList.isFetching} />
+                )}
                 <p className="text-xs text-muted-foreground">{t('admin.offers.courseHelp')}</p>
               </div>
             ) : (

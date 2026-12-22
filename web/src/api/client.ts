@@ -1,7 +1,7 @@
 import axios, { type InternalAxiosRequestConfig } from 'axios'
 import i18n from '@/i18n'
 import { isLocale, storedLocale } from '@/i18n/locales'
-import { sessionFailure } from '@/lib/session'
+import { sessionErrorHandler } from '@/lib/session'
 
 /**
  * Where the API answers. «same-origin»: on this site's own /api, as the Vercel
@@ -50,24 +50,13 @@ export function whenSignedOut(handler: () => void) {
 
 api.interceptors.response.use(
   (res) => res,
-  async (error) => {
-    const config: (InternalAxiosRequestConfig & { csrfRetried?: boolean }) | undefined = error.config
-    const status: number | undefined = error.response?.status
-
+  sessionErrorHandler<InternalAxiosRequestConfig>({
     // The token is from a session that ended: the next attempt asks for a new one.
-    if (status === 419) {
+    tokenExpired: () => {
       csrfReady = false
-    }
-
-    const failure = sessionFailure(status, config?.csrfRetried === true)
-    if (failure === 'new-token' && config) {
-      config.csrfRetried = true
-      await ensureCsrf()
-      return api.request(config)
-    }
-    if (failure === 'signed-out') {
-      onSignedOut()
-    }
-    return Promise.reject(error)
-  },
+    },
+    newToken: ensureCsrf,
+    resend: (config) => api.request(config),
+    signedOut: () => onSignedOut(),
+  }),
 )

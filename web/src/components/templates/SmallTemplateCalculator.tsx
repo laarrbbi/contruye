@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { useNumberField } from '@/hooks/useNumberField'
 import { decodeAddress, formatCellValue as formatCell, formatGroupsThousands, numberToInput, parseLocaleNumber } from '@/lib/sheet'
 import { keepTemplateInputs, readTemplateInputs } from '@/lib/templateMemory'
+import { retryAfterSeconds } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
 
 /** Rows 1 and 2 of each template are its title and its instructions: the page says both. */
@@ -47,13 +48,6 @@ function browserStore(): Storage | undefined {
   } catch {
     return undefined
   }
-}
-
-/** The seconds a 429 asks to wait, or null for any other failure. */
-function retryAfter(error: unknown): number | null {
-  if (!isAxiosError(error) || error.response?.status !== 429) return null
-  const seconds = Number(error.response.headers?.['retry-after'])
-  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 60) : 30
 }
 
 function InputCell({
@@ -285,7 +279,7 @@ function Calculator({ slug, templateKey, helpHint = true, userId }: CalculatorPr
       mutate(JSON.parse(datosKey) as InputValues, {
         onSuccess: (data) => ticket === latest.current && setResult(data),
         onError: (error) => {
-          const wait = retryAfter(error)
+          const wait = retryAfterSeconds(error)
           if (ticket === latest.current && wait !== null) again = window.setTimeout(() => setAttempt((n) => n + 1), wait * 1000 + 500)
         },
       })

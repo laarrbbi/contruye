@@ -2,7 +2,7 @@
 // no dependency; Node 22 reads the TypeScript source as it is).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { formatCellValue, formatGroupsThousands, formatInputNumber, latinDigits, numberToInput, parseLocaleNumber } from '../src/lib/sheet.ts'
+import { fieldShown, formatCellValue, formatGroupsThousands, formatInputNumber, latinDigits, numberToInput, parseLocaleNumber, valueOnLeave } from '../src/lib/sheet.ts'
 
 const amount = (text) => parseLocaleNumber(text)
 const small = (text) => parseLocaleNumber(text, { grouped: false })
@@ -116,4 +116,22 @@ test('shows a result as its cell formats it', () => {
   assert.equal(formatCellValue(0.014, '0.00%'), '1,40 %')
   assert.equal(formatCellValue(1586.49, '#,##0.00\\ "m²t"', 'es-ES', { units: true }), '1.586,49 m²t')
   assert.equal(formatCellValue('SÍ', undefined), 'SÍ')
+})
+
+test('a figure left in its field is kept as the number understood, so «800.000» stays eight hundred thousand', () => {
+  assert.equal(valueOnLeave('800.000', true), '800000')
+  assert.equal(valueOnLeave('1.250.000,50', true), '1250000,5')
+  assert.equal(valueOnLeave('4.125', false), '4,125')
+  assert.equal(valueOnLeave('١٢٥٠', true), '1250')
+  // Already plain, or not a number: left as typed.
+  assert.equal(valueOnLeave('1250000,5', true), null)
+  assert.equal(valueOnLeave('1.25.0', true), null)
+  assert.equal(valueOnLeave('', true), null)
+})
+
+test('a figure\'s field shows what is typed while it has the cursor, and what was understood once left', () => {
+  assert.equal(fieldShown('800000', true, true), '800000')
+  assert.equal(fieldShown('800000', true, false), '800.000')
+  assert.equal(fieldShown('1,5', false, false), '1,5')
+  assert.equal(fieldShown('abc', true, false), 'abc')
 })

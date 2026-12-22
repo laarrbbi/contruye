@@ -1973,7 +1973,7 @@
       "itpTerm": "If a private person sells",
       "itp": "you pay the Transfer Tax (ITP) of the region where the plot is.",
       "ajdTerm": "If a company sells",
-      "ajd": "you pay the VAT ({{vat}}), which you advance and a developer company (SL) recovers, and the Stamp Duty (AJD) of the region.",
+      "ajd": "you pay the VAT{{vat}}, which you advance and a developer company (SL) recovers, and the Stamp Duty (AJD) of the region.",
       "costTerm": "Cost of the plot (excl. VAT)",
       "cost": "price + ITP/AJD + notary and registry + municipal capital gains tax if you take it on + due diligence, valuation and studies.",
       "perM2Term": "Land cost per m²",
@@ -1991,7 +1991,7 @@
       "title": "Frequently asked questions",
       "taxes": {
         "q": "What taxes do you pay when buying a building plot in Spain?",
-        "a": "It depends on who sells. If a private person sells, the Transfer Tax (ITP) of the autonomous community where the plot is. If a company sells, VAT ({{vat}}) plus the Stamp Duty (AJD) of that community. In both cases, add the notary and the land registry."
+        "a": "It depends on who sells. If a private person sells, the Transfer Tax (ITP) of the autonomous community where the plot is. If a company sells, VAT{{vat}} plus the Stamp Duty (AJD) of that community. In both cases, add the notary and the land registry."
       },
       "vat": {
         "q": "Is the VAT on the plot a cost?",

@@ -1,5 +1,5 @@
 // With its extension, so that Node's test runner can load this file too (`npm test`).
-import { LOCALES, type Locale } from './locales.ts'
+import { LOCALES, isLocale, type Locale } from './locales.ts'
 
 /**
  * One URL per language for the public pages, the ones search engines index:
@@ -46,3 +46,30 @@ export const ASSISTANT_PATH = '/nicolas-ia'
 
 /** The data centers course, coming soon (SeoPageController::DATA_CENTERS_PATH). */
 export const DATA_CENTERS_PATH = '/data-centers'
+
+/**
+ * The language a visit starts in (i18n/index.ts): on a public page, the
+ * URL's (and it becomes the stored choice); elsewhere the stored choice; a
+ * Spanish public URL in Spanish (crawlers render with an en-US browser); then
+ * the browser's first language the interface has; then Spanish.
+ */
+export function initialLocaleFor(
+  pathname: string,
+  stored: Locale | null,
+  languages: readonly (string | undefined)[],
+): { locale: Locale; remember: boolean } {
+  const { locale: fromUrl, path } = splitLocalePath(pathname)
+  if (fromUrl && isPublicPage(path)) return { locale: fromUrl, remember: true }
+  if (stored) return { locale: stored, remember: false }
+  if (isPublicPage(path)) return { locale: 'es', remember: false }
+  for (const tag of languages) {
+    const primary = tag?.slice(0, 2).toLowerCase()
+    if (isLocale(primary)) return { locale: primary, remember: false }
+  }
+  return { locale: 'es', remember: false }
+}
+
+/** Where a Spanish public URL sends a visitor who chose another language (PublicLocale), or null: the URL's language stands. */
+export function publicLocaleRedirect(locale: Locale, stored: Locale | null, pathname: string, search = '', hash = ''): string | null {
+  return locale === 'es' && stored !== null && stored !== 'es' ? localizedPath(pathname, stored) + search + hash : null
+}

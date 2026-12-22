@@ -4,29 +4,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Tag, Timer } from 'lucide-react'
 import type { Campaign } from '@/api/courses'
 import { cn } from '@/lib/utils'
+import { remainingUntil } from '@/lib/campaign'
 
-interface Remaining {
-  days: number
-  hours: number
-  minutes: number
-  seconds: number
-  done: boolean
-}
-
-function remainingUntil(iso: string): Remaining {
-  const ms = new Date(iso).getTime() - Date.now()
-  if (!Number.isFinite(ms) || ms <= 0) {
-    return { days: 0, hours: 0, minutes: 0, seconds: 0, done: true }
-  }
-  const total = Math.floor(ms / 1000)
-  return {
-    days: Math.floor(total / 86400),
-    hours: Math.floor((total % 86400) / 3600),
-    minutes: Math.floor((total % 3600) / 60),
-    seconds: total % 60,
-    done: false,
-  }
-}
+type Remaining = ReturnType<typeof remainingUntil>
 
 function Unit({ value, label }: { value: number; label: string }) {
   return (

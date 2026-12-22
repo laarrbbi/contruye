@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Search, X } from 'lucide-react'
 import { matchesProvinceSearch, useProvinces, provinceLabel } from '@/api/provinces'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,7 +35,7 @@ export function ProvinceCoveragePicker({
   onNationalChange,
 }: ProvinceCoveragePickerProps) {
   const { t } = useTranslation()
-  const { data: provinces, isLoading } = useProvinces()
+  const { data: provinces, isLoading, isError, error, refetch, isFetching } = useProvinces()
   const [search, setSearch] = useState('')
 
   const selected = useMemo(() => new Set(value), [value])
@@ -98,6 +99,8 @@ export function ProvinceCoveragePicker({
 
           {isLoading ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+          ) : !provinces && isError ? (
+            <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} className="justify-center py-6" />
           ) : visible.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {t('admin.partners.coverage.noMatch')}

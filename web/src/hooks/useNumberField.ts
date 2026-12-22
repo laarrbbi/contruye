@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { formatInputNumber, numberToInput, parseLocaleNumber } from '@/lib/sheet'
+import { fieldShown, parseLocaleNumber, valueOnLeave } from '@/lib/sheet'
 
 /**
  * A figure's field, edited the way Excel edits a cell. While it has the
@@ -42,11 +42,12 @@ export function useNumberField({
     focused,
     /** The number read from the field, or null (empty, or not a number). */
     parsed,
-    shown: !enabled || focused || parsed === null ? value : formatInputNumber(parsed, grouped),
+    shown: enabled ? fieldShown(value, grouped, focused) : value,
     onFocus: () => setFocused(true),
     onBlur: () => {
       setFocused(false)
-      if (parsed !== null && numberToInput(parsed) !== value) onChange(numberToInput(parsed))
+      const plain = enabled ? valueOnLeave(value, grouped) : null
+      if (plain !== null) onChange(plain)
     },
   }
 }

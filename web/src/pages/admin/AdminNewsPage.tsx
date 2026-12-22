@@ -1,7 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { isAxiosError } from 'axios'
 import { ExternalLink, ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   useAdminNews,
@@ -25,6 +24,7 @@ import { LOCALES, LOCALE_NAMES, isRtl, type Locale } from '@/i18n/locales'
 import { NEWS_PATH } from '@/i18n/paths'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
 import { formChanged } from '@/lib/forms'
+import { serverMessages } from '@/lib/refusal'
 import { formatDate, toDateInputValue } from './lib'
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog'
 
@@ -50,15 +50,15 @@ function toForm(post: AdminNewsPost): Form {
   return form
 }
 
-/** The first message of each field a 422 names, or a generic one. */
-function errorList(error: unknown, fallback: string): string[] {
-  if (isAxiosError(error) && error.response?.status === 422) {
-    const data = error.response.data as { message?: string; errors?: Record<string, string[]> }
-    const messages = Object.values(data.errors ?? {}).map((list) => list[0])
-    return messages.length > 0 ? messages : [data.message ?? fallback]
-  }
-  return error ? [fallback] : []
+/** What the open editor tells the dialog round it, in the commit of each change. */
+type EditorState = {
+  /** The form has changes not saved. */
+  dirty: boolean
+  /** A save or an upload is on its way: closed now, its refusal would be seen by no one. */
+  busy: boolean
 }
+
+const SETTLED: EditorState = { dirty: false, busy: false }
 
 type Status = 'draft' | 'scheduled' | 'published'
 
@@ -85,13 +85,13 @@ export function AdminNewsPage() {
   const remove = useDeleteNews()
   const [editing, setEditing] = useState<AdminNewsPost | 'new' | null>(null)
   const [deleting, setDeleting] = useState<AdminNewsPost | null>(null)
-  // Whether the open piece has changes not saved: the editor keeps it current.
-  const dirty = useRef(false)
+  // The open editor's state, which it keeps current.
+  const editor = useRef(SETTLED)
   const { requestClose, prompt } = useDiscardGuard(
-    () => dirty.current,
+    () => editor.current.dirty,
     () => {
       setEditing(null)
-      dirty.current = false
+      editor.current = SETTLED
     },
   )
 
@@ -178,7 +178,7 @@ export function AdminNewsPage() {
         </div>
       )}
 
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && requestClose()}>
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && !editor.current.busy && requestClose()}>
         <DialogContent className="max-w-3xl">
           {editing !== null && (
             <NewsEditor
@@ -186,7 +186,7 @@ export function AdminNewsPage() {
               key={current === 'new' ? 'new' : current?.id}
               post={current === 'new' ? null : current}
               onSaved={(post) => setEditing(post)}
-              dirty={dirty}
+              state={editor}
             />
           )}
           {prompt}
@@ -206,12 +206,11 @@ export function AdminNewsPage() {
 function NewsEditor({
   post,
   onSaved,
-  dirty,
+  state,
 }: {
   post: AdminNewsPost | null
   onSaved(post: AdminNewsPost): void
-  /** Set to whether the form has changes not saved, in the commit of each keystroke. */
-  dirty: MutableRefObject<boolean>
+  state: MutableRefObject<EditorState>
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -224,10 +223,11 @@ function NewsEditor({
   const [tab, setTab] = useState<Locale>('es')
   const [saved, setSaved] = useState(false)
 
-  const changed = formChanged(form, baseline)
+  const dirty = formChanged(form, baseline)
+  const busy = save.isPending || image.isPending
   useLayoutEffect(() => {
-    dirty.current = changed
-  }, [dirty, changed])
+    state.current = { dirty, busy }
+  }, [state, dirty, busy])
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setSaved(false)
@@ -248,7 +248,8 @@ function NewsEditor({
     )
   }
 
-  const errors = errorList(save.error, t('common.error'))
+  const refused = serverMessages(save.error)
+  const errors = save.isError && refused.length === 0 ? [t('common.error')] : refused
 
   return (
     <div className="space-y-6">

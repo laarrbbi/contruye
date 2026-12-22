@@ -11,6 +11,7 @@ import {
   type AdminCampaign,
   type CampaignPayload,
 } from '@/api/admin'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -72,7 +73,7 @@ function CampaignFormDialog({
   onOpenChange: (open: boolean) => void
 }) {
   const { t } = useTranslation()
-  const { data: courses } = useAdminCourses()
+  const { data: courses, isError: coursesFailed, error: coursesError, refetch: reloadCourses, isFetching: coursesLoading } = useAdminCourses()
   const createCampaign = useCreateCampaign()
   const updateCampaign = useUpdateCampaign()
   const [genericError, setGenericError] = useState<string | null>(null)
@@ -101,9 +102,13 @@ function CampaignFormDialog({
             ends_at: toLocalInput(campaign.ends_at),
             is_active: campaign.is_active,
           }
-        : { ...emptyValues, course_id: courses?.[0] ? String(courses[0].id) : '' },
+        : emptyValues,
     )
-  }, [open, campaign, courses, reset])
+  }, [open, campaign, reset])
+
+  // A new campaign is the first course's until another is chosen. Worked out here, not written into
+  // the form: a list that arrived once the form was open cleared what was already typed.
+  const courseId = watch('course_id') || (courses?.[0] ? String(courses[0].id) : '')
 
   const isPending = createCampaign.isPending || updateCampaign.isPending
   const { requestClose, prompt } = useDiscardGuard(isDirty, () => onOpenChange(false))
@@ -111,7 +116,7 @@ function CampaignFormDialog({
   const onSubmit = (values: CampaignFormValues) => {
     setGenericError(null)
     const payload: CampaignPayload = {
-      course_id: Number(values.course_id),
+      course_id: Number(courseId),
       label_es: values.label_es.trim(),
       // Blank sends null: English visitors then read the Spanish name.
       label_en: values.label_en.trim() || null,
@@ -147,8 +152,9 @@ function CampaignFormDialog({
           <div className="space-y-2">
             <Label htmlFor="campaign-course">{t('admin.campaigns.form.course')}</Label>
             <Select
-              value={watch('course_id')}
-              onValueChange={(value) => setValue('course_id', value, { shouldDirty: true })}
+              value={courseId}
+              // Radix reports '' while the campaign's course is not among its options: never a choice.
+              onValueChange={(value) => value !== '' && setValue('course_id', value, { shouldDirty: true })}
             >
               <SelectTrigger id="campaign-course">
                 <SelectValue />
@@ -161,6 +167,7 @@ function CampaignFormDialog({
                 ))}
               </SelectContent>
             </Select>
+            {coursesFailed && !courses && <LoadFailed error={coursesError} onRetry={() => void reloadCourses()} retrying={coursesLoading} />}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

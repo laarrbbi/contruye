@@ -42,6 +42,7 @@ import { ProtectedArea } from '@/components/protection/ProtectedArea'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { readFlag, readMemory, resumeStep, writeFlag, writeMemory } from '@/components/world3d/hud/memory'
+import { addressOfStep, stepFromAddress } from '@/components/world3d/hud/address'
 import { HowItWorks, ModuleEndPanel, ModuleSoonPanel, ModuleStartPanel } from '@/components/world3d/hud/ModulePanels'
 import { StepPanel } from '@/components/world3d/hud/StepPanel'
 import { ModuleList, ModuleStrip, StepDots, StepList } from '@/components/world3d/hud/Timelines'
@@ -113,12 +114,7 @@ export function World3DPage() {
 
   // ── The step, in the address ───────────────────────────────────────────
   const pasoParam = params.get('paso')
-  const index = useMemo(() => {
-    if (!world.data || pasoParam === null) return -1
-    if (pasoParam === 'fin') return total
-    const n = Number(pasoParam)
-    return Number.isInteger(n) && n >= 1 ? Math.min(n, total) - 1 : -1
-  }, [world.data, pasoParam, total])
+  const index = useMemo(() => (world.data ? stepFromAddress(pasoParam, total) : -1), [world.data, pasoParam, total])
   const indexRef = useRef(index)
   indexRef.current = index
   const step = index >= 0 ? (steps[index] ?? null) : null
@@ -134,8 +130,9 @@ export function World3DPage() {
           next.set('modulo', String(moduleRow.id))
           next.delete('leccion')
           if (trackKey === null) next.delete('obra')
-          if (i < 0) next.delete('paso')
-          else next.set('paso', i >= total ? 'fin' : String(i + 1))
+          const paso = addressOfStep(i, total)
+          if (paso === null) next.delete('paso')
+          else next.set('paso', paso)
           return next
         },
         { replace: true },

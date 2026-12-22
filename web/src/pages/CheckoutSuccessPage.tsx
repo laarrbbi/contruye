@@ -4,17 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { CircleAlert, Hourglass, LoaderCircle, PartyPopper, RefreshCw } from 'lucide-react'
 import { apiErrorMessage, useOrder } from '@/api/orders'
 import { Button } from '@/components/ui/button'
+import { POLL_TIMEOUT_MS, orderIdFrom, orderPollDelay } from '@/lib/orderPolling'
 import { refusal } from '@/lib/refusal'
-
-const POLL_INTERVAL_MS = 2500
-const POLL_TIMEOUT_MS = 90_000
 
 export function CheckoutSuccessPage() {
   const { t } = useTranslation()
   const [searchParams] = useSearchParams()
 
-  const orderId = Number(searchParams.get('order'))
-  const validId = Number.isInteger(orderId) && orderId > 0
+  const orderId = orderIdFrom(searchParams.get('order')) ?? 0
+  const validId = orderId > 0
 
   const [timedOut, setTimedOut] = useState(false)
   useEffect(() => {
@@ -26,11 +24,7 @@ export function CheckoutSuccessPage() {
   // order yet; give up (but keep the page usable) after 90 seconds.
   const { data: order, isLoading, isError, error, refetch, isFetching } = useOrder(
     validId ? orderId : null,
-    (query) => {
-      if (timedOut) return false
-      const status = query.state.data?.status
-      return status === undefined || status === 'pending' ? POLL_INTERVAL_MS : false
-    },
+    (query) => orderPollDelay(query.state.data?.status, timedOut),
   )
 
   // A poll that fails keeps the order's status on screen (the next one may

@@ -17,6 +17,7 @@ import App from './App'
 import { whenSignedOut } from '@/api/client'
 import { prefetchBuyingPath } from '@/lib/buyingPath'
 import { markSessionEnded } from '@/lib/session'
+import { reloadForMissingChunk } from '@/lib/chunkReload'
 
 // After a deploy, a tab still open on the previous release asks for page chunks
 // that no longer exist. index.html is never cached, so one reload brings the
@@ -25,7 +26,7 @@ import { markSessionEnded } from '@/lib/session'
 window.addEventListener('vite:preloadError', (event) => {
   try {
     const last = Number(sessionStorage.getItem('chunkReloadAt') ?? 0)
-    if (Date.now() - last < 10_000) return
+    if (!reloadForMissingChunk(last, Date.now())) return
     sessionStorage.setItem('chunkReloadAt', String(Date.now()))
   } catch {
     return

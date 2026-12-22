@@ -5,6 +5,7 @@ import { Lock, MapPin } from 'lucide-react'
 import { useUpdateProfile, useUser } from '@/api/auth'
 import { useProvinceDirectory } from '@/api/learn'
 import { provinceLabel, useProvinces } from '@/api/provinces'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { OfficialLinks } from '@/components/legal/OfficialLinks'
@@ -57,8 +58,8 @@ export function ProvinceGuidePanel({ slug, phase, showAnnexLink }: { slug: strin
           <p className="text-muted-foreground">{t('directory.chooseHint')}</p>
         ) : directory.isPending ? (
           <Skeleton className="h-24 w-full" />
-        ) : directory.isError || !directory.data ? (
-          <p className="text-muted-foreground">{t('common.error')}</p>
+        ) : !directory.data ? (
+          <LoadFailed error={directory.error} onRetry={() => void directory.refetch()} retrying={directory.isFetching} />
         ) : (
           <>
             <ContentLanguageNote locale={directory.data.data_locale} />

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Building2, CreditCard, Smartphone, type LucideIcon } from 'lucide-react'
 import { useCheckoutMethods, useOrders, type OrderMethod } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { intlLocale } from '@/lib/utils'
 import { AccountPanel } from './AccountPanel'
 import { OrdersList } from './OrdersList'
@@ -18,7 +19,7 @@ const METHOD_ICONS: Partial<Record<OrderMethod, LucideIcon>> = {
  */
 export function PaymentsSection() {
   const { t, i18n } = useTranslation()
-  const { data: available } = useCheckoutMethods()
+  const { data: available, isError, error, refetch, isFetching } = useCheckoutMethods()
   const { data: orders } = useOrders()
   const date = new Intl.DateTimeFormat(intlLocale(i18n.language), { dateStyle: 'medium' })
 
@@ -40,7 +41,8 @@ export function PaymentsSection() {
       </AccountPanel>
 
       <AccountPanel title={t('account.methods.title')} lead={t('account.methods.lead')}>
-        <ul className="grid gap-3 sm:grid-cols-2">
+        {isError && !available && <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} className="mb-4 last:mb-0" />}
+        <ul className="grid gap-3 empty:hidden sm:grid-cols-2">
           {methods.map((method) => {
             const Icon = METHOD_ICONS[method] ?? CreditCard
             const used = lastUsed.get(method)
@@ -52,9 +54,11 @@ export function PaymentsSection() {
                 <div className="min-w-0 space-y-1">
                   <p className="font-medium">{t(`orders.method.${method}`)}</p>
                   <p className="text-sm leading-relaxed text-foreground/60">{t(`account.methods.${method}`)}</p>
-                  <p className="text-xs text-foreground/50">
-                    {used ? t('account.methods.lastUsed', { date: date.format(new Date(used)) }) : t('account.methods.notUsed')}
-                  </p>
+                  {orders && (
+                    <p className="text-xs text-foreground/50">
+                      {used ? t('account.methods.lastUsed', { date: date.format(new Date(used)) }) : t('account.methods.notUsed')}
+                    </p>
+                  )}
                 </div>
               </li>
             )

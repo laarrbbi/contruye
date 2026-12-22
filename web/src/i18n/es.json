@@ -1973,7 +1973,7 @@
       "itpTerm": "Si vende un particular",
       "itp": "pagas el Impuesto sobre Transmisiones Patrimoniales (ITP) de la comunidad donde está el solar.",
       "ajdTerm": "Si vende una empresa",
-      "ajd": "pagas el IVA ({{vat}}), que adelantas y una SL promotora recupera, y el impuesto de Actos Jurídicos Documentados (AJD) de la comunidad.",
+      "ajd": "pagas el IVA{{vat}}, que adelantas y una SL promotora recupera, y el impuesto de Actos Jurídicos Documentados (AJD) de la comunidad.",
       "costTerm": "Coste del solar (sin IVA)",
       "cost": "precio + ITP/AJD + notaría y registro + plusvalía si la asumes + due diligence, tasación y estudios.",
       "perM2Term": "Repercusión del suelo",
@@ -1991,7 +1991,7 @@
       "title": "Preguntas frecuentes",
       "taxes": {
         "q": "¿Qué impuestos se pagan al comprar un solar?",
-        "a": "Depende de quién venda. Si vende un particular, el Impuesto sobre Transmisiones Patrimoniales (ITP) de la comunidad autónoma donde está el solar. Si vende una empresa, el IVA ({{vat}}) más el impuesto de Actos Jurídicos Documentados (AJD) de esa comunidad. En los dos casos se suman la notaría y el registro."
+        "a": "Depende de quién venda. Si vende un particular, el Impuesto sobre Transmisiones Patrimoniales (ITP) de la comunidad autónoma donde está el solar. Si vende una empresa, el IVA{{vat}} más el impuesto de Actos Jurídicos Documentados (AJD) de esa comunidad. En los dos casos se suman la notaría y el registro."
       },
       "vat": {
         "q": "¿El IVA del solar es un coste?",

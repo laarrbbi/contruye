@@ -1,9 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
 import { useModuleContent, type LearnModule } from '@/api/learn'
+import { LoadFailed } from '@/components/LoadFailed'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { ContentLanguageNote } from '@/components/player/ContentLanguageNote'
 import { moduleLabel } from '@/lib/modules'
+import { SectionTitle } from './SectionTitle'
 
 /**
  * What opens each module in the instructor's text: its objective, duration
@@ -15,10 +17,19 @@ import { moduleLabel } from '@/lib/modules'
  */
 export function ModuleOverview({ slug, module, defaultOpen }: { slug: string; module: LearnModule; defaultOpen: boolean }) {
   const { t } = useTranslation()
-  const { data: content } = useModuleContent(slug, module.id)
+  const { data: content, isError, error, refetch, isFetching } = useModuleContent(slug, module.id)
   // The laws close the module, with its institutions and companies (ModuleReference).
   const sections = (content?.blocks ?? []).filter((block) => block.type === 'overview' && block.role !== 'laws')
 
+  // On the module's last lesson this same request also brings its summary and its laws: said here, once, for all of them.
+  if (isError && !content) {
+    return (
+      <section className="space-y-4">
+        <SectionTitle>{t('player.moduleIntroTitle', { module: moduleLabel(module, t) })}</SectionTitle>
+        <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
+      </section>
+    )
+  }
   if (!content || (!content.description_html && sections.length === 0)) return null
 
   return (

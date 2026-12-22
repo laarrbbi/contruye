@@ -96,7 +96,8 @@ final class SolarTeaser
             ])->values()->all(),
             'labels' => collect(self::SHOWN)->map(fn (string $cell) => $this->label($sheet, $cell))->all(),
             'locked' => collect(self::LOCKED)->map(fn (string $cell) => $this->label($sheet, $cell))->values()->all(),
-            'vat' => (float) (LegalParameter::query()->where('code', 'IVA_GENERAL')->value('value') ?? 0),
+            // The general rate in force; null when the package no longer has one, and the pages then name the tax without a rate.
+            'vat' => LegalParameter::query()->where('code', 'IVA_GENERAL')->first()?->value,
             'regions' => LegalRegionRate::query()->orderBy('order')->get()->map(fn (LegalRegionRate $rate) => [
                 'name' => $rate->name,
                 'itp' => $rate->itp,

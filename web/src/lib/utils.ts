@@ -77,3 +77,11 @@ export function latinDir(text: string): 'ltr' | undefined {
 export function formatPercent(value: number, locale: string): string {
   return new Intl.NumberFormat(intlLocale(locale), { style: 'percent', maximumFractionDigits: 2 }).format(value)
 }
+
+/**
+ * An amount from its cents (an invoice, a partial refund): exact to the cent
+ * and grouped from four digits, as the invoice writes it («1.490,00 €»).
+ */
+export function formatCents(cents: number, locale: string): string {
+  return new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'EUR', useGrouping: 'always' }).format(cents / 100)
+}

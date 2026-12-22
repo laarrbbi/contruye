@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Course;
+use App\Models\LegalParameter;
 use App\Models\LegalRegionRate;
 use App\Models\Setting;
 use App\Models\User;
@@ -180,6 +181,24 @@ it('serves the calculator\'s page to search engines, with the rates of every com
     expect($this->get('/calculadora-precio-solar')->assertOk()->getContent())
         ->toContain('17 de diciembre de 2026')
         ->not->toContain('16 de diciembre de 2026');
+});
+
+it('never shows a VAT rate of 0 % on the public pages when the general rate is no longer in force', function () {
+    config(['seo.spa_index' => base_path('../web/index.html'), 'app.url' => 'https://construye.example']);
+    // A package without IVA_GENERAL: the seeder retires it, and no query reads it any more.
+    LegalParameter::query()->where('code', 'IVA_GENERAL')->sole()->delete();
+
+    // The rate the pages quote is the one in force, or none: they name the tax, never a 0 % nobody set.
+    expect($this->getJson(SOLAR)->assertOk()->json('data'))->toMatchArray(['vat' => null]);
+
+    foreach ([
+        '' => 'pagas el IVA, que adelantas', '/en' => 'you pay the VAT, which you', '/fr' => 'vous payez la TVA, que vous',
+        '/ru' => 'вы платите НДС, кото', '/uk' => 'ви сплачуєте ПДВ, який', '/ar' => 'تدفع ضريبة القيمة المضافة، التي',
+    ] as $prefix => $words) {
+        expect($this->get("{$prefix}/calculadora-precio-solar")->assertOk()->getContent())
+            ->toContain($words)
+            ->not->toContain('{{vat}}');
+    }
 });
 
 it('lists the calculator\'s page in the sitemap and links it from the menu of every public page', function () {

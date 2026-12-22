@@ -4,6 +4,7 @@ import { Banknote, Check, CircleCheck } from 'lucide-react'
 import { priceChangedQuote, useAdminCourse, useAdminCourses, useCashOrder, type CashOrderPayload, type CashQuote } from '@/api/admin'
 import { moduleNumber } from '@/lib/modules'
 import { apiErrorMessage } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Button } from '@/components/ui/button'
 import { cn, formatPrice } from '@/lib/utils'
 
@@ -22,8 +23,10 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
   // The amount shown to the admin: the one their confirmation records.
   const [quote, setQuote] = useState<CashQuote | null>(null)
 
-  const { data: courses } = useAdminCourses()
-  const { data: course } = useAdminCourse(courseId ?? 0)
+  const courseList = useAdminCourses()
+  const courses = courseList.data
+  const chosen = useAdminCourse(courseId ?? 0)
+  const course = chosen.data
   const { preview, record } = useCashOrder(studentId)
 
   // Default to the first course: there is one today.
@@ -70,6 +73,8 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
   }
 
   const error = apiErrorMessage(preview.error) ?? apiErrorMessage(record.error)
+  // What the student bought cannot be picked from what did not load.
+  const missing = [...(courses ? [] : [courseList]), ...(scope === 'modules' && !course ? [chosen] : [])].find((query) => query.isError)
 
   return (
     <div className="space-y-4 rounded-lg border p-4">
@@ -146,6 +151,8 @@ export function CashPaymentSection({ studentId }: { studentId: number }) {
             })}
         </ul>
       )}
+
+      {missing && <LoadFailed error={missing.error} onRetry={() => void missing.refetch()} retrying={missing.isFetching} />}
 
       {quote && (
         <p className="rounded-md bg-muted p-3 text-sm" aria-live="polite">

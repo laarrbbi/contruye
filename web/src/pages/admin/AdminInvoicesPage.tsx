@@ -20,6 +20,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { apiErrorMessage } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { formatPrice } from '@/lib/utils'
 import { formatDate, useDebouncedValue } from './lib'
 import { InvoiceFormDialog, type InvoiceFormTarget } from './InvoiceFormDialog'
@@ -32,6 +33,9 @@ function SellerStatus() {
   const { t } = useTranslation()
   const settings = useInvoicingSettings()
 
+  if (settings.isError && !settings.data) {
+    return <LoadFailed error={settings.error} onRetry={() => void settings.refetch()} retrying={settings.isFetching} />
+  }
   if (!settings.data) return null
 
   return (

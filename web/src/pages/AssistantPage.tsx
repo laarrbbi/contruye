@@ -5,6 +5,7 @@ import { useUser } from '@/api/auth'
 import { useAssistantStatus, usePublicAssistant } from '@/api/assistant'
 import { AssistantChat } from '@/components/assistant/AssistantChat'
 import { TEXTE } from '@/components/landing/kit/type'
+import { LoadFailed } from '@/components/LoadFailed'
 import { NewsletterSignup } from '@/components/newsletter/NewsletterSignup'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { LOCALES, type Locale } from '@/i18n'
@@ -31,7 +32,7 @@ export function AssistantPage() {
   const { t, i18n } = useTranslation()
   const locale = (LOCALES.find((l) => l === i18n.language) ?? 'es') as Locale
   const { data: user } = useUser()
-  const { data: status } = useAssistantStatus(Boolean(user))
+  const { data: status, isError, error, refetch, isFetching } = useAssistantStatus(Boolean(user))
   const { data: opened } = usePublicAssistant()
   usePageTitle(t('assistantPage.seoTitle'), t('assistantPage.seoDescription'))
 
@@ -72,6 +73,10 @@ export function AssistantPage() {
         </section>
       ) : (
         <>
+          {/* Opened, and whether this student can enter did not come: said, instead of a page with no way in. */}
+          {isError && !status && launched && (
+            <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} className="container pt-10" />
+          )}
           <Access launched={launched} signedIn={Boolean(user)} reason={status?.reason ?? null} locale={locale} />
           <section data-tone="paper" className="container py-14 lg:py-20">
             <h2 className="titre text-[clamp(1.6rem,1.2rem+1.4vw,2.4rem)]">{t('assistantPage.featuresTitle')}</h2>

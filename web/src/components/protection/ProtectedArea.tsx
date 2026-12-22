@@ -2,6 +2,7 @@ import { useEffect, useMemo, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useUser } from '@/api/auth'
 import { cn } from '@/lib/utils'
+import { refusedShortcut } from '@/lib/protection'
 
 /**
  * Fields the student types in (a calculator, a task) stay theirs to select and
@@ -43,11 +44,9 @@ export function ProtectedArea({ children, className }: { children: ReactNode; cl
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || isEditable(event.target)) return
-      // The letter (a Latin layout) or the key it sits on: with a Russian,
-      // Ukrainian or Arabic layout `key` is «ы», «з», «г»… and the browser
-      // still saves, prints or shows the source on that key.
-      if (['s', 'p', 'u'].includes(event.key.toLowerCase()) || ['KeyS', 'KeyP', 'KeyU'].includes(event.code)) event.preventDefault()
+      if (isEditable(event.target)) return
+      // The letter (a Latin layout) or the key it sits on (lib/protection).
+      if (refusedShortcut(event)) event.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)

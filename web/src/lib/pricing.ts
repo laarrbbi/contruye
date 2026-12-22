@@ -1,6 +1,6 @@
 import type { CourseDetail } from '@/api/courses'
-import { campaignPrice, runningCampaign } from '@/lib/campaign'
-import { phaseModules } from '@/lib/modules'
+import { campaignPrice, runningCampaign } from './campaign.ts'
+import { phaseModules } from './modules.ts'
 
 /**
  * The course's price, the way a buyer reads it at a glance: the price, a

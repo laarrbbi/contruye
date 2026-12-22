@@ -33,3 +33,39 @@ export function sessionEnded() {
 export function forgetSessionEnded() {
   ended = false
 }
+
+/** The server saying nobody is signed in: no session, or one that ended (`useUser` reads null). Anything else is a failure. */
+export function saysSignedOut(status: number | undefined): boolean {
+  return status === 401 || status === 419
+}
+
+/** A sign-out whose session had ended already (401) is done; any other failure did not sign anyone out. */
+export function logoutDone(status: number | undefined): boolean {
+  return status === 401
+}
+
+/**
+ * The API client's answer to a failed request (api/client.ts): a 419 drops
+ * the token and the request goes once more with a new one; a 401 shows the
+ * reader signed out; anything else is left to the page.
+ */
+export function sessionErrorHandler<C extends object>(steps: {
+  tokenExpired: () => void
+  newToken: () => Promise<void>
+  resend: (config: C & { csrfRetried?: boolean }) => Promise<unknown>
+  signedOut: () => void
+}) {
+  return async (error: { config?: C & { csrfRetried?: boolean }; response?: { status?: number } }): Promise<unknown> => {
+    const config = error.config
+    const status = error.response?.status
+    if (status === 419) steps.tokenExpired()
+    const failure = sessionFailure(status, config?.csrfRetried === true)
+    if (failure === 'new-token' && config) {
+      config.csrfRetried = true
+      await steps.newToken()
+      return steps.resend(config)
+    }
+    if (failure === 'signed-out') steps.signedOut()
+    return Promise.reject(error)
+  }
+}

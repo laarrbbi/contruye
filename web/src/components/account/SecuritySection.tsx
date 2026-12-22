@@ -5,6 +5,7 @@ import { LogOut, Monitor, Smartphone } from 'lucide-react'
 import { useCloseOtherSessions, useCloseSession, useDeviceSessions, useUpdatePassword, type DeviceSession } from '@/api/account'
 import { useLogout } from '@/api/auth'
 import { apiErrorMessage, apiFieldError } from '@/api/orders'
+import { LoadFailed } from '@/components/LoadFailed'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { intlLocale } from '@/lib/utils'
@@ -78,7 +79,7 @@ function PasswordPanel() {
 function DevicesPanel() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const { data } = useDeviceSessions()
+  const { data, isError, error, refetch, isFetching } = useDeviceSessions()
   const closeOne = useCloseSession()
   const closeOthers = useCloseOtherSessions()
   const logout = useLogout()
@@ -99,7 +100,9 @@ function DevicesPanel() {
         )
       }
     >
-      {data && !data.supported ? (
+      {isError && !data ? (
+        <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} />
+      ) : data && !data.supported ? (
         <p className="text-sm text-foreground/60">{t('account.security.noList')}</p>
       ) : (
         <ul className="divide-y divide-foreground/10">

@@ -45,6 +45,7 @@ import { campaignPrice, runningCampaign } from '@/lib/campaign'
 import { ContactOptions } from '@/components/ContactOptions'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { TRANSFER_METHODS } from '@/lib/payments'
+import { checkoutPayload, couponAfterEdit, couponState, payBlocked, quotePayloadFor, quoteSettled, tierLadder } from '@/lib/checkout'
 import { ExtraCheckoutCard } from '@/components/extra/ExtraOffer'
 
 
@@ -148,18 +149,7 @@ export function CheckoutPage() {
     [modules, selected],
   )
 
-  const quotePayload = useMemo<QuotePayload | null>(() => {
-    if (!course) return null
-    if (scope === 'extra') return { course_id: course.id, scope: 'extra' }
-    if (course.full_access) return null
-    if (scope === 'modules' && effectiveSelection.length === 0) return null
-    return {
-      course_id: course.id,
-      scope,
-      ...(scope === 'modules' ? { module_ids: effectiveSelection } : {}),
-      ...(coupon ? { coupon_code: coupon } : {}),
-    }
-  }, [course, scope, effectiveSelection, coupon])
+  const quotePayload = useMemo<QuotePayload | null>(() => quotePayloadFor(course, scope, effectiveSelection, coupon), [course, scope, effectiveSelection, coupon])
 
   const debouncedPayload = useDebouncedValue(quotePayload, 400)
   const quoteQuery = useQuote(debouncedPayload)
@@ -205,18 +195,12 @@ export function CheckoutPage() {
   // sends a code the field no longer shows, and a refused code can go.
   const editCoupon = (value: string) => {
     setCouponInput(value)
-    if (coupon !== undefined && value.trim() !== coupon) setCoupon(undefined)
+    setCoupon(couponAfterEdit(coupon, value))
   }
 
   const submit = () => {
     if (!course) return
-    const payload: CheckoutPayload = {
-      course_id: course.id,
-      scope,
-      method,
-      ...(scope === 'modules' ? { module_ids: effectiveSelection } : {}),
-      ...(coupon && scope !== 'extra' ? { coupon_code: coupon } : {}),
-    }
+    const payload: CheckoutPayload = checkoutPayload(course.id, scope, method, effectiveSelection, coupon)
     checkout.mutate(payload, {
       onSuccess: (res) => {
         if (res.checkout_url) {
@@ -282,11 +266,8 @@ export function CheckoutPage() {
   const fullPercent =
     fullPriceNow !== null && anchor > 0 ? Math.max(0, Math.round((1 - fullPriceNow / anchor) * 100)) : 0
 
-  const tiers = [...course.module_discount_tiers].sort((a, b) => a.min_modules - b.min_modules)
   const count = effectiveSelection.length
-  const reachedTiers = tiers.filter((tier) => count >= tier.min_modules)
-  const activeTier = reachedTiers.length > 0 ? reachedTiers[reachedTiers.length - 1] : null
-  const nextTier = tiers.find((tier) => tier.min_modules > count) ?? null
+  const { tiers, active: activeTier, next: nextTier } = tierLadder(course.module_discount_tiers, count)
   const purchasableCount = modules.filter((m) => !m.is_owned && priceOf(m) !== null).length
   const showTierHint = nextTier !== null && nextTier.min_modules <= purchasableCount
 
@@ -296,11 +277,12 @@ export function CheckoutPage() {
   // not on the previous quote kept on screen meanwhile, which made every good
   // code read «no válido» for a moment. The server finds a code whatever its
   // case and answers with it as stored («bienvenida10» is BIENVENIDA10).
-  const quoteSettled = debouncedPayload === quotePayload && !quoteQuery.isFetching && !quoteQuery.isPlaceholderData
+  const settled = quoteSettled(debouncedPayload, quotePayload, quoteQuery.isFetching, quoteQuery.isPlaceholderData)
   const couponFieldError = apiFieldError(quoteQuery.error, 'coupon_code') ?? apiFieldError(checkout.error, 'coupon_code')
-  const couponRejected = coupon !== undefined && quote !== undefined && quoteSettled && quote.coupon_code === null
+  const couponJudged = couponState(coupon, quote, settled)
+  const couponRejected = couponJudged === 'rejected'
   const couponError = couponFieldError ?? (couponRejected ? t('checkout.coupon.invalid') : undefined)
-  const couponApplied = coupon !== undefined && quote !== undefined && quoteSettled && quote.coupon_code !== null
+  const couponApplied = couponJudged === 'applied'
 
   const moduleIdsError = apiFieldError(quoteQuery.error, 'module_ids') ?? apiFieldError(checkout.error, 'module_ids')
   const methodError = apiFieldError(quoteQuery.error, 'method')
@@ -321,15 +303,17 @@ export function CheckoutPage() {
   // typing settles, or its request): «Pagar 392 €» clicked then charged the
   // new selection. Nor once the order is placed, while the page goes to the
   // payment: a second click placed a second order.
-  const submitDisabled =
-    noMethod ||
-    noSelection ||
-    quoteBroken ||
-    !quote ||
-    debouncedPayload !== quotePayload ||
-    quoteQuery.isFetching ||
-    checkout.isPending ||
-    checkout.isSuccess
+  const submitDisabled = payBlocked({
+    noMethod,
+    noSelection,
+    quoteBroken,
+    hasQuote: !!quote,
+    debouncedPayload,
+    payload: quotePayload,
+    quoteFetching: quoteQuery.isFetching,
+    orderPending: checkout.isPending,
+    orderPlaced: checkout.isSuccess,
+  })
   const isManual = TRANSFER_METHODS.includes(method)
 
   const fmt = (amount: number) => formatPrice(amount, currency, locale)

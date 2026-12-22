@@ -29,7 +29,7 @@ import { formatCellValue, numberToInput, parseLocaleNumber, serialToIso } from '
 import { cn } from '@/lib/utils'
 import { downloadWorkbook, type CellHelpText } from '@/api/templates'
 import { ExtraOffer } from '@/components/extra/ExtraOffer'
-import { PageLoadFailed } from '@/components/LoadFailed'
+import { LoadFailed, PageLoadFailed } from '@/components/LoadFailed'
 import { refusal, serverMessage } from '@/lib/refusal'
 import { CellHelp, WithHelp } from '@/components/templates/CellHelp'
 import { LegalParametersPanel } from '@/components/templates/LegalParametersPanel'
@@ -493,6 +493,10 @@ export function FinancialsPage() {
             {t('financials.reset')}
           </Button>
         </div>
+        {/* An empty list would tell a student their saved work is gone. */}
+        {scenarios.isError && !scenarios.data && (
+          <LoadFailed error={scenarios.error} onRetry={() => void scenarios.refetch()} retrying={scenarios.isFetching} />
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <Input
             className="h-9 w-full sm:w-[240px]"

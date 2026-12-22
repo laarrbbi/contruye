@@ -4,7 +4,7 @@ import { FileDown } from 'lucide-react'
 import { useOrders } from '@/api/orders'
 import { LoadFailed } from '@/components/LoadFailed'
 import { Button } from '@/components/ui/button'
-import { intlLocale } from '@/lib/utils'
+import { formatCents, intlLocale } from '@/lib/utils'
 import { BUSINESS_TIMEZONE } from '@/lib/businessDate'
 import { AccountPanel } from './AccountPanel'
 
@@ -15,8 +15,6 @@ export function InvoicesSection() {
   const locale = intlLocale(i18n.language)
   // An invoice's date is its day in Madrid, wherever it is read.
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: BUSINESS_TIMEZONE })
-  // Invoices are in cents and show them: an invoice is exact to the cent.
-  const money = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' })
 
   const invoices = (orders ?? [])
     .filter((order) => order.invoice)
@@ -47,7 +45,7 @@ export function InvoicesSection() {
                   {order.scope === 'full' ? order.course.title : t('orders.scopeModules', { count: order.modules?.length ?? 0 })}
                 </p>
               </div>
-              <p className="font-semibold tabular-nums">{money.format(invoice.total_gross_c / 100)}</p>
+              <p className="font-semibold tabular-nums">{formatCents(invoice.total_gross_c, i18n.language)}</p>
               <Button size="sm" variant="outline" asChild>
                 {/* Plain navigation so the session cookie rides along. */}
                 <a href={invoice.url}>

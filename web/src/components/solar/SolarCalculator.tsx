@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { isAxiosError } from 'axios'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Lock } from 'lucide-react'
 import { useSolarCalculation, useSolarOptions, type SolarInput, type SolarResult } from '@/api/solar'
+import { LoadFailed } from '@/components/LoadFailed'
+import { retryAfterSeconds } from '@/lib/refusal'
 import { solarBounds } from '@/lib/solarBounds'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { latinDigits } from '@/lib/sheet'
@@ -209,10 +210,8 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
           if (ticket !== latest.current) return
           setResult(null)
           // Too many in a row (429): asked again by itself when the server says it may.
-          if (isAxiosError(error) && error.response?.status === 429) {
-            const seconds = Number(error.response.headers?.['retry-after'])
-            again = window.setTimeout(() => setAttempt((n) => n + 1), (Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 60) : 30) * 1000 + 500)
-          }
+          const wait = retryAfterSeconds(error)
+          if (wait !== null) again = window.setTimeout(() => setAttempt((n) => n + 1), wait * 1000 + 500)
         },
       })
     }, 350)
@@ -235,15 +234,23 @@ export function SolarCalculator({ unlock, className }: { unlock: SolarUnlock; cl
   const rateNote = regionNote !== null && !(appliedTax === 'AJD' ? /^ITP\b/ : /^AJD\b/).test(regionNote) ? regionNote : null
   const waiting = complete && result === null && !calculation.isError
   const label = 'block text-[0.8125rem] font-medium text-plume/70'
+  const card = cn(
+    'overflow-hidden rounded-[1.5rem] bg-[linear-gradient(165deg,#FFFDF8,#F6F0E4)] text-plume ring-1 ring-plume/[0.08]',
+    'shadow-[0_1px_1px_rgb(7_15_28/0.12),0_30px_60px_-30px_rgb(7_15_28/0.45)]',
+    className,
+  )
+
+  // Without its communities and values the form takes nothing: said, never shown as an empty form.
+  if (options.isError && !options.data) {
+    return (
+      <div className={card}>
+        <LoadFailed error={options.error} onRetry={() => void options.refetch()} retrying={options.isFetching} className="p-5 sm:p-7" />
+      </div>
+    )
+  }
 
   return (
-    <div
-      className={cn(
-        'overflow-hidden rounded-[1.5rem] bg-[linear-gradient(165deg,#FFFDF8,#F6F0E4)] text-plume ring-1 ring-plume/[0.08]',
-        'shadow-[0_1px_1px_rgb(7_15_28/0.12),0_30px_60px_-30px_rgb(7_15_28/0.45)]',
-        className,
-      )}
-    >
+    <div className={card}>
       {/* The four inputs. */}
       <div className="grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
         <div className="space-y-2 sm:col-span-2">

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { isAxiosError } from 'axios'
 import { Check, History, Landmark, Sparkles } from 'lucide-react'
 import { useAdminTemplates, useUpdateExtra, useUpdateLegal, type AdminTemplates } from '@/api/templates'
+import { LoadFailed } from '@/components/LoadFailed'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -40,7 +41,7 @@ function apiError(error: unknown): string | null {
  */
 export function AdminTemplatesPage() {
   const { t } = useTranslation()
-  const { data, isLoading } = useAdminTemplates()
+  const { data, isLoading, error, refetch, isFetching } = useAdminTemplates()
 
   return (
     <div className="space-y-6">
@@ -48,8 +49,10 @@ export function AdminTemplatesPage() {
         <h1 className="titre text-2xl">{t('admin.templates.title')}</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t('admin.templates.lead')}</p>
       </div>
-      {isLoading || !data ? (
+      {isLoading ? (
         <Skeleton className="h-96 w-full rounded-2xl" />
+      ) : !data ? (
+        <LoadFailed error={error} onRetry={() => void refetch()} retrying={isFetching} className="justify-center rounded-2xl border bg-card py-12" />
       ) : (
         <>
           <ExtraCard extra={data.extra} />

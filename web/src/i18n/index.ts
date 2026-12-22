@@ -1,8 +1,8 @@
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import es from './es.json'
-import { isLocale, isRtl, rememberLocale, storedLocale, type Locale } from './locales'
-import { isPublicPage, splitLocalePath } from './paths'
+import { isRtl, rememberLocale, storedLocale, type Locale } from './locales'
+import { initialLocaleFor } from './paths'
 import { localeSetter } from './localeSetter'
 
 export { LOCALES, LOCALE_NAMES, isRtl, type Locale } from './locales'
@@ -18,23 +18,9 @@ export { LOCALES, LOCALE_NAMES, isRtl, type Locale } from './locales'
  * without hunting for the switcher.
  */
 function initialLocale(): Locale {
-  const { locale: fromUrl, path } = splitLocalePath(window.location.pathname)
-  if (fromUrl && isPublicPage(path)) {
-    rememberLocale(fromUrl)
-    return fromUrl
-  }
-
-  const stored = storedLocale()
-  if (stored) return stored
-
-  if (isPublicPage(path)) return 'es'
-
-  for (const tag of navigator.languages ?? [navigator.language]) {
-    const primary = tag?.slice(0, 2).toLowerCase()
-    if (isLocale(primary)) return primary
-  }
-
-  return 'es'
+  const { locale, remember } = initialLocaleFor(window.location.pathname, storedLocale(), navigator.languages ?? [navigator.language])
+  if (remember) rememberLocale(locale)
+  return locale
 }
 
 const initial = initialLocale()
