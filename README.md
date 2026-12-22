@@ -162,7 +162,8 @@ finalización), gestión de cursos/fases/lecciones (arrastrar y soltar), pedidos
 justificante, aprobar/rechazar/conceder, **exportación CSV** `GET /api/admin/orders/export`),
 alumnos (búsqueda, progreso por curso), cupones, campañas, ofertas, colaboradores por provincia, directorio de
 empresas y facturas.
-Todas las acciones sobre los pedidos quedan registradas en `audit_logs`.
+Cada cambio del administrador queda registrado en `audit_logs` (todos menos la imagen de una
+noticia), en la misma transacción que el cambio: si no se puede anotar, no se hace.
 
 ## Ofertas: las tres ventas del recorrido
 
@@ -326,7 +327,9 @@ Sanctum, catálogo localizado, CRUD del admin (403 para no admins en todas las r
 justificantes, reproducción de vídeo, progreso, quizzes y examen (corrección en el servidor,
 respuestas nunca enviadas antes, reloj del examen), directorio por provincia y descargas detrás
 de su acceso, Financials (paso al servicio, escenarios), facturas, estadísticas y exportación CSV.
-Las pruebas del motor y del servicio de la plantilla son de Node (arriba).
+Las pruebas del motor y del servicio de la plantilla son de Node (arriba), y las de la web también
+(`npm --prefix web test`, sin navegador): cómo se lee una cifra, los precios del pago, la sesión, la
+hoja del examen, y que ninguna página calle cuando sus datos no llegan.
 
 ## Seguridad — puntos clave
 

@@ -70,7 +70,7 @@ public coupon codes. It refuses to run in production; a live database is filled 
 | Benchmark | `docker compose exec -T php php artisan bench:endpoints` |
 | Nicolás IA: search check (free) / evaluation rehearsed on a scratch database (real model, costs) | `docker compose exec -T php php artisan assistant:retrieval` · `deploy/assistant-rehearsal.sh` (needs `ANTHROPIC_API_KEY` in the environment; never take a key through chat) |
 | Company directory: import | `docker compose exec -T php php artisan directory:import <file.xlsx>…` (Orbis export; see README «Directorio de empresas» on data rights) |
-| Front-end build / lint / tests | `npm --prefix web run build` · `npm --prefix web run lint` · `npm --prefix web test` (Node's runner: how a typed figure is read) |
+| Front-end build / lint / tests | `npm --prefix web run build` · `npm --prefix web run lint` · `npm --prefix web test` (Node's runner, no browser: the pages' rules, kept in `web/src/lib`, and what a page does when a request fails) |
 | Financial templates (engine = Excel; service) | `npm --prefix curso/2_plantilla_financiera/motor test` (the package's 44 checks) · `npm --prefix financials test` |
 
 Tests run against `mysql-test`. `--parallel` gives each worker its own database; the grant that
@@ -322,7 +322,9 @@ makes that work lives in `docker/mysql-test/`.
   419 once with a new token, and a 401 shows the reader signed out: a protected page sends them to
   the sign-in page, which says the session ended, and back (`web/src/lib/session.ts`). A page whose
   data did not load says so with «Reintentar» (`components/LoadFailed`), and says the server's
-  refusal instead when it is one (a 403 or 404, `lib/refusal.ts`), which trying again does not change.
+  refusal instead when it is one (a 403 or 404, `lib/refusal.ts`), which trying again does not change:
+  `web/tests/requests.test.mjs` fails for a page that reads something and shows nothing, or an empty
+  list, when it does not come (what is left out is listed there, with the reason).
 - The 7 templates included (package v5, `plantillas_pequenas/indice.json`): the 5 of CONSTRUYE and
   the professional's 2 in Module 1, on its «Plantilla» page under Plantilla 1: the «números gordos»
   (calculator and Excel) and the land management database (`base_datos_suelo.xlsx`, a download,
@@ -349,8 +351,9 @@ makes that work lives in `docker/mysql-test/`.
   player (`Course\CourseReferenceLinker`, web `CourseReferencesProvider`); plain text where there is
   no outline, and never inside a short field such as a checklist step (`Markdown::inline`).
 - Legal parameters (`LegalParameters`, tables `legal_parameters`, `legal_region_rates`,
-  `legal_parameter_changes`): seeded from the package, edited in `/admin/templates` with a history,
-  and sent with every calculation. A project never stores them. The engine reads the package's
+  `legal_parameter_changes`): seeded from the package, edited in `/admin/templates` with a history
+  (a review covers every value in force: one sent without some of them is refused), and sent with
+  every calculation. A project never stores them. The engine reads the package's
   `parametros_legales.json` itself and refuses a code or a community it does not hold, so
   `LegalParametersSeeder` brings the tables up to the package at every deploy: the admin's values
   stay, a rate the package adds (or brings back) comes with its value and the review date becomes
@@ -385,6 +388,10 @@ makes that work lives in `docker/mysql-test/`.
   answers 204 (a body only where it tells something, such as the sessions it closed), a request
   whose work goes on in the queue (an e-mail) 202 with no body, a create 201 with `Location` where
   the new thing has its own address.
+- What an admin changes and its `AuditLog` entry are written in one transaction, a payment notice's
+  and `assistant:credits`' too: neither exists without the other (a news picture alone has no
+  entry). `AuditTrailTest` calls every admin route with the log failing and compares the rows, so a
+  new route needs its call there.
 - A list reads `page` and `per_page` by one rule (`Controller::perPage`): whole numbers from 1,
   `per_page` up to the list's maximum, 422 otherwise. Its `meta` is `current_page`, `last_page`,
   `per_page` and `total`, and its order ends on a unique key, so no row is shown twice or skipped.
