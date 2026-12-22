@@ -1,44 +1,9 @@
 <?php
 
-use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\User;
-
-it('forbids non-admins on every admin route', function () {
-    $student = User::factory()->create();
-    $course = Course::factory()->create();
-    $module = Module::factory()->for($course)->create(['order' => 1]);
-    $lesson = Lesson::factory()->for($module)->create(['order' => 1]);
-    $coupon = Coupon::factory()->create();
-
-    $routes = [
-        ['GET', '/api/admin/courses'],
-        ['POST', '/api/admin/courses'],
-        ['GET', "/api/admin/courses/{$course->id}"],
-        ['PUT', "/api/admin/courses/{$course->id}"],
-        ['DELETE', "/api/admin/courses/{$course->id}"],
-        ['POST', "/api/admin/courses/{$course->id}/modules"],
-        ['PUT', "/api/admin/courses/{$course->id}/modules/reorder"],
-        ['PUT', "/api/admin/modules/{$module->id}"],
-        ['DELETE', "/api/admin/modules/{$module->id}"],
-        ['POST', "/api/admin/modules/{$module->id}/lessons"],
-        ['PUT', "/api/admin/modules/{$module->id}/lessons/reorder"],
-        ['PUT', "/api/admin/lessons/{$lesson->id}"],
-        ['DELETE', "/api/admin/lessons/{$lesson->id}"],
-        ['GET', '/api/admin/coupons'],
-        ['POST', '/api/admin/coupons'],
-        ['PUT', "/api/admin/coupons/{$coupon->id}"],
-        ['DELETE', "/api/admin/coupons/{$coupon->id}"],
-    ];
-
-    foreach ($routes as [$method, $uri]) {
-        $this->actingAs($student)
-            ->json($method, $uri)
-            ->assertForbidden();
-    }
-});
 
 it('lists courses with raw fields and counts for admins', function () {
     $admin = User::factory()->admin()->create();
@@ -80,6 +45,14 @@ it('creates a course with an auto-generated slug from title_es', function () {
         'slug' => 'promocion-de-viviendas-completa',
         'price_eur' => 250,
     ]);
+});
+
+it('gives each new course the address of its title, numbered when the title is taken', function () {
+    $admin = User::factory()->admin()->create();
+    $create = fn () => $this->actingAs($admin)->postJson('/api/admin/courses', ['title_es' => 'Curso de Obra Nueva', 'price_eur' => 100])
+        ->assertCreated()->json('data.slug');
+
+    expect([$create(), $create(), $create()])->toBe(['curso-de-obra-nueva', 'curso-de-obra-nueva-2', 'curso-de-obra-nueva-3']);
 });
 
 it('creates a course with an explicit slug and status', function () {

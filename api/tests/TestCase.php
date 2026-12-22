@@ -3,6 +3,7 @@
 namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -13,6 +14,10 @@ abstract class TestCase extends BaseTestCase
         // Simulate requests coming from the SPA so Sanctum's stateful
         // middleware attaches the session, as it does in the browser.
         $this->withHeader('Origin', config('app.frontend_url'));
+
+        // No test reaches a real service: an outbound call nobody faked fails
+        // the test that made it.
+        Http::preventStrayRequests();
 
         // Every checkout method configured with dummy credentials, so a test
         // exercises the checkout rules rather than the absence of keys.

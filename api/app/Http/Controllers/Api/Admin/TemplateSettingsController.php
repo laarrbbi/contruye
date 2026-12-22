@@ -14,6 +14,7 @@ use App\Services\LegalParameters;
 use App\Services\ReferenceValues;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -52,26 +53,30 @@ class TemplateSettingsController extends Controller
             'price_eur' => ['nullable', 'integer', 'min:1', 'max:100000', Rule::requiredIf($request->boolean('enabled'))],
         ]);
 
-        $module->update(['price_eur' => $data['price_eur'] ?? null]);
-        $this->extra->setEnabled($data['enabled']);
-        AuditLog::record($request->user(), 'financials_extra.updated', $module, ['enabled' => $data['enabled'], 'price_eur' => $data['price_eur'] ?? null]);
+        DB::transaction(function () use ($request, $module, $data): void {
+            $module->update(['price_eur' => $data['price_eur'] ?? null]);
+            $this->extra->setEnabled($data['enabled']);
+            AuditLog::record($request->user(), 'financials_extra.updated', $module, ['enabled' => $data['enabled'], 'price_eur' => $data['price_eur'] ?? null]);
+        });
 
         return response()->json(['data' => $this->payload()]);
     }
 
     /**
      * A review of the legal parameters, sent whole once the admin confirmed
-     * it: every value in percent, from 0 to under 100.
+     * it: every value in force, in percent, from 0 to under 100. The review's
+     * date covers them all, so one that leaves some out (its page was open
+     * when a new package brought them) is refused, naming what it lacks.
      */
     public function updateLegal(Request $request): JsonResponse
     {
-        $codes = LegalParameter::query()->pluck('code')->all();
-        $regions = LegalRegionRate::query()->pluck('name')->all();
+        $labels = LegalParameter::query()->orderBy('order')->pluck('label', 'code')->all();
+        $regions = LegalRegionRate::query()->orderBy('order')->pluck('name')->all();
         $percent = ['required', 'numeric', 'min:0', 'lt:100'];
 
         $data = $request->validate([
             'confirmed' => ['accepted'],
-            'parameters' => ['required', 'array:'.implode(',', $codes)],
+            'parameters' => ['required', 'array:'.implode(',', array_keys($labels))],
             'parameters.*' => $percent,
             'regions' => ['required', 'array'],
             'regions.*' => ['required', 'array:itp,ajd'],
@@ -88,12 +93,25 @@ class TemplateSettingsController extends Controller
             throw ValidationException::withMessages(['regions' => [__('Unknown autonomous community: :name', ['name' => implode(', ', $unknown)])]]);
         }
 
-        $changes = $this->legal->save(
-            $request->user(),
-            array_map('floatval', $data['parameters']),
-            array_map(fn (array $r) => array_map('floatval', $r), $data['regions']),
-        );
-        AuditLog::record($request->user(), 'legal_parameters.reviewed', null, ['changes' => $changes]);
+        $missing = array_filter([
+            'parameters' => array_diff_key($labels, $data['parameters']),
+            'regions' => array_diff($regions, array_keys($data['regions'])),
+        ]);
+        if ($missing !== []) {
+            throw ValidationException::withMessages(array_map(
+                fn (array $names) => [__('This review leaves out: :names. Reload the page and check every value.', ['names' => implode('; ', $names)])],
+                $missing,
+            ));
+        }
+
+        DB::transaction(function () use ($request, $data): void {
+            $changes = $this->legal->save(
+                $request->user(),
+                array_map('floatval', $data['parameters']),
+                array_map(fn (array $r) => array_map('floatval', $r), $data['regions']),
+            );
+            AuditLog::record($request->user(), 'legal_parameters.reviewed', null, ['changes' => $changes]);
+        });
 
         return response()->json(['data' => $this->payload()]);
     }
@@ -141,8 +159,10 @@ class TemplateSettingsController extends Controller
             'values' => ['required', 'array'],
         ]);
 
-        $changes = $this->reference->save($request->user(), $data['values']);
-        AuditLog::record($request->user(), 'reference_values.reviewed', null, ['changes' => $changes]);
+        DB::transaction(function () use ($request, $data): void {
+            $changes = $this->reference->save($request->user(), $data['values']);
+            AuditLog::record($request->user(), 'reference_values.reviewed', null, ['changes' => $changes]);
+        });
 
         return response()->json(['data' => $this->payload()]);
     }

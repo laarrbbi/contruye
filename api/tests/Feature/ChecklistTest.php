@@ -6,6 +6,9 @@ use App\Models\CustomTask;
 use App\Models\Enrollment;
 use App\Models\Module;
 use App\Models\User;
+use Illuminate\Database\Events\TransactionBeginning;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 function checklistCourse(): Course
 {
@@ -202,6 +205,16 @@ it('lets an admin drive any checklist but never author another student\'s tasks'
         ->and(CustomTask::query()->where('user_id', $student->id)->count())->toBe(1);
 });
 
+it('shows an admin every module\'s checklist without an enrollment', function () {
+    $course = checklistCourse();
+    $admin = User::factory()->admin()->create();
+
+    $modules = collect($this->actingAs($admin)->getJson("/api/courses/{$course->slug}/checklists")->assertOk()->json('data.modules'));
+
+    expect($modules->pluck('is_locked')->all())->toBe([false, false])
+        ->and($modules->pluck('items.0.text')->all())->toBe(['Paso secreto 0 de la fase 1', 'Paso secreto 0 de la fase 2']);
+});
+
 it('caps personal tasks at 100 per module and orders each new one after the last', function () {
     $course = checklistCourse();
     $module = $course->modules()->orderBy('order')->first();
@@ -244,9 +257,10 @@ it('caps personal tasks at 100 per module and orders each new one after the last
     expect(CustomTask::query()->where('user_id', $student->id)->where('module_id', $module->id)->count())->toBe(99);
 
     $create('Centième note.')->assertCreated();
+    // Refused as the field it is, like any other text the form gets wrong.
     $create('Cent-et-unième note.')
-        ->assertStatus(422)
-        ->assertJsonStructure(['message']);
+        ->assertUnprocessable()
+        ->assertJsonPath('errors', ['body' => ['Task limit reached for this module.']]);
 
     expect(CustomTask::query()->where('user_id', $student->id)->where('module_id', $module->id)->count())->toBe(100);
 
@@ -264,6 +278,36 @@ it('caps personal tasks at 100 per module and orders each new one after the last
     ]);
     $this->actingAs($neighbour)->postJson("/api/modules/{$module->id}/tasks", ['body' => 'Ma propre liste.'])
         ->assertCreated();
+});
+
+it('counts a student\'s tasks under a lock, so that two sent at once neither pass the cap nor take the same place', function () {
+    $module = checklistCourse()->modules()->orderBy('order')->first();
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $module->course_id, 'module_id' => null]);
+    CustomTask::factory()->count(99)->create(['user_id' => $student->id, 'module_id' => $module->id]);
+
+    // Another tab's task arrives between the request and the count: it is the hundredth.
+    $statements = [];
+    $inside = false;
+    Event::listen(TransactionBeginning::class, function () use ($student, $module, &$inside) {
+        if ($inside) {
+            return;
+        }
+        $inside = true;
+        CustomTask::factory()->create(['user_id' => $student->id, 'module_id' => $module->id, 'body' => 'Desde la otra pestaña']);
+    });
+    DB::listen(function ($query) use (&$statements, &$inside) {
+        if ($inside) {
+            $statements[] = $query->sql;
+        }
+    });
+
+    $this->actingAs($student)->postJson("/api/modules/{$module->id}/tasks", ['body' => 'La ciento una'])
+        ->assertUnprocessable()->assertJsonValidationErrors('body');
+    expect(CustomTask::query()->where('body', 'La ciento una')->exists())->toBeFalse();
+    // The student's row is locked before their tasks are counted.
+    $first = collect($statements)->first(fn (string $sql) => ! str_starts_with($sql, 'insert into `custom_tasks`'));
+    expect($first)->toContain('from `users`')->toContain('for update');
 });
 
 it('refuses tasks on unowned modules and enforces body validation', function () {
@@ -284,4 +328,21 @@ it('refuses tasks on unowned modules and enforces body validation', function () 
         ->assertUnprocessable();
     $this->actingAs($student)->postJson("/api/modules/{$owned->id}/tasks", ['body' => str_repeat('a', 501)])
         ->assertUnprocessable();
+});
+
+it('takes a step\'s tick only as a boolean, and a task\'s new text only within 500 characters', function () {
+    $module = checklistCourse()->modules()->orderBy('order')->first();
+    $item = $module->checklistItems()->first();
+    $student = moduleOwner($module);
+    $task = CustomTask::factory()->create(['user_id' => $student->id, 'module_id' => $module->id, 'body' => 'Llamar a la notaría']);
+
+    $this->actingAs($student)->putJson("/api/checklist-items/{$item->id}", [])->assertUnprocessable()->assertJsonValidationErrors('checked');
+    $this->actingAs($student)->putJson("/api/checklist-items/{$item->id}", ['checked' => 'quizás'])->assertUnprocessable()->assertJsonValidationErrors('checked');
+    expect($item->checkedBy()->count())->toBe(0);
+
+    $this->actingAs($student)->patchJson("/api/tasks/{$task->id}", ['body' => str_repeat('a', 501)])
+        ->assertUnprocessable()->assertJsonValidationErrors('body');
+    $this->actingAs($student)->patchJson("/api/tasks/{$task->id}", ['body' => str_repeat('a', 500), 'is_done' => 'sí'])
+        ->assertUnprocessable()->assertJsonValidationErrors('is_done');
+    expect($task->fresh()->body)->toBe('Llamar a la notaría');
 });

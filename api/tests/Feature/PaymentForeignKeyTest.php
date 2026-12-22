@@ -2,10 +2,12 @@
 
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Invoice;
 use App\Models\Module;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Migration 2026_08_18_100001 turned four foreign keys from CASCADE to
@@ -15,7 +17,8 @@ use Illuminate\Database\QueryException;
  * guard returns before any DELETE is issued — revert the migration and every
  * one of those tests still passes. These go straight to the database, the way
  * a tinker session, a seeder, a bulk cleanup or a cascade arriving from
- * another table would, and pin the three constraints nothing else exercises.
+ * another table would, and pin the constraints nothing else exercises: those
+ * and the one an invoice holds on its order.
  */
 
 /** A paid order for a fresh course, with its own buyer. */
@@ -72,6 +75,16 @@ it('will not let the database delete a module that appears on an order line', fu
 
     expect(Module::find($module->id))->not->toBeNull()
         ->and($order->fresh()->orderModules()->whereKey($line->id)->exists())->toBeTrue();
+});
+
+it('will not let the database delete an order that has been invoiced', function () {
+    $invoice = Invoice::factory()->create();
+
+    // invoices.order_id: no controller involved. A numbered invoice whose order
+    // is gone is a fiscal document with nothing behind it.
+    expect(fn () => DB::table('orders')->where('id', $invoice->order_id)->delete())->toThrow(QueryException::class)
+        ->and(Order::query()->whereKey($invoice->order_id)->exists())->toBeTrue()
+        ->and(Invoice::query()->sole()->order_id)->toBe($invoice->order_id);
 });
 
 it('still deletes catalogue rows that nobody has paid for', function () {

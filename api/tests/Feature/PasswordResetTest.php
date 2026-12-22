@@ -49,7 +49,7 @@ it('sends a queued reset notification with an SPA link for an existing user', fu
     });
 });
 
-it('returns the same 200 response for unknown emails and sends nothing', function () {
+it('returns the same 202 response for unknown emails and sends nothing', function () {
     Notification::fake();
 
     $user = User::factory()->create();
@@ -63,6 +63,20 @@ it('returns the same 200 response for unknown emails and sends nothing', functio
     // Only the known user's notification went out — nothing for the unknown email.
     Notification::assertSentToTimes($user, ResetPasswordNotification::class, 1);
     Notification::assertCount(1);
+});
+
+it('sends one reset link a minute to an address, however often it is asked, with the same answer', function () {
+    Notification::fake();
+    $user = User::factory()->create();
+
+    $first = $this->postJson('/api/forgot-password', ['email' => $user->email])->assertNoContent(202);
+    $again = $this->postJson('/api/forgot-password', ['email' => $user->email])->assertNoContent(202);
+    expect($again->getContent())->toBe($first->getContent());
+    Notification::assertSentToTimes($user, ResetPasswordNotification::class, 1);
+
+    $this->travel(61)->seconds();
+    $this->postJson('/api/forgot-password', ['email' => $user->email])->assertNoContent(202);
+    Notification::assertSentToTimes($user, ResetPasswordNotification::class, 2);
 });
 
 it('resets the password end to end: old password stops working, new one logs in', function () {

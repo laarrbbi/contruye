@@ -16,6 +16,7 @@ use App\Services\Assistant\Assistant;
 use App\Services\Assistant\AssistantUnavailable;
 use App\Services\Assistant\Availability;
 use App\Services\Assistant\Credits;
+use App\Services\Assistant\Guard;
 use App\Services\Assistant\Indexer;
 use App\Services\Assistant\Llm;
 use App\Services\Assistant\LlmError;
@@ -29,6 +30,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Tests\Support\FakeLlm;
@@ -247,6 +249,20 @@ it('checks the search on a set of questions, with no model', function () {
     unlink($file);
 });
 
+it('sends at least one case of the evaluation set into each model of the cascade', function () {
+    $cases = collect(json_decode(file_get_contents(resource_path('assistant/evals.json')), true)['cases']);
+    $guard = app(Guard::class);
+    $router = new Router;
+
+    $entered = $cases->map(function (array $case) use ($guard, $router) {
+        $checked = $guard->question($case['question']);
+
+        return $checked['block'] === null ? $router->route($checked['text'])['tier'] : null;
+    })->filter()->unique()->values()->all();
+
+    expect($entered)->toEqualCanonicalizing(Router::cascade());
+});
+
 it('runs the free search check before the paid evaluation, and counts a model that was not reached as not evaluated', function () {
     cascadeCourse();
     config(['assistant.enabled' => true, 'assistant.anthropic.api_key' => 'sk-ant-api03-TESTKEYTESTKEYTESTKEY0000']);
@@ -424,6 +440,19 @@ it('never charges more than the student has left, whatever ran beside the questi
     expect($credits->spend($student, $scope, 3, null, 'Respuesta (medium)'))->toBe(2)
         ->and($credits->balance($student, $scope))->toBe(0)
         ->and($credits->spend($student, $scope, 1, null, 'Respuesta (small)'))->toBe(0);
+});
+
+it('charges the model whose answer the guard stops, the same in the response, the trace and the ledger', function () {
+    [$course, $one] = cascadeCourse();
+    cascadeOpen()->push(FakeLlm::text('El código es '.Prompt::canary()));
+
+    $response = cascadeAsk(cascadeStudent($course, $one), 'Una pregunta normal')->assertCreated();
+
+    $trace = AssistantTrace::query()->sole();
+    expect($response->json('data.credits.spent'))->toBe(1)
+        ->and([$trace->route, $trace->status, $trace->credits])->toBe(['small', 'blocked', 1])
+        ->and((int) AssistantCreditEntry::query()->where('reason', 'spend')->sum('delta'))->toBe(-1)
+        ->and(DB::table('assistant_answer_cache')->count())->toBe(0);
 });
 
 it('keeps a student to one question at a time for as long as a question can run', function () {

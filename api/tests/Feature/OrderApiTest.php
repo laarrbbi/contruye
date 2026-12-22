@@ -89,3 +89,22 @@ it('omits payment instructions once a manual order is paid', function () {
         ->assertOk()
         ->assertJsonMissingPath('data.payment_instructions');
 });
+
+it('keeps the transfer details on an order still to be paid, and drops them once refunded', function (string $status, bool $shown) {
+    $student = User::factory()->create();
+    $order = Order::factory()->for($student)->create(['method' => 'manual_bizum', 'status' => $status, 'amount' => 290]);
+
+    $response = $this->actingAs($student)->getJson("/api/orders/{$order->id}")->assertOk();
+
+    if ($shown) {
+        $response->assertJsonPath('data.payment_instructions.method', 'manual_bizum')
+            ->assertJsonPath('data.payment_instructions.amount', 290)
+            ->assertJsonPath('data.payment_instructions.reference', 'CONSTRUYE-'.$order->id);
+    } else {
+        $response->assertJsonMissingPath('data.payment_instructions');
+    }
+})->with([
+    'its receipt waits for review' => ['awaiting_review', true],
+    'its receipt was refused' => ['failed', true],
+    'its money went back' => ['refunded', false],
+]);

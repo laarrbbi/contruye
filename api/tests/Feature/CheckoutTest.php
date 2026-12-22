@@ -42,8 +42,10 @@ it('rejects checkout when the user is already enrolled', function () {
     $course = Course::factory()->create();
     Enrollment::factory()->for($user)->for($course)->create();
 
+    // By transfer: with a card, a check that let this through would go on to ask
+    // Stripe for a session.
     $this->actingAs($user)
-        ->postJson('/api/checkout', ['course_id' => $course->id, 'method' => 'stripe'])
+        ->postJson('/api/checkout', ['course_id' => $course->id, 'method' => 'manual_transfer'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['course_id']);
 
@@ -123,6 +125,18 @@ it('returns payment instructions for manual methods without a checkout url', fun
     expect($response->json('data.payment_instructions.reference'))->toBe('CONSTRUYE-'.$response->json('data.order.id'))
         ->and($response->json('data'))->not->toHaveKey('checkout_url');
     $response->assertHeader('Location', url('/api/orders/'.$response->json('data.order.id')));
+});
+
+it('records a full-course purchase without module lines', function () {
+    $course = Course::factory()->create(['status' => 'published', 'price_eur' => 490]);
+
+    $id = $this->actingAs(User::factory()->create())->postJson('/api/checkout', [
+        'course_id' => $course->id, 'method' => 'manual_transfer', 'scope' => 'full',
+    ])->assertCreated()->json('data.order.id');
+
+    // Its invoice bills one «Acceso completo» line at the amount, never the modules.
+    expect(Order::query()->find($id)->scope)->toBe('full')
+        ->and(Order::query()->find($id)->orderModules()->count())->toBe(0);
 });
 
 it('applies a redeemable coupon to the amount', function () {

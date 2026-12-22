@@ -3,6 +3,7 @@
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
+use App\Models\LessonProgress;
 use App\Models\Module;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
@@ -90,11 +91,11 @@ it('empties every carrier of the written curriculum in a locked lesson', functio
         ->and(collect($previewContent['blocks'])->pluck('body')->all())->toBe(['Extrait offert.']);
 
     // Nothing of the paid lesson survives anywhere under the locked module.
-    $json = json_encode($lockedPayload);
+    $json = json_encode($lockedPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
-    expect($json)->not->toContain('montage financier')
+    expect($json)->not->toContain('El plan financiero completo')
         ->and($json)->not->toContain('Garantie CGCI')
-        ->and($json)->not->toContain('Décret exécutif 13-431');
+        ->and($json)->not->toContain('Ley 38/1999');
 });
 
 it('refuses the attachments of a free-preview lesson inside an unowned module', function () {
@@ -146,6 +147,21 @@ it('refuses the attachments of a free-preview lesson inside an unowned module', 
         ->and(json_encode($lockedPayload))->not->toContain('Modele-contrat-VSP.pdf');
 });
 
+it('keeps a paid lesson of a module not bought from a student of another module: no film, no progress, no completion', function () {
+    config(['services.bunny.library_id' => '123456', 'services.bunny.token_key' => 'test-token-key']);
+    [, $owned, $locked, $student] = contentGateCourse();
+    $mine = Lesson::factory()->for($owned)->create(['bunny_video_id' => 'vid-mine']);
+    $paid = Lesson::factory()->for($locked)->create(['bunny_video_id' => 'vid-paid']);
+
+    $this->actingAs($student)->getJson("/api/lessons/{$mine->id}/playback")->assertOk();
+
+    $this->actingAs($student)->getJson("/api/lessons/{$paid->id}/playback")->assertForbidden()->assertDontSee('vid-paid');
+    $this->actingAs($student)->postJson("/api/lessons/{$paid->id}/progress", ['position_seconds' => 30])->assertForbidden();
+    $this->actingAs($student)->postJson("/api/lessons/{$paid->id}/complete")->assertForbidden();
+
+    expect(LessonProgress::query()->where('lesson_id', $paid->id)->exists())->toBeFalse();
+});
+
 it('serves module-level legal and expert-tip blocks only to owners', function () {
     [$course, $owned, $locked, $student] = contentGateCourse();
 
@@ -191,8 +207,20 @@ it('serves module-level legal and expert-tip blocks only to owners', function ()
 
     // partner_slot is not the only block type the lock has to cover: the
     // statutory references and the practitioner advice are paid content too.
-    expect(json_encode($lockedPayload))->not->toContain('Loi 11-04')
-        ->and(json_encode($lockedPayload))->not->toContain('permis de construire');
+    $json = json_encode($lockedPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+    expect($json)->not->toContain('Ley 38/1999')
+        ->and($json)->not->toContain('licencia de obras');
+});
+
+it('reads a module\'s texts only through its own course', function () {
+    [$course, , , $student] = contentGateCourse();
+    [$other, $otherModule] = contentGateCourse();
+    // Even for one of its owners, through a course that is not the module's.
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $other->id, 'module_id' => $otherModule->id]);
+
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$otherModule->id}/content")->assertNotFound();
+    $this->actingAs($student)->getJson("/api/courses/{$other->slug}/modules/{$otherModule->id}/content")->assertOk();
 });
 
 it('lets a visitor read the text of a free-preview lesson, and no other', function () {

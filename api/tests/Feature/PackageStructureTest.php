@@ -23,6 +23,9 @@ use App\Support\Course\CourseTranslation;
 use Database\Seeders\ChecklistSeeder;
 use Database\Seeders\CourseTranslationSeeder;
 use Database\Seeders\CurriculumV2Seeder;
+use Database\Seeders\PreviewVideoSeeder;
+use Database\Seeders\ProvinceGuideSeeder;
+use Database\Seeders\ProvinceSeeder;
 use Illuminate\Support\Facades\DB;
 
 /*
@@ -296,6 +299,42 @@ it('changes nothing when the package\'s modules and lessons are not the installe
         ->and(Lesson::query()->count())->toBe(60);
 });
 
+it('changes nothing when the package adds a module, drops one, or has one of another kind', function (string $difference) {
+    $course = $this->course;
+    $course->update(['description_es' => 'La descripción de antes.']);
+
+    $message = match ($difference) {
+        // Module 12 lost its number: the package's Module 12 is not installed.
+        'added' => tap('Module 12 of the package is not installed.', fn () => $course->modules()->where('number', 12)->update(['number' => null])),
+        // A Module 14 the package does not have.
+        'dropped' => tap('Module 14 is installed but no longer in the package.', fn () => Module::factory()->for($course)->create(['number' => 14, 'kind' => 'phase', 'order' => 14])),
+        'kind' => tap('Module 13 is installed as «phase», the package has «financials».', fn () => $course->modules()->where('number', 13)->update(['kind' => 'phase'])),
+    };
+    $modules = Module::query()->count();
+
+    expect(fn () => (new CurriculumV2Seeder)->run())->toThrow(RuntimeException::class, $message);
+    expect($course->fresh()->description_es)->toBe('La descripción de antes.')
+        ->and(Module::query()->count())->toBe($modules)
+        ->and(Lesson::query()->count())->toBe(60);
+})->with(['added', 'dropped', 'kind']);
+
+it('installs no second copy of the course when the package\'s course has lost its address', function () {
+    // Changed in the database (the admin cannot): the package's modules are another address's now.
+    DB::table('courses')->update(['slug' => 'otra-direccion']);
+
+    expect(fn () => (new CurriculumV2Seeder)->run())->toThrow(RuntimeException::class, 'Another course holds the package\'s modules');
+    expect(Course::query()->pluck('slug')->all())->toBe(['otra-direccion'])
+        ->and(Module::query()->count())->toBe(13);
+});
+
+it('installs nothing beside modules that do not come from the package', function () {
+    // An installed course its numbers were never given to.
+    DB::table('modules')->update(['number' => null]);
+
+    expect(fn () => (new CurriculumV2Seeder)->run())->toThrow(RuntimeException::class, 'has modules that do not come from the package');
+    expect(Module::query()->count())->toBe(13)->and(Lesson::query()->count())->toBe(60);
+});
+
 it('leaves a run that stops half-way without a trace', function () {
     $this->course->update(['description_es' => 'La descripción de antes.']);
     $lesson = structureLesson('2.1');
@@ -362,6 +401,26 @@ it('leaves the checklists as they were when a run stops half-way', function () {
     expect($dropped->fresh())->not->toBeNull()
         ->and($student->checkedChecklistItems()->pluck('checklist_items.id')->all())->toBe([$dropped->id]);
 });
+
+it('writes the provinces, Anexo A and the preview\'s films whole, or not at all', function (string $seeder, string $model, string $column) {
+    $this->seed([ProvinceSeeder::class, $seeder]);
+    $model::query()->update([$column => 'Lo de antes']);
+
+    $saved = 0;
+    $model::saving(function () use (&$saved): void {
+        if (++$saved === 3) {
+            throw new RuntimeException('Stopped half-way.');
+        }
+    });
+
+    // The two rows before the one that failed go back too.
+    expect(fn () => (new $seeder)->run())->toThrow(RuntimeException::class, 'Stopped half-way.')
+        ->and($model::query()->pluck($column)->unique()->all())->toBe(['Lo de antes']);
+})->with([
+    'the provinces' => [ProvinceSeeder::class, Province::class, 'name_en'],
+    'Anexo A' => [ProvinceGuideSeeder::class, ProvinceGuide::class, 'section_es'],
+    'the films' => [PreviewVideoSeeder::class, Lesson::class, 'bunny_video_id'],
+]);
 
 it('numbers the installed course from its lessons\' headings, whatever order they are shown in', function () {
     $modules = $this->course->modules()->pluck('id', 'number')->sortKeys()->all();

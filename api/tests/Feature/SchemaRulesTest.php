@@ -50,6 +50,13 @@ it('takes in each status-like column the values the code writes, and nothing els
     'trace statuses' => ['assistant_traces', 'status', ['pending', 'ok', 'blocked', 'refusal', 'error'], fn () => DB::table('assistant_traces')->insertGetId(['route' => 'small', 'status' => 'ok'])],
 ]);
 
+it('names every state of an order the database takes, and no other', function () {
+    $status = collect(Schema::getColumns('orders'))->firstWhere('name', 'status');
+    preg_match_all("/'([a-z_]+)'/", $status['type'], $states);
+
+    expect($states[1])->toEqualCanonicalizing(Order::STATUSES);
+})->skip(fn () => DB::getDriverName() !== 'mysql', 'The state is an enum on MySQL only.');
+
 it('gives a content block one owner, its module or its lesson', function () {
     $lesson = Lesson::factory()->create();
 

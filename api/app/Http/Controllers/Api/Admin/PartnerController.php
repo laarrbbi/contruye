@@ -10,6 +10,7 @@ use App\Support\Like;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class PartnerController extends Controller
@@ -49,10 +50,13 @@ class PartnerController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $this->validated($request);
-        $partner = Partner::create($data);
-        $partner->provinces()->sync($data['is_national'] ?? false ? [] : ($data['province_ids'] ?? []));
+        $partner = DB::transaction(function () use ($request, $data): Partner {
+            $partner = Partner::create($data);
+            $partner->provinces()->sync($data['is_national'] ?? false ? [] : ($data['province_ids'] ?? []));
+            AuditLog::record($request->user(), 'partner.created', $partner);
 
-        AuditLog::record($request->user(), 'partner.created', $partner);
+            return $partner;
+        });
 
         return response()->json(['data' => $this->payload($partner->fresh('provinces'))], 201);
     }
@@ -68,15 +72,17 @@ class PartnerController extends Controller
             ? (bool) $data['is_national']
             : ($hasList && $data['province_ids'] !== [] ? false : $partner->is_national);
 
-        $partner->update($data + ['is_national' => $isNational]);
+        DB::transaction(function () use ($request, $partner, $data, $hasList, $isNational): void {
+            $partner->update($data + ['is_national' => $isNational]);
 
-        // A national partner keeps no explicit rows: coverage lives in the
-        // flag alone, so the two can never disagree.
-        if ($hasList || array_key_exists('is_national', $data)) {
-            $partner->provinces()->sync($isNational ? [] : ($data['province_ids'] ?? []));
-        }
+            // A national partner keeps no explicit rows: coverage lives in the
+            // flag alone, so the two can never disagree.
+            if ($hasList || array_key_exists('is_national', $data)) {
+                $partner->provinces()->sync($isNational ? [] : ($data['province_ids'] ?? []));
+            }
 
-        AuditLog::record($request->user(), 'partner.updated', $partner);
+            AuditLog::record($request->user(), 'partner.updated', $partner);
+        });
 
         return response()->json(['data' => $this->payload($partner->fresh('provinces'))]);
     }
@@ -101,8 +107,10 @@ class PartnerController extends Controller
 
     public function destroy(Request $request, Partner $partner): Response
     {
-        AuditLog::record($request->user(), 'partner.deleted', $partner);
-        $partner->delete();
+        DB::transaction(function () use ($request, $partner): void {
+            AuditLog::record($request->user(), 'partner.deleted', $partner);
+            $partner->delete();
+        });
 
         return response()->noContent();
     }
@@ -134,9 +142,10 @@ class PartnerController extends Controller
             }
         }
 
-        $module->partners()->sync($sync);
-
-        AuditLog::record($request->user(), 'module.partners_synced', $module);
+        DB::transaction(function () use ($request, $module, $sync): void {
+            $module->partners()->sync($sync);
+            AuditLog::record($request->user(), 'module.partners_synced', $module);
+        });
 
         return response()->json([
             'data' => $module->load('partners')->partners->map(fn (Partner $partner) => [

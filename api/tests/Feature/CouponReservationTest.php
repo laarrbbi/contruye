@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Storage;
  * A limited coupon claims its use at CHECKOUT and hands it back when the order
  * fails. CheckoutTest pins those two halves in isolation; what follows pins
  * what happens AFTER the release — the paths that put a released order back
- * into circulation without re-claiming anything.
+ * into circulation without re-claiming anything — and the claim of the last
+ * use, which goes to one buyer.
  */
 
 /** Check out with the coupon and return the new order. */
@@ -142,5 +143,32 @@ it('keeps the reserved use when the order is already paid', function () {
     $order->fresh()->markFailed();
 
     expect($order->fresh()->status)->toBe('paid')
+        ->and($coupon->fresh()->uses)->toBe(1);
+});
+
+it('claims a capped coupon use only while one is left, and an uncapped coupon always', function () {
+    $capped = Coupon::factory()->create(['max_uses' => 1, 'uses' => 0]);
+
+    expect($capped->reserveUse())->toBeTrue()
+        ->and($capped->reserveUse())->toBeFalse()
+        ->and($capped->fresh()->uses)->toBe(1);
+
+    $open = Coupon::factory()->create(['max_uses' => null, 'uses' => 7]);
+
+    expect($open->reserveUse())->toBeTrue()
+        ->and($open->fresh()->uses)->toBe(8);
+});
+
+it('refuses the coupon, and creates no order, when its last use is taken between the check and the claim', function () {
+    $course = Course::factory()->create(['status' => 'published', 'price_eur' => 400]);
+    $coupon = Coupon::factory()->create(['code' => 'ULTIMO', 'percent_off' => 50, 'max_uses' => 1, 'uses' => 0]);
+    // Another buyer's checkout claims the last use right after this one has read the coupon.
+    changeRowOnFirstRead($coupon, ['uses' => 1]);
+
+    $this->actingAs(User::factory()->create())->postJson('/api/checkout', [
+        'course_id' => $course->id, 'method' => 'manual_transfer', 'coupon_code' => 'ULTIMO',
+    ])->assertUnprocessable()->assertJsonValidationErrors('coupon_code');
+
+    expect(Order::query()->count())->toBe(0)
         ->and($coupon->fresh()->uses)->toBe(1);
 });

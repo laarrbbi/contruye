@@ -8,6 +8,7 @@ use App\Models\NewsPost;
 use App\Support\BusinessCalendar;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -33,8 +34,12 @@ class NewsController extends Controller
         $data = $this->validated($request);
         $data['slug'] = filled($data['slug'] ?? null) ? $data['slug'] : NewsPost::uniqueSlug((string) ($data['title_es'] ?? ''));
 
-        $post = NewsPost::query()->create($data);
-        AuditLog::record($request->user(), 'news.created', $post, ['slug' => $post->slug, 'is_published' => $post->is_published]);
+        $post = DB::transaction(function () use ($request, $data): NewsPost {
+            $post = NewsPost::query()->create($data);
+            AuditLog::record($request->user(), 'news.created', $post, ['slug' => $post->slug, 'is_published' => $post->is_published]);
+
+            return $post;
+        });
 
         return response()->json(['data' => $this->payload($post->refresh())], 201);
     }
@@ -46,19 +51,25 @@ class NewsController extends Controller
             unset($data['slug']);
         }
 
-        $post->update($data);
-        AuditLog::record($request->user(), 'news.updated', $post, ['slug' => $post->slug, 'is_published' => $post->is_published]);
+        DB::transaction(function () use ($request, $post, $data): void {
+            $post->update($data);
+            AuditLog::record($request->user(), 'news.updated', $post, ['slug' => $post->slug, 'is_published' => $post->is_published]);
+        });
 
         return response()->json(['data' => $this->payload($post->refresh())]);
     }
 
     public function destroy(Request $request, NewsPost $post): JsonResponse
     {
+        DB::transaction(function () use ($request, $post): void {
+            AuditLog::record($request->user(), 'news.deleted', $post, ['slug' => $post->slug]);
+            $post->delete();
+        });
+
+        // Last: a piece that could not be deleted keeps its picture.
         if ($post->image_path !== null) {
             Storage::disk('local')->delete($post->image_path);
         }
-        AuditLog::record($request->user(), 'news.deleted', $post, ['slug' => $post->slug]);
-        $post->delete();
 
         return response()->json(null, 204);
     }

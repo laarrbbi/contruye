@@ -3,6 +3,7 @@
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 
 it('serves each supported locale and falls back to Spanish for anything else', function () {
     $course = Course::factory()->create([
@@ -28,6 +29,46 @@ it('serves each supported locale and falls back to Spanish for anything else', f
         ->assertOk()->assertJsonPath('data.title', 'Título en español');
 
     expect($course->fresh()->localizedTitle('en'))->toBe('Título en español');
+});
+
+it('falls back to Spanish when the reader\'s text is empty, and to nothing when neither has one', function () {
+    app()->setLocale('fr');
+
+    $course = new Course(['title_es' => 'Título', 'title_fr' => '', 'description_es' => null, 'description_fr' => null]);
+    expect($course->localizedTitle())->toBe('Título')
+        ->and($course->localizedLocale('title'))->toBe('es')
+        ->and($course->localizedDescription())->toBeNull();
+
+    $course->title_fr = 'Titre';
+    expect($course->localizedTitle())->toBe('Titre')->and($course->localizedLocale('title'))->toBe('fr');
+
+    // A list: an empty one falls through as an empty text does.
+    $lesson = new Lesson(['key_points_es' => ['Uno', 'Dos'], 'key_points_fr' => []]);
+    expect($lesson->localizedKeyPoints())->toBe(['Uno', 'Dos'])
+        ->and($lesson->localizedLocale('key_points'))->toBe('es')
+        ->and((new Lesson(['key_points_es' => [], 'key_points_fr' => null]))->localizedKeyPoints())->toBe([]);
+});
+
+it('has a column of every course text in each supported language', function () {
+    $texts = [
+        'courses' => ['title', 'description'], 'modules' => ['title', 'description'], 'lessons' => ['title', 'content', 'key_points'],
+        'content_blocks' => ['body'], 'checklist_items' => ['text'], 'quizzes' => ['title'], 'course_documents' => ['title', 'body'],
+        'provinces' => ['name'], 'partners' => ['description'], 'module_partner' => ['note'],
+    ];
+    $missing = [];
+    foreach ($texts as $table => $bases) {
+        foreach ($bases as $base) {
+            foreach (config('locales.supported') as $locale) {
+                if (! Schema::hasColumn($table, "{$base}_{$locale}")) {
+                    $missing[] = "{$table}.{$base}_{$locale}";
+                }
+            }
+        }
+    }
+
+    expect(config('locales.supported'))->toBe(['es', 'en', 'fr', 'ar', 'ru', 'uk'])
+        ->and(config('locales.default'))->toBe('es')
+        ->and($missing)->toBe([]);
 });
 
 it('reads the primary subtag of the first tag only, and ignores q-values', function () {

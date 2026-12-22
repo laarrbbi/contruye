@@ -9,6 +9,7 @@ use App\Models\Setting;
 use App\Services\BusinessProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The business identity, kept in one place.
@@ -53,14 +54,15 @@ class InvoicingSettingsController extends Controller
             $seller[$field] = trim((string) ($validated[$field] ?? ''));
         }
 
-        Setting::setValue('invoicing.seller', $seller);
-
         // This block is printed on fiscal documents and on the public site: a
         // change to it must show what it was before.
-        AuditLog::record($request->user(), 'invoicing.settings_updated', null, [
-            'before' => $before,
-            'after' => $seller,
-        ]);
+        DB::transaction(function () use ($request, $before, $seller): void {
+            Setting::setValue('invoicing.seller', $seller);
+            AuditLog::record($request->user(), 'invoicing.settings_updated', null, [
+                'before' => $before,
+                'after' => $seller,
+            ]);
+        });
 
         return response()->json(Invoice::sellerSettings());
     }

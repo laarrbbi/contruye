@@ -60,6 +60,46 @@ it('passes an access another paid order also paid for to that order, and closes 
         ->and($enrollment->fresh()->isActive())->toBeFalse();
 });
 
+it('keeps the course open when one of two paid full-access orders is refunded', function () {
+    $student = User::factory()->create();
+    $course = Course::factory()->create(['status' => 'published']);
+    Module::factory()->create(['course_id' => $course->id, 'order' => 1]);
+
+    // Paid twice (two checkouts, both paid): the first holds the access.
+    $first = settledOrder($student, $course, 'full');
+    $second = settledOrder($student, $course, 'full');
+
+    expect($first->markRefunded(12000))->toBeTrue();
+
+    $enrollment = Enrollment::query()->where('user_id', $student->id)->sole();
+    expect($enrollment->order_id)->toBe($second->id)
+        ->and($enrollment->isActive())->toBeTrue()
+        ->and($student->fresh()->hasFullAccessTo($course))->toBeTrue();
+
+    // The second one refunded too: nothing pays for the course any more.
+    expect($second->markRefunded(12000))->toBeTrue()
+        ->and($student->fresh()->isEnrolledIn($course))->toBeFalse();
+});
+
+it('closes on a refund only the modules no other paid order of the buyer opened', function () {
+    $student = User::factory()->create();
+    $course = Course::factory()->create(['status' => 'published']);
+    [$one, $two] = Module::factory()->count(2)
+        ->sequence(['order' => 1], ['order' => 2])
+        ->create(['course_id' => $course->id])
+        ->all();
+
+    // Module 1 bought alone, then again with module 2: the first order keeps module 1's access.
+    $single = settledOrder($student, $course, 'modules', [$one]);
+    $pair = settledOrder($student, $course, 'modules', [$one, $two]);
+
+    expect($pair->markRefunded(24000))->toBeTrue();
+
+    expect($student->fresh()->hasAccessToModule($one))->toBeTrue()
+        ->and($student->fresh()->hasAccessToModule($two))->toBeFalse()
+        ->and(Enrollment::query()->where('module_id', $one->id)->sole()->order_id)->toBe($single->id);
+});
+
 it('opens again, with a new purchase, the access a refund closed', function () {
     $student = User::factory()->create();
     $course = Course::factory()->create(['status' => 'published']);

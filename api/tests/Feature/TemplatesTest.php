@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\FinancialScenario;
 use App\Models\LegalParameter;
 use App\Models\LegalParameterChange;
 use App\Models\Module;
@@ -23,6 +25,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
 
 /*
  * Package v5: five small templates included in the course, each in its
@@ -35,11 +39,14 @@ use Illuminate\Support\Str;
  * faked, but where a test says it runs the engine as a process.
  */
 
-/** The course's modules 1 to 8 and Financials, as the package numbers them. */
-function templatesCourse(): array
+/**
+ * The course's modules 1 to 8 and Financials, as the package numbers them.
+ * $orders shows some of them in another position (number => position).
+ */
+function templatesCourse(array $orders = []): array
 {
     $course = Course::factory()->create(['status' => 'published', 'slug' => 'promocion-inmobiliaria-espana', 'price_eur' => 490]);
-    $phases = collect(range(1, 8))->mapWithKeys(fn (int $order) => [$order => Module::factory()->create(['course_id' => $course->id, 'order' => $order, 'number' => $order, 'price_eur' => 49])]);
+    $phases = collect(range(1, 8))->mapWithKeys(fn (int $number) => [$number => Module::factory()->create(['course_id' => $course->id, 'order' => $orders[$number] ?? $number, 'number' => $number, 'price_eur' => 49])]);
     $financials = Module::factory()->create(['course_id' => $course->id, 'order' => 9, 'number' => Module::FINANCIALS_NUMBER, 'kind' => Module::KIND_FINANCIALS, 'price_eur' => null]);
 
     return [$course, $phases, $financials];
@@ -51,6 +58,18 @@ function studentOf(Course $course, ?Module $module): User
     Enrollment::factory()->create(['user_id' => $user->id, 'course_id' => $course->id, 'module_id' => $module?->id]);
 
     return $user;
+}
+
+/** Sends a downloaded file as the server would, and says whether it is still on disk afterwards. */
+function stillOnDiskOnceSent(TestResponse $response): bool
+{
+    $path = $response->getFile()->getPathname();
+    ob_start();
+    $response->baseResponse->sendContent();
+    ob_end_clean();
+    clearstatcache();
+
+    return is_file($path);
 }
 
 it('starts from the package\'s legal parameters, and the engine gets them whole', function () {
@@ -106,6 +125,66 @@ it('lets the admin review the legal parameters, keeps every change, and refuses 
 
     $this->actingAs(User::factory()->create())->getJson('/api/admin/templates')->assertForbidden();
     $this->actingAs(User::factory()->create())->putJson('/api/admin/templates/legal', ['confirmed' => true] + $review)->assertForbidden();
+});
+
+it('reads the legal parameters under lock when the admin reviews them, so that each change records the value it replaced', function () {
+    $admin = User::factory()->admin()->create();
+    $statements = [];
+    DB::listen(function ($query) use (&$statements) {
+        $statements[] = $query->sql;
+    });
+
+    app(LegalParameters::class)->save($admin, ['IVA_GENERAL' => 22], ['Cataluña' => ['ajd' => 1.8]]);
+
+    $read = fn (string $table) => collect($statements)->first(fn (string $sql) => str_starts_with($sql, 'select') && str_contains($sql, "from `{$table}`"));
+    expect($read('legal_parameters'))->toContain('for update')
+        ->and($read('legal_region_rates'))->toContain('for update')
+        ->and(LegalParameterChange::query()->count())->toBe(2);
+});
+
+it('refuses a review of the legal parameters that leaves a value out, so that its date never covers a rate nobody looked at', function () {
+    $admin = User::factory()->admin()->create();
+    $legal = app(LegalParameters::class);
+    $before = $legal->review();
+    $review = [
+        'confirmed' => true,
+        'parameters' => collect($legal->view()['parameters'])->mapWithKeys(fn (array $p) => [$p['code'] => $p['value'] * 100])->all(),
+        'regions' => collect($legal->view()['regions'])->mapWithKeys(fn (array $r) => [$r['name'] => ['itp' => $r['itp'] * 100, 'ajd' => $r['ajd'] * 100]])->all(),
+    ];
+    $review['parameters']['IVA_GENERAL'] = 22;
+    $without = fn (string $field, string $name) => array_replace($review, [$field => array_diff_key($review[$field], [$name => true])]);
+
+    // The admin's page was open when a new package brought a rate: its review does not hold it.
+    $this->actingAs($admin)->withHeader('Accept-Language', 'es')->putJson('/api/admin/templates/legal', $without('parameters', 'IVA_REDUCIDO'))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors', ['parameters' => ['En esta revisión faltan: IVA, tipo reducido (vivienda y obra de vivienda). Recarga la página y comprueba todos los valores.']]);
+    $this->actingAs($admin)->withHeader('Accept-Language', 'es')->putJson('/api/admin/templates/legal', $without('regions', 'Galicia'))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors', ['regions' => ['En esta revisión faltan: Galicia. Recarga la página y comprueba todos los valores.']]);
+
+    expect($legal->review())->toBe($before)
+        ->and($legal->forEngine()['IVA_GENERAL'])->toBe(0.21)
+        ->and(LegalParameterChange::query()->count())->toBe(0);
+
+    // Whole, it is taken.
+    $this->actingAs($admin)->putJson('/api/admin/templates/legal', $review)->assertOk();
+    expect($legal->review()['by'])->toBe($admin->name)->and($legal->forEngine()['IVA_GENERAL'])->toBe(0.22);
+});
+
+it('sends the legal parameters\' history as instants with their zone, newest first, the last 100 only', function () {
+    $admin = User::factory()->admin()->create(['name' => 'Ana Admin']);
+    $this->travelTo(Carbon::parse('2026-07-01 10:15:00', 'UTC'));
+    foreach (range(1, 101) as $n) {
+        LegalParameterChange::query()->create(['user_id' => $admin->id, 'subject' => 'IVA_GENERAL', 'field' => 'value', 'old_value' => $n / 1000, 'new_value' => ($n + 1) / 1000]);
+    }
+    $this->travelBack();
+
+    $history = $this->actingAs($admin)->getJson('/api/admin/templates')->assertOk()->json('data.legal.history');
+
+    // A bare «2026-07-01 10:15:00» is read by the browser as Madrid time: the change shows two hours early.
+    expect($history)->toHaveCount(100)
+        ->and($history[0])->toMatchArray(['new_value' => 0.102, 'by' => 'Ana Admin', 'at' => '2026-07-01T10:15:00+00:00'])
+        ->and(collect($history)->pluck('at')->reject(fn ($at) => preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/', (string) $at) === 1)->all())->toBe([]);
 });
 
 it('applies a change made in the admin to the next calculation of every template', function () {
@@ -240,6 +319,37 @@ it('gives each small template to the owners of its module, and calculates it wit
         && json_decode($request->body(), true)['datos'] === ['Calculadora' => ['B4' => 3000000]]);
 });
 
+it('lists each calculator under the module of its number in the package, whatever position the course shows it in', function () {
+    // Modules 1 and 2 shown in each other's place.
+    [$course, $phases] = templatesCourse([1 => 2, 2 => 1]);
+    $first = studentOf($course, $phases[1]);
+
+    $list = collect($this->actingAs($first)->getJson("/api/courses/{$course->slug}/templates")->assertOk()->json('data'))->keyBy('key');
+
+    expect($list['1'])->toMatchArray(['module_id' => $phases[1]->id, 'module_order' => 1, 'is_locked' => false])
+        ->and($list['numeros_gordos_solar'])->toMatchArray(['module_id' => $phases[1]->id, 'is_locked' => false])
+        ->and($list['2'])->toMatchArray(['module_id' => $phases[2]->id, 'module_order' => 2, 'is_locked' => true]);
+});
+
+it('has no calculator or Excel for a download-only template, nor for a module the course does not have', function () {
+    Http::fake();
+    [$course, $phases] = templatesCourse();
+    $student = studentOf($course, null);
+    $slug = $course->slug;
+
+    // The land database is a download of Module 1, not a calculator.
+    $this->actingAs($student)->postJson("/api/courses/{$slug}/templates/base_datos_suelo/calculate", ['datos' => []])->assertNotFound();
+    $this->actingAs($student)->postJson("/api/courses/{$slug}/templates/base_datos_suelo/excel", ['datos' => []])->assertNotFound();
+
+    // A course without Module 7 has no Plantilla 4, and lists it locked, with no module.
+    $phases[7]->delete();
+    $this->actingAs($student)->getJson("/api/courses/{$slug}/templates/4")->assertNotFound();
+    $this->actingAs($student)->postJson("/api/courses/{$slug}/templates/4/calculate", ['datos' => []])->assertNotFound();
+    $four = collect($this->actingAs($student)->getJson("/api/courses/{$slug}/templates")->assertOk()->json('data'))->firstWhere('key', '4');
+    expect($four)->toMatchArray(['module_id' => null, 'is_locked' => true]);
+    Http::assertNothingSent();
+});
+
 it('hands out a small template in Excel with the student\'s inputs and the legal parameters in force', function () {
     [$course, $phases] = templatesCourse();
     LegalParameter::query()->where('code', 'IVA_GENERAL')->update(['value' => 0.22]);
@@ -340,6 +450,21 @@ it('answers «not available» to a calculation the engine run as a process does 
         ->assertJsonPath('message', __('The financial template is not available at the moment. Please try again later.'));
     Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context) => $message === 'Financials process timed out' && $context['template'] === '1' && $context['user'] === $student->id);
     unlink($script);
+});
+
+it('answers «not available» when the service answers with something that is not a result', function () {
+    [$course, $phases, $financials] = templatesCourse();
+    $student = studentOf($course, $phases[5]);
+    $buyer = studentOf($course, $financials);
+    Http::fake(['*' => Http::response('<html>502 Bad Gateway</html>', 200, ['Content-Type' => 'text/html'])]);
+    Log::spy();
+
+    $this->actingAs($student)->postJson("/api/courses/{$course->slug}/templates/3/calculate", ['datos' => []])
+        ->assertStatus(503)->assertHeader('Retry-After', '30')->assertJsonMissingPath('data');
+    $this->actingAs($buyer)->postJson("/api/courses/{$course->slug}/financials/calculate", ['datos' => []])
+        ->assertStatus(503)->assertHeader('Retry-After', '30')->assertJsonMissingPath('data');
+
+    Log::shouldHaveReceived('error')->twice()->withArgs(fn (string $message, array $context) => $message === 'Financials service failed' && $context['status'] === 200);
 });
 
 it('says the engine\'s refusal of a student\'s value in their language, on its field, and keeps the engine\'s words for the log', function () {
@@ -462,6 +587,53 @@ it('reads the admin\'s values under lock when it saves, so that each change reco
         ->and(collect($statements)->first(fn (string $sql) => str_contains($sql, 'from `template_reference_values`')))->toContain('for update');
 });
 
+it('keeps every template setting the admin\'s, and writes each change the admin makes in the audit log', function () {
+    templatesCourse();
+    $admin = User::factory()->admin()->create();
+    $student = User::factory()->create();
+
+    $this->actingAs($student)->putJson('/api/admin/templates/extra', ['enabled' => true, 'price_eur' => 290])->assertForbidden();
+    $this->actingAs($student)->putJson('/api/admin/templates/reference', ['confirmed' => true, 'values' => ['3|Calculadora|B6' => 0.039]])->assertForbidden();
+    expect(Module::query()->where('kind', Module::KIND_FINANCIALS)->value('price_eur'))->toBeNull()
+        ->and(DB::table('template_reference_values')->count())->toBe(0)
+        ->and(AuditLog::query()->count())->toBe(0);
+
+    $this->actingAs($admin)->putJson('/api/admin/templates/extra', ['enabled' => true, 'price_eur' => 290])->assertOk();
+    $this->actingAs($admin)->putJson('/api/admin/templates/reference', ['confirmed' => true, 'values' => ['3|Calculadora|B6' => 0.039]])->assertOk();
+    $legal = $this->actingAs($admin)->getJson('/api/admin/templates')->assertOk()->json('data.legal');
+    $this->actingAs($admin)->putJson('/api/admin/templates/legal', [
+        'confirmed' => true,
+        'parameters' => [...collect($legal['parameters'])->mapWithKeys(fn ($p) => [$p['code'] => $p['value'] * 100])->all(), 'IVA_GENERAL' => 22],
+        'regions' => collect($legal['regions'])->mapWithKeys(fn ($r) => [$r['name'] => ['itp' => $r['itp'] * 100, 'ajd' => $r['ajd'] * 100]])->all(),
+    ])->assertOk();
+
+    expect(AuditLog::query()->orderBy('id')->get()->map(fn (AuditLog $log) => [$log->user_id, $log->action, $log->meta])->all())->toBe([
+        [$admin->id, 'financials_extra.updated', ['enabled' => true, 'price_eur' => 290]],
+        [$admin->id, 'reference_values.reviewed', ['changes' => 1]],
+        [$admin->id, 'legal_parameters.reviewed', ['changes' => 1]],
+    ]);
+});
+
+it('removes a student\'s scenarios with their account, and keeps every legal and reference change when the admin who made it is deleted', function () {
+    $student = User::factory()->create();
+    $other = User::factory()->create();
+    foreach ([$student, $student, $other] as $user) {
+        FinancialScenario::query()->create(['user_id' => $user->id, 'name' => 'Escenario', 'inputs' => []]);
+    }
+    $admin = User::factory()->admin()->create();
+    app(LegalParameters::class)->save($admin, ['IVA_GENERAL' => 22], []);
+    app(ReferenceValues::class)->save($admin, ['3|Calculadora|B6' => 0.039]);
+
+    $student->delete();
+    $admin->delete();
+
+    expect(FinancialScenario::query()->pluck('user_id')->all())->toBe([$other->id])
+        ->and(LegalParameterChange::query()->sole()->only(['subject', 'user_id']))->toBe(['subject' => 'IVA_GENERAL', 'user_id' => null])
+        ->and(DB::table('template_reference_changes')->sole()->user_id)->toBeNull()
+        ->and(DB::table('template_reference_values')->sole()->updated_by)->toBeNull()
+        ->and((float) DB::table('template_reference_values')->value('value'))->toBe(0.039);
+});
+
 it('keeps a reference value of the professional\'s «números gordos» as of any template, by its id', function () {
     // A package that presents one of its inputs with a value of the admin's.
     $catalogue = json_decode((string) file_get_contents((string) config('services.plantilla.reference')), true);
@@ -525,6 +697,21 @@ it('sends the tariffs the admin changed with every calculation of the profession
         ->and(workbookCell($path, 'Datos de Partida', 'D147'))->toBe(['number', 0.04]);
 });
 
+it('writes the tariffs the admin brought up to date into the professional\'s guide, as its calculator applies them', function () {
+    [$course, , $financials] = templatesCourse();
+    $buyer = studentOf($course, $financials);
+    $url = "/api/courses/{$course->slug}/files/guia-analisis-viabilidad";
+    $guide = base_path('../curso/2_plantilla_financiera/excel_corregido/Guia_Analisis_de_Viabilidad_corregida.xlsx');
+    expect(workbookCell($guide, '3ª Construcción', 'AI78'))->not->toBe(['number', 0.006]);
+
+    app(ReferenceValues::class)->save(User::factory()->admin()->create(), ['profesional|3ª Construcción|AI78' => 0.006]);
+
+    $path = $this->actingAs($buyer)->get($url)->assertOk()->getFile()->getPathname();
+    expect(workbookCell($path, '3ª Construcción', 'AI78'))->toBe(['number', 0.006])
+        // Every other tariff is the package's.
+        ->and(workbookCell($path, '3ª Construcción', 'R39'))->toBe(workbookCell($guide, '3ª Construcción', 'R39'));
+});
+
 it('presents a small template\'s inputs with the admin\'s values and calculates with them when left empty', function () {
     Http::fake(['*/pequenas/3/calcular' => Http::response(['calculo' => [], 'parametros' => [], 'hoja' => ['nombre' => 'Calculadora', 'celdas' => []]])]);
     [$course, $phases] = templatesCourse();
@@ -540,6 +727,21 @@ it('presents a small template\'s inputs with the admin\'s values and calculates 
     // What the student types wins.
     $this->actingAs($student)->postJson("/api/courses/{$course->slug}/templates/3/calculate", ['datos' => ['Calculadora' => ['B4' => 3000000, 'B6' => 0.05]]])->assertOk();
     Http::assertSent(fn (Request $request) => json_decode($request->body(), true)['datos'] === ['Calculadora' => ['B4' => 3000000, 'B6' => 0.05]]);
+});
+
+it('writes the admin\'s reference value into a small template\'s Excel where the student left it empty, and the student\'s own where they typed one', function () {
+    [$course, $phases] = templatesCourse();
+    $student = studentOf($course, $phases[5]);
+    app(ReferenceValues::class)->save(User::factory()->admin()->create(), ['3|Calculadora|B6' => 0.039]);
+    $url = "/api/courses/{$course->slug}/templates/3/excel";
+
+    // The file calculates what the platform calculated (TemplatesTest: the calculation takes 3.9 %).
+    $path = $this->actingAs($student)->post($url, ['datos' => ['Calculadora' => ['B4' => 3000000]]])->assertOk()->getFile()->getPathname();
+    expect(workbookCell($path, 'Calculadora', 'B6'))->toBe(['number', 0.039])
+        ->and(workbookCell($path, 'Calculadora', 'B4'))->toBe(['number', 3000000.0]);
+
+    $path = $this->actingAs($student)->post($url, ['datos' => ['Calculadora' => ['B4' => 3000000, 'B6' => 0.05]]])->assertOk()->getFile()->getPathname();
+    expect(workbookCell($path, 'Calculadora', 'B6'))->toBe(['number', 0.05]);
 });
 
 it('empties a name the student emptied, in the sheet and in its Excel, and keeps the template\'s figure where a figure is empty', function () {
@@ -627,6 +829,24 @@ it('refuses a name an Excel file cannot hold, before the engine or the Excel see
     expect(workbookCell($path, 'Calculadora', 'A5'))->toBe(['text', $name]);
 });
 
+it('takes a name of up to 120 characters, whatever its letters, and refuses a longer one naming its cell', function () {
+    $catalog = TemplateCatalog::fromConfig();
+    $dictionary = $catalog->calculatorDictionary($catalog->calculator('4'));
+
+    foreach ([str_repeat('a', 120), str_repeat('ñ', 120), str_repeat('ح', 120)] as $name) {
+        expect($catalog->inputs($dictionary, ['Calculadora' => ['A5' => $name]], 'datos'))->toBe(['Calculadora' => ['A5' => $name]]);
+    }
+
+    foreach ([str_repeat('a', 121), str_repeat('ñ', 121)] as $name) {
+        try {
+            $catalog->inputs($dictionary, ['Calculadora' => ['A5' => $name]], 'datos');
+            $this->fail('A name of 121 characters was taken');
+        } catch (ValidationException $e) {
+            expect($e->errors())->toBe(['datos' => [__('The value of :cell is not valid.', ['cell' => 'Calculadora!A5'])]]);
+        }
+    }
+});
+
 it('deletes its copy of the workbook when a value cannot be written, and leaves the package\'s file untouched', function () {
     // A workbook of this test's own, so that a copy of it can only be this test's.
     $source = sys_get_temp_dir().'/source-'.Str::random(12).'.xlsx';
@@ -663,6 +883,18 @@ it('deletes its copy of the workbook when a value cannot be written, and leaves 
     expect($copies)->toBe([])
         ->and(md5_file($source))->toBe($fingerprint);
     unlink($source);
+});
+
+it('deletes the student\'s copy of a workbook once it is sent', function () {
+    [$course, $phases, $financials] = templatesCourse();
+    $student = studentOf($course, $phases[7]);
+    $buyer = studentOf($course, $financials);
+    $slug = $course->slug;
+
+    // The copies hold the student's own figures: none stays in the server's temporary folder.
+    expect(stillOnDiskOnceSent($this->actingAs($student)->post("/api/courses/{$slug}/templates/4/excel", ['datos' => ['Calculadora' => ['A5' => 'Movimiento de tierras']]])->assertOk()))->toBeFalse()
+        ->and(stillOnDiskOnceSent($this->actingAs($buyer)->post("/api/courses/{$slug}/financials/excel", ['datos' => ['Datos de Partida' => ['C9' => 24]]])->assertOk()))->toBeFalse()
+        ->and(stillOnDiskOnceSent($this->actingAs($buyer)->get("/api/courses/{$slug}/files/guia-analisis-viabilidad")->assertOk()))->toBeFalse();
 });
 
 it('takes a date within Excel\'s, as the engine reads it: from 1 March 1900 to 31 December 9999, or none', function () {

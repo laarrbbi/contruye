@@ -82,6 +82,17 @@ it('lists and searches students with enrollment details', function () {
         ->and($show->json('data.enrollments.0.total_lessons'))->toBe(2);
 });
 
+it('keeps admins out of the student list, and answers an admin\'s id as no student', function () {
+    $admin = User::factory()->admin()->create(['name' => 'Administración Buscada']);
+    $student = User::factory()->create(['name' => 'Alumna Buscada']);
+
+    $listed = collect($this->actingAs($admin)->getJson('/api/admin/students?search=Buscada')->assertOk()->json('data'))->pluck('id')->all();
+    expect($listed)->toBe([$student->id]);
+
+    $this->actingAs($admin)->getJson("/api/admin/students/{$admin->id}")->assertNotFound();
+    $this->actingAs($admin)->getJson("/api/admin/students/{$student->id}")->assertOk();
+});
+
 it('exports filtered orders as csv', function () {
     $admin = User::factory()->admin()->create();
     $course = Course::factory()->create(['title_es' => 'Curso CSV']);

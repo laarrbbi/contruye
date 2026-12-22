@@ -2,6 +2,7 @@
 
 use App\Models\Company;
 use App\Models\Course;
+use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\Offer;
@@ -191,6 +192,15 @@ function changeRowOnFirstRead(Model $model, array $values): void
             $model::query()->whereKey($model->getKey())->update($values);
         }
     });
+}
+
+/** A student who has that module of its course, and nothing else. */
+function moduleOwner(Module $module): User
+{
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $module->course_id, 'module_id' => $module->id]);
+
+    return $student;
 }
 
 /** A student with one paid order, paid at $paidAt (now by default). */

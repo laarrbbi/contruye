@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\NewsPost;
 use App\Models\User;
@@ -92,6 +93,19 @@ it('lets only the admin write, publish and delete the news', function () {
     expect(NewsPost::query()->find($id))->toBeNull();
 });
 
+it('records who created, changed and deleted a news piece', function () {
+    $admin = User::factory()->admin()->create();
+
+    $id = $this->actingAs($admin)->postJson('/api/admin/news', ['title_es' => 'Ayudas 2027', 'is_published' => false])->assertCreated()->json('data.id');
+    $this->actingAs($admin)->putJson("/api/admin/news/{$id}", ['title_es' => 'Ayudas 2027', 'body_es' => 'Texto.', 'is_published' => true])->assertOk();
+    $this->actingAs($admin)->deleteJson("/api/admin/news/{$id}")->assertNoContent();
+
+    $records = AuditLog::query()->where('auditable_type', (new NewsPost)->getMorphClass())->where('auditable_id', $id)->orderBy('id')->get();
+    expect($records->pluck('action')->all())->toBe(['news.created', 'news.updated', 'news.deleted'])
+        ->and($records->pluck('user_id')->unique()->all())->toBe([$admin->id])
+        ->and($records[1]->meta)->toMatchArray(['slug' => 'ayudas-2027', 'is_published' => true]);
+});
+
 it('saves a long piece in every language: 50 000 letters of Russian or Arabic are bytes a text column does not hold', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $russian = rtrim(str_repeat('Строительство жилья. ', 2380)); // 49 979 letters, 92 819 bytes
@@ -139,6 +153,30 @@ it('keeps a picture per piece, shows it once published, and refuses what is not 
     Storage::disk('local')->assertMissing($path);
     $this->actingAs($admin)->deleteJson("/api/admin/news/{$post->id}/image")->assertOk()->assertJsonPath('data.image_url', null);
     expect(Storage::disk('local')->files('news'))->toBe([]);
+});
+
+it('takes the picture away with its piece, and only then', function () {
+    Storage::fake('local');
+    $admin = User::factory()->admin()->create();
+    $post = newsPost();
+    $this->actingAs($admin)->postJson("/api/admin/news/{$post->id}/image", ['image' => UploadedFile::fake()->image('obra.jpg')])->assertOk();
+    $path = $post->refresh()->image_path;
+
+    // The deletion fails half-way: the piece stays published, with its picture.
+    $logDown = true;
+    AuditLog::creating(function () use (&$logDown): void {
+        if ($logDown) {
+            throw new RuntimeException('The audit log is unavailable.');
+        }
+    });
+    $this->actingAs($admin)->deleteJson("/api/admin/news/{$post->id}")->assertServerError();
+    expect($post->fresh())->not->toBeNull();
+    Storage::disk('local')->assertExists($path);
+
+    $logDown = false;
+    $this->actingAs($admin)->deleteJson("/api/admin/news/{$post->id}")->assertNoContent();
+    expect($post->fresh())->toBeNull();
+    Storage::disk('local')->assertMissing($path);
 });
 
 it('serves the news to search engines: the list, each piece, and the sitemap', function () {

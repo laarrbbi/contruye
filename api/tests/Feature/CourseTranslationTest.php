@@ -2,6 +2,7 @@
 
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\Province;
 use App\Models\ProvinceGuide;
@@ -180,6 +181,19 @@ it('empties a translation that is taken back to Spanish on the next run', functi
     } finally {
         File::deleteDirectory($root);
     }
+});
+
+it('leaves the translations as they were when a run stops half-way', function () {
+    $this->seed(CurriculumV2Seeder::class);
+    $course = Course::query()->where('slug', CourseSource::COURSE_SLUG)->sole();
+    $before = [$course->title_en, Module::query()->whereNotNull('title_en')->count(), Lesson::query()->whereNotNull('content_en')->count()];
+    // The quizzes come after the course, its modules and its lessons.
+    Quiz::saving(fn () => throw new RuntimeException('Stopped half-way.'));
+
+    expect(fn () => (new CourseTranslationSeeder)->run())->toThrow(RuntimeException::class, 'Stopped half-way.');
+
+    expect([$course->fresh()->title_en, Module::query()->whereNotNull('title_en')->count(), Lesson::query()->whereNotNull('content_en')->count()])
+        ->toBe($before);
 });
 
 it('holds each figure to its count, its line and its table cell, and leaves a sentence its own order', function () {

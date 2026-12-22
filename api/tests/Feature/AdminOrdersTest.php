@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
@@ -321,13 +322,26 @@ it('exports the orders at Madrid\'s time, under a Spanish file name', function (
         ->not->toContain('2026-12-31 23:');
 });
 
-it('writes every instant of an order in the same form', function () {
+it('starts the order export with the byte order mark Excel needs for accents', function () {
+    $admin = User::factory()->admin()->create();
+    Order::factory()->paid()->for(User::factory()->create(['name' => 'Íñigo Peña']))->create();
+
+    $csv = $this->actingAs($admin)->get('/api/admin/orders/export')->assertOk()->streamedContent();
+
+    expect(substr($csv, 0, 3))->toBe("\xEF\xBB\xBF")
+        ->and($csv)->toContain('Íñigo Peña');
+});
+
+it('writes every instant of an order in the same form, in UTC', function () {
     $admin = User::factory()->admin()->create();
     $order = Order::factory()->awaitingReview()->create(['receipt_uploaded_at' => now()]);
 
-    $data = $this->actingAs($admin)->getJson("/api/admin/orders/{$order->id}")->assertOk()->json('data');
+    // Every value of the order that reads as an instant, whatever it is called and however deep it is.
+    $instants = collect(Arr::dot($this->actingAs($admin)->getJson("/api/admin/orders/{$order->id}")->assertOk()->json('data')))
+        ->filter(fn ($value) => is_string($value) && preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d/', $value) === 1);
 
-    foreach (['receipt_uploaded_at', 'created_at'] as $field) {
-        expect($data[$field])->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/');
+    expect($instants->keys()->all())->toContain('receipt_uploaded_at', 'created_at');
+    foreach ($instants as $field => $instant) {
+        expect($instant)->toMatch('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/', $field);
     }
 });

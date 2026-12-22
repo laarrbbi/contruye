@@ -51,11 +51,7 @@ class InvoiceController extends Controller
 
     public function store(InvoicePayloadRequest $request, Order $order): AdminInvoiceResource|JsonResponse
     {
-        if ($order->status !== 'paid') {
-            return response()->json([
-                'message' => __('Only paid orders can be invoiced.'),
-            ], 409);
-        }
+        self::refuseUnlessPaid($order);
 
         $settings = Invoice::sellerSettings();
 
@@ -82,7 +78,11 @@ class InvoiceController extends Controller
             // C20: two admins issuing for the same order serialize on its row.
             // The second finds the first one's invoice here, instead of
             // colliding on the unique order_id three times and answering 500.
-            Order::query()->lockForUpdate()->findOrFail($order->id);
+            // Its status is read again here: a refund that arrived since this
+            // request first read the order would leave an invoice, which is
+            // never deleted, for money given back.
+            $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            self::refuseUnlessPaid($order);
 
             if (Invoice::query()->where('order_id', $order->id)->exists()) {
                 throw new HttpResponseException(response()->json([
@@ -144,6 +144,16 @@ class InvoiceController extends Controller
         }));
 
         return AdminInvoiceResource::make($invoice->load(['order.user', 'order.course']));
+    }
+
+    /** Only money received, and still held, is invoiced: any other order answers 409. */
+    private static function refuseUnlessPaid(Order $order): void
+    {
+        if ($order->status !== 'paid') {
+            throw new HttpResponseException(response()->json([
+                'message' => __('Only paid orders can be invoiced.'),
+            ], 409));
+        }
     }
 
     /**

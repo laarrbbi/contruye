@@ -67,6 +67,33 @@ it('shows a published course with ordered modules, lessons and is_enrolled false
         ->assertJsonPath('data.modules.0.lessons.0.is_free_preview', true);
 });
 
+it('never puts a lesson\'s text, video or attachments in the public course page, a free one\'s included', function () {
+    $course = Course::factory()->create(['slug' => 'curso-publico']);
+    $module = Module::factory()->for($course)->create(['order' => 1]);
+    $paid = [
+        'content_es' => 'TEXTO DE PAGO de la lección', 'content_en' => 'PAID TEXT of the lesson',
+        'key_points_es' => ['PUNTO DE PAGO'], 'bunny_video_id' => 'video-de-pago',
+        'bunny_video_ids' => ['en' => 'paid-video-en'], 'attachments' => [['name' => 'Anexo', 'path' => 'privado/anexo.pdf']],
+    ];
+    Lesson::factory()->for($module)->create(['order' => 1] + $paid);
+    Lesson::factory()->for($module)->freePreview()->create(['order' => 2] + $paid);
+    $student = moduleOwner($module);
+
+    foreach ([null, $student] as $viewer) {
+        foreach (['es', 'en'] as $locale) {
+            $request = $viewer === null ? $this : $this->actingAs($viewer);
+            $response = $request->getJson('/api/courses/curso-publico', ['Accept-Language' => $locale])->assertOk();
+
+            // The outline only: what each lesson is called, how long it is, whether it is a sample.
+            foreach ($response->json('data.modules.0.lessons') as $lesson) {
+                expect(array_keys($lesson))->toEqualCanonicalizing(['id', 'order', 'title', 'duration_seconds', 'is_free_preview']);
+            }
+            expect($response->getContent())->not->toContain('DE PAGO')->not->toContain('PAID')
+                ->not->toContain('paid-video')->not->toContain('video-de-pago')->not->toContain('privado/anexo.pdf');
+        }
+    }
+});
+
 it('marks is_enrolled true for an enrolled user', function () {
     $user = User::factory()->create();
     $course = Course::factory()->create(['slug' => 'enrolled-course']);

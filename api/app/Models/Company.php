@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A company of the directory: a builder, an architect, a bank… imported from
@@ -31,8 +32,10 @@ class Company extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => self::forgetCounts());
-        static::deleted(fn () => self::forgetCounts());
+        // Once the change is committed: dropped before, a page loading at that
+        // moment would count the old rows again and keep them for an hour.
+        static::saved(fn () => DB::afterCommit(fn () => self::forgetCounts()));
+        static::deleted(fn () => DB::afterCommit(fn () => self::forgetCounts()));
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
@@ -11,13 +12,13 @@ use App\Services\PricingService;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Build the reference course: 10 modules at 120 €, full access 900 €,
- * default tiers.
+ * Build the reference course: 10 modules at 120 €, full access 900 € unless a
+ * case is about another price, default tiers.
  */
-function pricedCourse(): Course
+function pricedCourse(int $price = 900): Course
 {
     $course = Course::factory()->create([
-        'price_eur' => 900,
+        'price_eur' => $price,
         'module_discount_tiers' => null, // defaults apply
     ]);
 
@@ -151,6 +152,40 @@ it('rejects quotes for foreign modules and fully-owned selections', function () 
     ])->assertUnprocessable();
 });
 
+it('quotes the plain price when the coupon typed is unknown, expired or used up', function () {
+    $course = Course::factory()->create(['status' => 'published', 'price_eur' => 500]);
+    Coupon::factory()->create(['code' => 'CADUCADO', 'percent_off' => 20, 'expires_at' => now()->subMinute()]);
+    Coupon::factory()->create(['code' => 'AGOTADO', 'percent_off' => 20, 'max_uses' => 2, 'uses' => 2]);
+    Coupon::factory()->create(['code' => 'VALIDO', 'percent_off' => 20]);
+
+    foreach (['NOEXISTE', 'CADUCADO', 'AGOTADO'] as $code) {
+        $this->postJson('/api/checkout/quote', ['course_id' => $course->id, 'coupon_code' => $code])->assertOk()
+            ->assertJsonPath('data.total', 500)
+            ->assertJsonPath('data.coupon_code', null)
+            ->assertJsonPath('data.coupon_discount', 0);
+    }
+
+    $this->postJson('/api/checkout/quote', ['course_id' => $course->id, 'coupon_code' => 'VALIDO'])->assertOk()
+        ->assertJsonPath('data.total', 400);
+});
+
+it('quotes no price for a course that is not published', function () {
+    $course = Course::factory()->draft()->create(['price_eur' => 500]);
+
+    $this->postJson('/api/checkout/quote', ['course_id' => $course->id])->assertNotFound()->assertJsonMissingPath('data');
+    $this->actingAs(User::factory()->create())->postJson('/api/checkout/quote', ['course_id' => $course->id])
+        ->assertNotFound()->assertJsonStructure(['message']);
+});
+
+it('refuses a malformed quote naming every field it got wrong', function () {
+    $this->postJson('/api/checkout/quote', [
+        'course_id' => 'abc',
+        'scope' => 'gift',
+        'module_ids' => ['x'],
+        'coupon_code' => str_repeat('A', 65),
+    ])->assertUnprocessable()->assertJsonValidationErrors(['course_id', 'scope', 'module_ids.0', 'coupon_code']);
+});
+
 it('checks out modules à la carte and enrolls per module on payment', function () {
     $course = pricedCourse();
     $user = User::factory()->create();
@@ -260,6 +295,25 @@ it('never charges more than full access, upgrading a costly partial selection to
         ->and($quote['upgraded_to_full'])->toBeTrue();
 });
 
+it('sells full access when a selection costs exactly what full access costs', function () {
+    // Nine modules: 1 080 € less the 20 % tier is 864 €, the full course's price.
+    $course = pricedCourse(864);
+    $nine = $course->modules()->orderBy('order')->limit(9)->pluck('id')->all();
+    $buyer = User::factory()->create();
+
+    $quote = app(PricingService::class)->quote($course, $buyer, 'modules', $nine);
+    expect($quote)->toMatchArray(['scope' => 'full', 'total' => 864, 'upgraded_to_full' => true]);
+
+    $orderId = $this->actingAs($buyer)->postJson('/api/checkout', [
+        'course_id' => $course->id, 'scope' => 'modules', 'module_ids' => $nine, 'method' => 'manual_transfer',
+    ])->assertCreated()->assertJsonPath('data.order.scope', 'full')->assertJsonPath('data.order.amount', 864)->json('data.order.id');
+
+    $order = Order::query()->findOrFail($orderId);
+    expect($order->orderModules()->count())->toBe(0)
+        ->and($order->markPaidAndEnroll())->toBeTrue()
+        ->and($buyer->fresh()->hasFullAccessTo($course))->toBeTrue();
+});
+
 it('applies the best discount when tiers are non-monotonic', function () {
     $course = Course::factory()->create([
         'price_eur' => 900,
@@ -296,6 +350,33 @@ it('never reports a negative full-access discount when the anchor is below full 
     $quote = app(PricingService::class)->quote($course, null, 'full', []);
     expect($quote['tier_percent'])->toBe(0) // clamped, never negative
         ->and($quote['total'])->toBe(1200);
+});
+
+it('hints at full access only once a selection costs 70 % of it', function () {
+    $course = pricedCourse();
+    $ids = $course->modules()->orderBy('order')->pluck('id')->all();
+    $pricing = app(PricingService::class);
+
+    // Six modules: 612 €, under 70 % of 900 €.
+    expect($pricing->quote($course, null, 'modules', array_slice($ids, 0, 6))['upgrade_hint'])->toBeNull();
+
+    // Seven modules: 672 €, three missing, 228 € more for all of them.
+    expect($pricing->quote($course, null, 'modules', array_slice($ids, 0, 7))['upgrade_hint'])
+        ->toBe(['modules_missing' => 3, 'price_delta' => 228]);
+});
+
+it('states as savings what the buyer saves on the modules they get, never a negative figure', function () {
+    $course = pricedCourse();
+    $coupon = Coupon::factory()->create(['percent_off' => 20, 'max_uses' => null]);
+    $pricing = app(PricingService::class);
+    $three = $course->modules()->orderBy('order')->limit(3)->pluck('id')->all();
+
+    // Three modules: 360 € → 324 € (tier) → 259 € (coupon): 101 € saved on those three.
+    expect($pricing->quote($course, null, 'modules', $three, $coupon))->toMatchArray(['subtotal' => 360, 'total' => 259, 'savings_vs_itemized' => 101])
+        // Full access: the ten modules one by one (1 200 €) against 900 €.
+        ->and($pricing->quote($course, null, 'full')['savings_vs_itemized'])->toBe(300)
+        // A full price above the modules one by one saves nothing.
+        ->and($pricing->quote(pricedCourse(1300), null, 'full')['savings_vs_itemized'])->toBe(0);
 });
 
 it('upgrades an all-modules selection to full access when a module has no price of its own', function () {

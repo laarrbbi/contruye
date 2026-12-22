@@ -192,3 +192,29 @@ it('gives a student everything the platform holds about them, and nothing of any
         expect($file)->not->toContain($secret);
     }
 });
+
+it('keeps every other person\'s quiz attempts, credits, questions, offers and newsletter row out of the export', function () {
+    $student = User::factory()->create(['email' => 'javier@example.es']);
+    $other = User::factory()->create(['email' => 'otra@example.es']);
+    $module = Module::factory()->create(['course_id' => Course::factory()->create()->id]);
+    $quiz = Quiz::factory()->forModule($module)->create();
+
+    // Everything below is someone else's: none of it is the student's to download.
+    QuizAttempt::query()->create(['quiz_id' => $quiz->id, 'user_id' => $other->id, 'score' => 1, 'total' => 4, 'passed' => false, 'started_at' => now(), 'submitted_at' => now()]);
+    AssistantCreditEntry::query()->create(['user_id' => $other->id, 'delta' => 77, 'reason' => 'monthly', 'period' => '2026-12']);
+    $conversation = AssistantConversation::query()->create(['user_id' => $other->id, 'title' => 'La pregunta de otra persona']);
+    AssistantTrace::query()->create(['user_id' => $other->id, 'conversation_id' => $conversation->id, 'route' => 'small', 'status' => 'ok', 'model' => 'the-other-model', 'credits' => 3]);
+    UserOffer::query()->create(['user_id' => $other->id, 'stage' => 'after_purchase', 'triggered_at' => now()]);
+    NewsletterSubscriber::query()->create(['email' => 'otra@example.es', 'status' => 'confirmed', 'consent_ip' => '198.51.100.99', 'confirmed_at' => now()]);
+
+    $response = $this->actingAs($student)->get('/api/me/export')->assertOk();
+    $export = $response->json();
+
+    expect($export['quiz_attempts'])->toBe([])
+        ->and($export['assistant']['credits'])->toBe([])
+        ->and($export['assistant']['questions'])->toBe([])
+        ->and($export['offers'])->toBe([])
+        ->and($export['newsletter'])->toBeNull()
+        ->and($response->getContent())->not->toContain('198.51.100.99')
+        ->and($response->getContent())->not->toContain('the-other-model');
+});

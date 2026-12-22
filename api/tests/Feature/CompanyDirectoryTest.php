@@ -1,10 +1,36 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Company;
+use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Module;
 use App\Models\Province;
+use App\Models\ProvinceGuide;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+
+/** Madrid's Anexo A, with one row for phase 1 and one for phase 6. */
+function madridGuide(): Province
+{
+    $madrid = Province::query()->firstOrCreate(['code' => 28], ['name_es' => 'Madrid', 'name_en' => 'Madrid']);
+    ProvinceGuide::query()->create([
+        'province_id' => $madrid->id,
+        'ccaa' => 'Comunidad de Madrid',
+        'section_es' => "### Madrid · capital: Madrid\n\n- **ITP:** 6 %",
+        'data' => [
+            'prov' => 'Madrid', 'cap' => 'Madrid', 'ccaa' => 'Comunidad de Madrid', 'ley' => 'Ley 9/2001', 'ocup' => 'Declaración responsable',
+            'cedula' => null, 'itp' => '6 %', 'ajd' => '0,75 %', 'iva' => 'IVA 10 %', 'foral' => null,
+            'phases' => [
+                '1' => [['Catastro', 'La oficina del solar']],
+                '6' => [['Ayuntamiento', 'La licencia de obra']],
+            ],
+        ],
+    ]);
+
+    return $madrid;
+}
 
 it('files a company under the category of its activity code', function () {
     expect(Company::categoryFor('4120'))->toBe('constructoras')
@@ -36,6 +62,29 @@ it('imports an Orbis export, and a newer one updates without touching the admin\
     $acs->update(['is_visible' => false]);
     $this->artisan('directory:import', ['files' => [$file]])->assertSuccessful();
     expect(Company::count())->toBe(2)->and($acs->fresh()->is_visible)->toBeFalse();
+});
+
+it('imports new companies hidden when asked, and refuses a file without a column of names', function () {
+    $file = orbisFile([
+        ['ACS, ACTIVIDADES DE CONSTRUCCION Y SERVICIOS, SA', '4120', '28036', 'MADRID', '', '', 'ESA28004885', 'A28004885', ''],
+    ]);
+    $this->artisan('directory:import', ['files' => [$file], '--hidden' => true])->assertSuccessful();
+    $acs = Company::query()->where('source_ref', 'ESA28004885')->sole();
+    expect($acs->is_visible)->toBeFalse();
+
+    // Shown by the admin, then the next export: the admin's choice stays.
+    $acs->update(['is_visible' => true]);
+    $this->artisan('directory:import', ['files' => [$file], '--hidden' => true])->assertSuccessful();
+    expect($acs->fresh()->is_visible)->toBeTrue();
+
+    // No column of company names: nothing is read, and the command fails.
+    $zip = new ZipArchive;
+    $zip->open($file);
+    $zip->addFromString('xl/sharedStrings.xml', str_replace(htmlspecialchars("Nom de l'entreprise Latin alphabet"), 'Columna A', $zip->getFromName('xl/sharedStrings.xml')));
+    $zip->close();
+    Company::query()->delete();
+    $this->artisan('directory:import', ['files' => [$file]])->expectsOutputToContain('no sheet with a company-name column')->assertFailed();
+    expect(Company::query()->count())->toBe(0);
 });
 
 it('keeps the first of the phones a cell lists, and the leading zero a number cell lost', function () {
@@ -108,6 +157,21 @@ it('gives a module\'s companies only to students who own the module, and only vi
     $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$solar->id}/companies")->assertForbidden();
 });
 
+it('serves a module\'s companies only under its own course, and only for a phase', function () {
+    $course = directoryCourse();
+    $obra = $course->modules()->where('number', 6)->sole();
+    $financials = Module::factory()->create(['course_id' => $course->id, 'kind' => Module::KIND_FINANCIALS, 'number' => Module::FINANCIALS_NUMBER, 'order' => 13]);
+    company(['name' => 'Constructora de la obra']);
+    $student = moduleOwner($obra);
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => $financials->id]);
+    $other = Course::factory()->create(['status' => 'published']);
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $other->id]);
+
+    $this->actingAs($student)->getJson("/api/courses/{$other->slug}/modules/{$obra->id}/companies")->assertNotFound();
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$financials->id}/companies")->assertNotFound();
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$obra->id}/companies")->assertOk()->assertJsonPath('meta.total', 1);
+});
+
 it('lists the Partners page from the owned modules, naming the locked ones', function () {
     $course = directoryCourse();
     [$solar, $obra] = $course->modules()->orderBy('order')->get();
@@ -126,6 +190,51 @@ it('lists the Partners page from the owned modules, naming the locked ones', fun
 
     // Not enrolled at all: nothing.
     $this->actingAs(User::factory()->create())->getJson("/api/courses/{$course->slug}/companies")->assertForbidden();
+});
+
+it('finds a module\'s companies and its Anexo A rows by its number in the package, wherever it is shown', function () {
+    $course = directoryCourse();
+    $solar = $course->modules()->where('number', 1)->sole();
+    $obra = $course->modules()->where('number', 6)->sole();
+    // Module 6 shown first, Module 1 sixth (by a free place: a position is unique).
+    $solar->update(['order' => 100]);
+    $obra->update(['order' => 1]);
+    $solar->update(['order' => 6]);
+    company(['name' => 'Constructora de la obra']);
+    company(['name' => 'Agencia del solar', 'category' => 'agencias_inmobiliarias']);
+    $madrid = madridGuide();
+    $builder = moduleOwner($obra);
+
+    $names = fn (string $url) => collect($this->actingAs($builder)->getJson($url)->assertOk()->json('data'))->pluck('name')->all();
+    expect($names("/api/courses/{$course->slug}/modules/{$obra->id}/companies"))->toBe(['Constructora de la obra'])
+        ->and($names("/api/courses/{$course->slug}/companies"))->toBe(['Constructora de la obra']);
+
+    $phases = collect($this->actingAs($builder)->getJson("/api/courses/{$course->slug}/directory/{$madrid->id}")->assertOk()->json('data.phases'))->keyBy('phase');
+    expect($phases[6])->toMatchArray(['module_id' => $obra->id, 'is_locked' => false])
+        ->and($phases[6]['rows'][0]['name'])->toBe('Ayuntamiento')
+        ->and($phases[1])->toMatchArray(['module_id' => $solar->id, 'is_locked' => true, 'rows' => [], 'rows_count' => 1]);
+
+    // The admin reads every phase's rows.
+    $admin = collect($this->actingAs(User::factory()->admin()->create())->getJson("/api/courses/{$course->slug}/directory/{$madrid->id}")->assertOk()->json('data.phases'))->keyBy('phase');
+    expect($admin[1]['rows'][0]['name'])->toBe('Catastro')->and($admin[6]['is_locked'])->toBeFalse();
+});
+
+it('gives the Partners page nothing of a module the student has not bought, even when asked for it by name', function () {
+    $course = directoryCourse();
+    $solar = $course->modules()->where('number', 1)->sole();
+    $obra = $course->modules()->where('number', 6)->sole();
+    company(['name' => 'Constructora de la obra']);
+    company(['name' => 'Agencia del solar', 'category' => 'agencias_inmobiliarias']);
+    $builder = moduleOwner($obra);
+
+    $locked = $this->actingAs($builder)->getJson("/api/courses/{$course->slug}/companies?module={$solar->id}")->assertOk();
+    expect($locked->json('data'))->toBe([])
+        ->and($locked->json('meta.total'))->toBe(0)
+        ->and(collect($locked->json('meta.categories'))->sum('count'))->toBe(0);
+
+    // The module the student owns, asked by name, is the one listed.
+    expect(collect($this->actingAs($builder)->getJson("/api/courses/{$course->slug}/companies?module={$obra->id}")->assertOk()->json('data'))->pluck('name')->all())
+        ->toBe(['Constructora de la obra']);
 });
 
 it('lists larger firms first, unknown sizes last, and counts the pages from the filter', function () {
@@ -156,6 +265,28 @@ it('lists larger firms first, unknown sizes last, and counts the pages from the 
         ->and($builders->json('meta.last_page'))->toBe(1);
 });
 
+it('searches a module\'s companies by name and province', function () {
+    $course = directoryCourse();
+    $obra = $course->modules()->where('number', 6)->sole();
+    $madrid = Province::query()->firstOrCreate(['code' => 28], ['name_es' => 'Madrid', 'name_en' => 'Madrid']);
+    $sevilla = Province::query()->firstOrCreate(['code' => 41], ['name_es' => 'Sevilla', 'name_en' => 'Seville']);
+    company(['name' => 'Construcciones Atocha', 'province_id' => $madrid->id]);
+    company(['name' => 'Construcciones Triana', 'province_id' => $sevilla->id]);
+    company(['name' => 'Obras 50%', 'province_id' => $sevilla->id]);
+    $student = moduleOwner($obra);
+    $url = "/api/courses/{$course->slug}/modules/{$obra->id}/companies";
+    $names = fn (string $query) => collect($this->actingAs($student)->getJson("{$url}?{$query}")->assertOk()->json('data'))->pluck('name')->sort()->values()->all();
+
+    expect($names('q=triana'))->toBe(['Construcciones Triana'])
+        ->and($names("province={$sevilla->id}"))->toBe(['Construcciones Triana', 'Obras 50%'])
+        ->and($names("q=construcciones&province={$madrid->id}"))->toBe(['Construcciones Atocha'])
+        // A wildcard is a character like any other.
+        ->and($names('q=%25'))->toBe(['Obras 50%']);
+
+    $this->actingAs($student)->getJson("{$url}?province=sevilla&q=".str_repeat('a', 101))
+        ->assertUnprocessable()->assertJsonValidationErrors(['province', 'q']);
+});
+
 it('lets the admin show and hide companies, one by one or by filter', function () {
     $admin = User::factory()->admin()->create();
     $a = company(['name' => 'Alfa Construcciones']);
@@ -179,6 +310,19 @@ it('lets the admin show and hide companies, one by one or by filter', function (
 
     $this->actingAs($admin)->getJson('/api/admin/companies?visible=0')->assertOk()->assertJsonPath('meta.total', 2);
     $this->actingAs(User::factory()->create())->getJson('/api/admin/companies')->assertForbidden();
+});
+
+it('counts the companies again once a change is committed, not while it is being made', function () {
+    $company = company();
+    expect(Company::visibleCountForPhase(6))->toBe(1);
+
+    DB::transaction(function () use ($company): void {
+        $company->update(['is_visible' => false]);
+        // A page that loads now still finds the company, and keeps what it counted.
+        Cache::put('directory.visible-counts', ['constructoras' => 1], now()->addHour());
+    });
+
+    expect(Company::visibleCountForPhase(6))->toBe(0);
 });
 
 it('changes every company a filter finds only when the admin confirmed that many', function () {
@@ -205,6 +349,21 @@ it('changes every company a filter finds only when the admin confirmed that many
     expect($shown())->toBe(2);
 });
 
+it('records who showed or hid companies, one or by a filter, and how many', function () {
+    $admin = User::factory()->admin()->create();
+    $alfa = company(['name' => 'Alfa Construcciones']);
+    company(['name' => 'Beta Construcciones']);
+
+    $this->actingAs($admin)->patchJson("/api/admin/companies/{$alfa->id}", ['is_visible' => false])->assertOk();
+    $this->actingAs($admin)->patchJson("/api/admin/companies/{$alfa->id}", ['is_visible' => true])->assertOk();
+    $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => false, 'category' => 'constructoras', 'expected' => 2])->assertOk();
+
+    $entries = AuditLog::query()->where('user_id', $admin->id)->orderBy('id')->get();
+    expect($entries->map(fn (AuditLog $entry) => [$entry->action, $entry->auditable_id])->all())
+        ->toBe([['company.hidden', $alfa->id], ['company.shown', $alfa->id], ['companies.hidden', null]])
+        ->and($entries->last()->meta)->toEqual(['count' => 2, 'filters' => ['category' => 'constructoras']]);
+});
+
 it('reads the visibility filter the same whether it comes as text, a number or a boolean', function () {
     $admin = User::factory()->admin()->create();
     company(['name' => 'Alfa Construcciones']);
@@ -228,4 +387,21 @@ it('reads the visibility filter the same whether it comes as text, a number or a
     $this->actingAs($admin)->getJson('/api/admin/companies?visible=0')->assertOk()->assertJsonPath('meta.total', 3);
     $this->actingAs($admin)->postJson('/api/admin/companies/visibility', ['is_visible' => true, 'visible' => 'maybe', 'expected' => 3])
         ->assertUnprocessable()->assertJsonValidationErrors('visible');
+});
+
+it('filters the admin\'s list of companies and counts the visible ones, refusing a filter it cannot read', function () {
+    $admin = User::factory()->admin()->create();
+    $madrid = Province::query()->firstOrCreate(['code' => 28], ['name_es' => 'Madrid', 'name_en' => 'Madrid']);
+    company(['name' => 'Alfa Construcciones', 'province_id' => $madrid->id]);
+    company(['name' => 'Beta Construcciones', 'is_visible' => false]);
+    company(['name' => 'Gamma Abogados', 'category' => 'abogados', 'province_id' => $madrid->id]);
+    $list = fn (string $query) => $this->actingAs($admin)->getJson("/api/admin/companies?{$query}")->assertOk();
+
+    expect($list('')->json('meta'))->toMatchArray(['total' => 3, 'visible' => 2])
+        ->and($list('q=construcciones')->json('meta'))->toMatchArray(['total' => 2, 'visible' => 1])
+        ->and(collect($list('category=abogados')->json('data'))->pluck('name')->all())->toBe(['Gamma Abogados'])
+        ->and(collect($list("province={$madrid->id}")->json('data'))->pluck('name')->all())->toBe(['Alfa Construcciones', 'Gamma Abogados']);
+
+    $this->actingAs($admin)->getJson('/api/admin/companies?category=astrologos&province=madrid&visible=quizas')
+        ->assertUnprocessable()->assertJsonValidationErrors(['category', 'province', 'visible']);
 });

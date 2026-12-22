@@ -60,6 +60,17 @@ it('rejects an out-of-range percent_off', function () {
         ->assertJsonValidationErrors(['percent_off']);
 });
 
+it('refuses a coupon form naming every field it got wrong', function () {
+    $this->actingAs(User::factory()->admin()->create())->postJson('/api/admin/coupons', [
+        'code' => 'NO VALE!',
+        'percent_off' => 0,
+        'max_uses' => 0,
+        'expires_at' => '31/12/2026',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['code', 'percent_off', 'max_uses', 'expires_at']);
+
+    expect(Coupon::query()->count())->toBe(0);
+});
+
 it('updates a coupon keeping its own code', function () {
     $admin = User::factory()->admin()->create();
     $coupon = Coupon::factory()->create(['code' => 'KEEPME', 'percent_off' => 10]);

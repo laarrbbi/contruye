@@ -65,6 +65,10 @@ it('serves no private file by a route of its own: only the controllers behind th
         ->and(Route::has('storage.local'))->toBeFalse();
 });
 
+it('refuses to time the endpoints on a database without the curriculum', function () {
+    $this->artisan('bench:endpoints')->expectsOutputToContain('Seed the curriculum first.')->assertFailed();
+});
+
 /*
  * deploy/backup.sh, run on a copy of the deploy tree with mysqldump and rsync
  * replaced by stand-ins: the dump says whether it finished, rsync writes down

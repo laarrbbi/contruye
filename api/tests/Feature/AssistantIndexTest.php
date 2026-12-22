@@ -3,6 +3,7 @@
 use App\Models\AssistantChunk;
 use App\Models\Course;
 use App\Models\Enrollment;
+use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\Province;
 use App\Models\ProvinceGuide;
@@ -11,6 +12,7 @@ use App\Services\Assistant\Indexer;
 use App\Services\Assistant\Retriever;
 use App\Services\Assistant\Scope;
 use App\Support\Course\CourseSource;
+use Illuminate\Support\Facades\DB;
 
 /*
  * What Nicolás's index holds beside the course text: each template of the
@@ -170,4 +172,41 @@ it('gives a student the offices of their own province, in the modules they have'
 
     // Two provinces never share a cached answer.
     expect(Scope::for($fromAlicante, $course)->signature())->not->toBe(Scope::for(indexedStudent($course, $one, $madrid), $course)->signature());
+});
+
+it('never lets a piece of another province through, whatever the student owns', function () {
+    [$course] = indexedCourse();
+    [$mine, $other] = Province::query()->orderBy('id')->limit(2)->get()->all();
+    $student = Scope::for(indexedStudent($course, province: $mine), $course);
+    $admin = Scope::for(indexedStudent($course, province: $mine, admin: true), $course);
+    $piece = fn (?Province $province) => ['access' => 'free', 'module_id' => null, 'province_id' => $province?->id];
+
+    expect($student->allows($piece($other)))->toBeFalse()
+        ->and($admin->allows($piece($other)))->toBeFalse()
+        ->and($student->allows($piece($mine)))->toBeTrue()
+        ->and($student->allows($piece(null)))->toBeTrue();
+});
+
+it('keeps the index as it was when a rebuild fails half-way', function () {
+    [, $one] = indexedCourse();
+    Lesson::factory()->for($one)->create(['order' => 1, 'number' => '1.1', 'title_es' => 'Lección 1.1 — El solar',
+        'content_es' => 'La nota simple se pide en el Registro de la Propiedad antes de firmar nada.']);
+    app(Indexer::class)->rebuild();
+    $index = fn () => [
+        AssistantChunk::query()->orderBy('id')->pluck('text', 'id')->all(),
+        DB::table('assistant_postings')->count(), Indexer::version(),
+    ];
+    $before = $index();
+
+    // The course has grown since; the database refuses the rebuild's last piece.
+    Lesson::factory()->for($one)->create(['order' => 2, 'number' => '1.2', 'title_es' => 'Lección 1.2 — La cédula',
+        'content_es' => 'La cédula urbanística la expide el Ayuntamiento. Palabra de control: topacio.']);
+    AssistantChunk::creating(function (AssistantChunk $chunk) {
+        throw_if(str_contains($chunk->text, 'topacio'), RuntimeException::class, 'The database went away.');
+    });
+
+    expect(fn () => app(Indexer::class)->rebuild())->toThrow(RuntimeException::class, 'The database went away.')
+        ->and($before[0])->not->toBe([])
+        ->and($before[1])->toBeGreaterThan(5)
+        ->and($index())->toBe($before);
 });

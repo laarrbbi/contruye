@@ -137,6 +137,9 @@ it('refuses a production setting that is wrong for a live site', function (array
     'no sender' => [['mail.from.address' => ''], 'MAIL_FROM_ADDRESS'],
     'a cache kept in the request' => [['cache.default' => 'array'], 'CACHE_STORE'],
     'jobs run in the request' => [['queue.default' => 'sync'], 'QUEUE_CONNECTION'],
+    'a cache that keeps nothing' => [['cache.default' => 'null'], 'CACHE_STORE'],
+    'jobs thrown away' => [['queue.default' => 'null'], 'QUEUE_CONNECTION'],
+    'a restricted stripe test key' => [['services.stripe.secret' => 'rk_test_abc'], 'STRIPE_SECRET'],
     'sessions in files' => [['session.driver' => 'file'], 'SESSION_DRIVER'],
 ]);
 

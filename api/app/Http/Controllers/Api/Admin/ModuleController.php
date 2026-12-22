@@ -36,10 +36,13 @@ class ModuleController extends Controller
                 return null;
             }
 
-            return $course->modules()->create([
+            $module = $course->modules()->create([
                 ...$request->validated(),
                 'order' => ((int) $course->modules()->max('order')) + 1,
             ]);
+            AuditLog::record($request->user(), 'module.created', $module, ['title' => $module->title_es]);
+
+            return $module;
         });
 
         if ($module === null) {
@@ -48,8 +51,6 @@ class ModuleController extends Controller
             ], 409);
         }
 
-        AuditLog::record($request->user(), 'module.created', $module, ['title' => $module->title_es]);
-
         return AdminModuleResource::make($module)
             ->response()
             ->setStatusCode(201);
@@ -57,14 +58,15 @@ class ModuleController extends Controller
 
     public function update(ModuleRequest $request, Module $module): AdminModuleResource
     {
-        // Per-module prices feed every à-la-carte quote.
-        $before = $module->only(['title_es', 'price_eur']);
-        $module->update($request->validated());
-
-        AuditLog::record($request->user(), 'module.updated', $module, [
-            'before' => $before,
-            'after' => $module->only(array_keys($before)),
-        ]);
+        DB::transaction(function () use ($request, $module): void {
+            // Per-module prices feed every à-la-carte quote.
+            $before = $module->only(['title_es', 'price_eur']);
+            $module->update($request->validated());
+            AuditLog::record($request->user(), 'module.updated', $module, [
+                'before' => $before,
+                'after' => $module->only(array_keys($before)),
+            ]);
+        });
 
         return AdminModuleResource::make($module);
     }
@@ -87,9 +89,10 @@ class ModuleController extends Controller
             ], 409);
         }
 
-        AuditLog::record($request->user(), 'module.deleted', $module, ['title' => $module->title_es]);
-
-        $module->delete();
+        DB::transaction(function () use ($request, $module): void {
+            AuditLog::record($request->user(), 'module.deleted', $module, ['title' => $module->title_es]);
+            $module->delete();
+        });
 
         return response()->noContent();
     }
@@ -105,12 +108,11 @@ class ModuleController extends Controller
         $ids = array_map('intval', $request->validated('module_ids'));
         $before = $course->modules()->pluck('id')->all();
 
-        DB::transaction(function () use ($course, $ids) {
+        DB::transaction(function () use ($request, $course, $before, $ids): void {
             Course::query()->whereKey($course->id)->lockForUpdate()->first();
             self::renumber($course->modules()->getQuery(), $ids);
+            AuditLog::record($request->user(), 'modules.reordered', $course, ['before' => $before, 'after' => $ids]);
         });
-
-        AuditLog::record($request->user(), 'modules.reordered', $course, ['before' => $before, 'after' => $ids]);
 
         return AdminModuleResource::collection($course->modules()->get());
     }

@@ -36,14 +36,14 @@ class LessonController extends Controller
             // The module row is the lock: two lessons added at once get two places.
             Module::query()->whereKey($module->id)->lockForUpdate()->first();
 
-            return $module->lessons()->create([
+            $lesson = $module->lessons()->create([
                 ...$request->validated(),
                 'order' => ((int) $module->lessons()->max('order')) + 1,
-            ]);
-        });
-        $lesson->refresh(); // pick up DB defaults (duration_seconds, is_free_preview)
+            ])->refresh(); // pick up DB defaults (duration_seconds, is_free_preview)
+            AuditLog::record($request->user(), 'lesson.created', $lesson, ['title' => $lesson->title_es, 'module_id' => $module->id]);
 
-        AuditLog::record($request->user(), 'lesson.created', $lesson, ['title' => $lesson->title_es, 'module_id' => $module->id]);
+            return $lesson;
+        });
 
         return AdminLessonResource::make($lesson)
             ->response()
@@ -52,16 +52,18 @@ class LessonController extends Controller
 
     public function update(LessonRequest $request, Lesson $lesson): AdminLessonResource
     {
-        // Which lessons are open to everyone is worth attributing: one flag publishes a paid lesson.
-        $before = $lesson->only(['title_es', 'is_free_preview']);
-        $lesson->update($request->validated());
+        DB::transaction(function () use ($request, $lesson): void {
+            // Which lessons are open to everyone is worth attributing: one flag publishes a paid lesson.
+            $before = $lesson->only(['title_es', 'is_free_preview']);
+            $lesson->update($request->validated());
 
-        if ($lesson->wasChanged(array_keys($before))) {
-            AuditLog::record($request->user(), 'lesson.updated', $lesson, [
-                'before' => $before,
-                'after' => $lesson->only(array_keys($before)),
-            ]);
-        }
+            if ($lesson->wasChanged(array_keys($before))) {
+                AuditLog::record($request->user(), 'lesson.updated', $lesson, [
+                    'before' => $before,
+                    'after' => $lesson->only(array_keys($before)),
+                ]);
+            }
+        });
 
         return AdminLessonResource::make($lesson);
     }
@@ -81,12 +83,13 @@ class LessonController extends Controller
             ], 409);
         }
 
-        AuditLog::record($request->user(), 'lesson.deleted', $lesson, [
-            'title' => $lesson->title_es,
-            'module_id' => $lesson->module_id,
-        ]);
-
-        $lesson->delete();
+        DB::transaction(function () use ($request, $lesson): void {
+            AuditLog::record($request->user(), 'lesson.deleted', $lesson, [
+                'title' => $lesson->title_es,
+                'module_id' => $lesson->module_id,
+            ]);
+            $lesson->delete();
+        });
 
         return response()->noContent();
     }
@@ -102,12 +105,11 @@ class LessonController extends Controller
         $ids = array_map('intval', $request->validated('lesson_ids'));
         $before = $module->lessons()->pluck('id')->all();
 
-        DB::transaction(function () use ($module, $ids) {
+        DB::transaction(function () use ($request, $module, $before, $ids): void {
             Module::query()->whereKey($module->id)->lockForUpdate()->first();
             ModuleController::renumber($module->lessons()->getQuery(), $ids);
+            AuditLog::record($request->user(), 'lessons.reordered', $module, ['before' => $before, 'after' => $ids]);
         });
-
-        AuditLog::record($request->user(), 'lessons.reordered', $module, ['before' => $before, 'after' => $ids]);
 
         return AdminLessonResource::collection($module->lessons()->get());
     }

@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Lesson;
 use App\Support\Course\CourseSource;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -20,23 +21,25 @@ class PreviewVideoSeeder extends Seeder
     public function run(): void
     {
         $placed = 0;
-        foreach (self::films() as $film) {
-            // The lesson of its number in its module of the package, wherever they are shown.
-            $number = CourseSource::lessonNumber($film['title']);
-            $lesson = $number === null ? null : Lesson::query()
-                ->whereHas('module', fn ($q) => $q->where('kind', 'phase')->where('number', $film['module']))
-                ->where('number', $number)
-                ->first();
+        DB::transaction(function () use (&$placed): void {
+            foreach (self::films() as $film) {
+                // The lesson of its number in its module of the package, wherever they are shown.
+                $number = CourseSource::lessonNumber($film['title']);
+                $lesson = $number === null ? null : Lesson::query()
+                    ->whereHas('module', fn ($q) => $q->where('kind', 'phase')->where('number', $film['module']))
+                    ->where('number', $number)
+                    ->first();
 
-            if ($lesson === null) {
-                $this->command?->warn("No lesson «{$film['title']}» in Module {$film['module']}: its film is not placed.");
+                if ($lesson === null) {
+                    $this->command?->warn("No lesson «{$film['title']}» in Module {$film['module']}: its film is not placed.");
 
-                continue;
+                    continue;
+                }
+
+                $lesson->update(['bunny_video_id' => $film['id'], 'duration_seconds' => $film['seconds']]);
+                $placed++;
             }
-
-            $lesson->update(['bunny_video_id' => $film['id'], 'duration_seconds' => $film['seconds']]);
-            $placed++;
-        }
+        });
 
         $this->command?->info("{$placed} lesson films placed.");
     }

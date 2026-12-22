@@ -3,8 +3,11 @@
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\FinancialScenario;
+use App\Models\LegalParameter;
+use App\Models\LegalRegionRate;
 use App\Models\Module;
 use App\Models\User;
+use App\Support\Financials\TemplateCatalog;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -84,6 +87,20 @@ it('passes the inputs to the template service and returns its result untouched',
     });
 });
 
+it('writes the legal parameters in force into the professional template\'s Excel, not the package\'s', function () {
+    [$course, , $financials] = financialsCourse();
+    $buyer = enrolledIn($course, $financials);
+    LegalParameter::query()->where('code', 'IVA_GENERAL')->update(['value' => 0.22]);
+    LegalRegionRate::query()->where('name', 'Cataluña')->update(['ajd' => 0.018]);
+    $cells = TemplateCatalog::fromConfig()->legalCells();
+
+    $path = $this->actingAs($buyer)->post("/api/courses/{$course->slug}/financials/excel", ['datos' => ['Datos de Partida' => ['C9' => 24]]])
+        ->assertOk()->getFile()->getPathname();
+
+    expect(workbookCell($path, $cells['sheet'], $cells['parameters']['IVA_GENERAL']))->toBe(['number', 0.22])
+        ->and(workbookCell($path, $cells['sheet'], $cells['regions']['Cataluña']['ajd']))->toBe(['number', 0.018]);
+});
+
 it('refuses inputs outside the template before they reach it, and says which value the template itself refuses', function () {
     Http::fake(['*/calcular' => Http::response([
         'error' => 'La celda Datos de Partida!A1 no es una entrada de la plantilla',
@@ -114,6 +131,24 @@ it('refuses inputs outside the template before they reach it, and says which val
         ->postJson("/api/courses/{$course->slug}/financials/calculate", ['datos' => ['Datos de Partida' => ['C9' => 24]]])
         ->assertUnprocessable()
         ->assertJsonPath('errors.datos.0', 'El valor de Datos de Partida!A1 no es válido.');
+});
+
+it('asks the service for two sheets at most, each a name of sixty characters at most, and for nothing when asked for more', function () {
+    Http::fake();
+    [$course, , $financials] = financialsCourse();
+    $buyer = enrolledIn($course, $financials);
+    $url = "/api/courses/{$course->slug}/financials/calculate";
+
+    $this->actingAs($buyer)->postJson($url, ['datos' => [], 'hojas' => ['8º Resumen', '2º Auxiliar', '3ª Terrenos']])
+        ->assertUnprocessable()->assertJsonValidationErrors('hojas');
+    $this->actingAs($buyer)->postJson($url, ['datos' => [], 'hojas' => [str_repeat('x', 61)]])
+        ->assertUnprocessable()->assertJsonValidationErrors('hojas.0');
+    $this->actingAs($buyer)->postJson($url, ['datos' => [], 'hojas' => [['8º Resumen']]])
+        ->assertUnprocessable()->assertJsonValidationErrors('hojas.0');
+    $this->actingAs($buyer)->postJson($url, ['datos' => [], 'hojas' => '8º Resumen'])
+        ->assertUnprocessable()->assertJsonValidationErrors('hojas');
+
+    Http::assertNothingSent();
 });
 
 it('says the calculator is unavailable instead of failing when the service is down', function () {
@@ -147,6 +182,59 @@ it('keeps each student\'s scenarios to themselves', function () {
 
     $this->actingAs($alice)->deleteJson("/api/courses/{$course->slug}/financials/scenarios/{$id}")->assertNoContent();
     expect(FinancialScenario::query()->count())->toBe(0);
+});
+
+it('refuses saving, changing or deleting a scenario to a student who did not buy the extra, and changes nothing', function () {
+    Http::fake();
+    [$course, $phase, $financials] = financialsCourse();
+    $buyer = enrolledIn($course, $financials);
+    $scenario = FinancialScenario::query()->create(['user_id' => $buyer->id, 'name' => '24 viviendas', 'inputs' => ['Datos de Partida' => ['C9' => 24]]]);
+    $url = "/api/courses/{$course->slug}/financials/scenarios";
+
+    // A phase's owner, the whole course, and an owner of the scenario who lost the extra.
+    $lost = enrolledIn($course, $phase);
+    $own = FinancialScenario::query()->create(['user_id' => $lost->id, 'name' => 'Mío', 'inputs' => []]);
+    foreach ([enrolledIn($course, $phase), enrolledIn($course, null), $lost] as $other) {
+        $this->actingAs($other)->postJson($url, ['name' => 'Nuevo', 'inputs' => []])->assertForbidden();
+        foreach ([$scenario, $own] as $target) {
+            $this->actingAs($other)->putJson("{$url}/{$target->id}", ['name' => 'Cambiado', 'inputs' => []])->assertForbidden();
+            $this->actingAs($other)->deleteJson("{$url}/{$target->id}")->assertForbidden();
+        }
+    }
+
+    expect(FinancialScenario::query()->orderBy('id')->pluck('name')->all())->toBe(['24 viviendas', 'Mío']);
+    Http::assertNothingSent();
+});
+
+it('keeps in a scenario only the template\'s inputs: never a legal parameter, a formula or another sheet', function () {
+    [$course, , $financials] = financialsCourse();
+    $buyer = enrolledIn($course, $financials);
+    $url = "/api/courses/{$course->slug}/financials/scenarios";
+    $saved = FinancialScenario::query()->create(['user_id' => $buyer->id, 'name' => 'Base', 'inputs' => ['Datos de Partida' => ['C9' => 24]]]);
+
+    // The legal parameters are the platform's (constitution II): a scenario never carries them.
+    foreach ([
+        ['Parámetros legales' => ['C5' => 0.5]],
+        ['3ª Coste Total Promoción' => ['C24' => 1]],
+        ['Datos de Partida' => ['C9' => '24']],
+        ['Datos de Partida' => ['D79' => '1800-01-01']],
+    ] as $inputs) {
+        $this->actingAs($buyer)->postJson($url, ['name' => 'Otro', 'inputs' => $inputs])
+            ->assertUnprocessable()->assertJsonValidationErrors('inputs');
+        $this->actingAs($buyer)->putJson("{$url}/{$saved->id}", ['name' => 'Cambiado', 'inputs' => $inputs])
+            ->assertUnprocessable()->assertJsonValidationErrors('inputs');
+    }
+
+    expect(FinancialScenario::query()->count())->toBe(1)
+        ->and($saved->fresh()->only(['name', 'inputs']))->toBe(['name' => 'Base', 'inputs' => ['Datos de Partida' => ['C9' => 24]]]);
+
+    // What it does keep, it keeps as the calculator takes it: a date as the student
+    // typed it, and no figure that was emptied (the template's own applies).
+    $this->actingAs($buyer)->putJson("{$url}/{$saved->id}", ['name' => 'Base', 'inputs' => ['Datos de Partida' => ['C9' => 26, 'D79' => '01/01/2027', 'D81' => null]]])
+        ->assertOk()->assertJsonPath('data.inputs', ['Datos de Partida' => ['C9' => 26, 'D79' => '01/01/2027']]);
+    $id = $this->actingAs($buyer)->postJson($url, ['name' => 'Nuevo', 'inputs' => ['Datos de Partida' => ['C9' => 22, 'D81' => null]]])
+        ->assertCreated()->assertJsonPath('data.inputs', ['Datos de Partida' => ['C9' => 22]])->json('data.id');
+    expect(FinancialScenario::query()->findOrFail($id)->inputs)->toBe(['Datos de Partida' => ['C9' => 22]]);
 });
 
 it('keeps fifty scenarios a student, counted under a lock so two saves at once cannot both pass', function () {

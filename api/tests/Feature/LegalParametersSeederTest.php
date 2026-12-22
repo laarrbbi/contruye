@@ -21,15 +21,22 @@ function legalPackageFile(): array
     return json_decode((string) file_get_contents(config('curso.path').'/'.LegalParametersSeeder::PACKAGE_FILE), true);
 }
 
+/** Where the packages of these tests are written, until each test ends. */
+function legalPackages(): string
+{
+    return storage_path('framework/testing/legal-packages');
+}
+
 /** Points the course package at a copy that holds only this parametros_legales.json. */
 function useLegalPackage(array $package): void
 {
-    $dir = sys_get_temp_dir().'/legal-package-'.Str::uuid();
+    $dir = legalPackages().'/'.Str::uuid();
     File::ensureDirectoryExists(dirname($dir.'/'.LegalParametersSeeder::PACKAGE_FILE));
     File::put($dir.'/'.LegalParametersSeeder::PACKAGE_FILE, json_encode($package, JSON_UNESCAPED_UNICODE));
     config(['curso.path' => $dir]);
-    register_shutdown_function(fn () => File::deleteDirectory($dir));
 }
+
+afterEach(fn () => File::deleteDirectory(legalPackages()));
 
 /** Everything the seeder may write, to compare before and after. */
 function legalTables(): array

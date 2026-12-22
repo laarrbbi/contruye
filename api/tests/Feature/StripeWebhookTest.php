@@ -1,25 +1,31 @@
 <?php
 
+use App\Jobs\ProcessPaymentEvent;
 use App\Mail\PaymentConfirmedMail;
 use App\Models\AuditLog;
 use App\Models\Coupon;
 use App\Models\Course;
+use App\Models\Enrollment;
 use App\Models\Module;
 use App\Models\Order;
 use App\Models\User;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
 /**
  * Post a raw payload to the Stripe webhook with a REAL Stripe-Signature
  * header (t=<ts>,v1=<hmac-sha256 of "<ts>.<payload>">), so
- * \Stripe\Webhook::constructEvent performs genuine verification.
+ * \Stripe\Webhook::constructEvent performs genuine verification: signed
+ * $age seconds ago, unless the case gives its own header (an empty one is
+ * not sent at all).
  */
-function postStripeWebhook(array|string $payload, ?string $signatureHeader = null)
+function postStripeWebhook(array|string $payload, ?string $signatureHeader = null, int $age = 0)
 {
     $raw = is_string($payload) ? $payload : json_encode($payload);
 
     if ($signatureHeader === null) {
-        $timestamp = time();
+        $timestamp = time() - $age;
         $signature = hash_hmac('sha256', $timestamp.'.'.$raw, 'whsec_test');
         $signatureHeader = "t={$timestamp},v1={$signature}";
     }
@@ -31,7 +37,7 @@ function postStripeWebhook(array|string $payload, ?string $signatureHeader = nul
         [],
         [],
         [
-            'HTTP_STRIPE_SIGNATURE' => $signatureHeader,
+            ...($signatureHeader === '' ? [] : ['HTTP_STRIPE_SIGNATURE' => $signatureHeader]),
             'HTTP_ACCEPT' => 'application/json',
             'CONTENT_TYPE' => 'application/json',
         ],
@@ -76,20 +82,26 @@ function stripeObjectEvent(string $type, array $object): array
     ];
 }
 
-/** A whole-course order of 199 € paid by card through the webhook, as it happens. */
-function stripePaidOrder(): Order
+/** A whole-course card order of 199 €, its checkout session open and nothing paid yet. */
+function stripeOpenOrder(string $session = 'cs_test_123'): Order
 {
     $course = Course::factory()->create(['status' => 'published']);
     Module::factory()->create(['course_id' => $course->id, 'order' => 1]);
 
-    $order = Order::factory()->create([
+    return Order::factory()->create([
         'course_id' => $course->id,
         'method' => 'stripe',
         'scope' => 'full',
         'currency' => 'EUR',
         'amount' => 199,
-        'stripe_session_id' => 'cs_test_123',
+        'stripe_session_id' => $session,
     ]);
+}
+
+/** That order paid by card through the webhook, as it happens. */
+function stripePaidOrder(): Order
+{
+    $order = stripeOpenOrder();
 
     postStripeWebhook(stripeEventPayload($order, 'checkout.session.completed'))->assertOk();
 
@@ -131,6 +143,43 @@ it('marks the order paid and enrolls on checkout.session.completed', function ()
     Mail::assertQueued(PaymentConfirmedMail::class, 1);
 });
 
+it('settles a paid checkout delivered again once: one access, one e-mail, the first payment time', function () {
+    $order = stripeOpenOrder();
+
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.completed'))->assertOk();
+    $paidAt = $order->fresh()->paid_at;
+
+    // Stripe re-delivers the event hours later, and a delayed method's own success arrives too.
+    $this->travel(2)->hours();
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.completed'))->assertOk();
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.async_payment_succeeded'))->assertOk();
+
+    $order->refresh();
+
+    expect($order->status)->toBe('paid')
+        ->and($order->paid_at->equalTo($paidAt))->toBeTrue()
+        ->and(Enrollment::query()->where('user_id', $order->user_id)->count())->toBe(1);
+    Mail::assertQueued(PaymentConfirmedMail::class, 1);
+});
+
+it('finds the order by its checkout session when the event names no order', function () {
+    $order = stripeOpenOrder();
+    $other = stripeOpenOrder('cs_test_456');
+
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.completed', ['metadata' => []]))->assertOk();
+
+    expect($order->fresh()->status)->toBe('paid')
+        ->and($order->user->isEnrolledIn($order->course))->toBeTrue()
+        ->and($other->fresh()->status)->toBe('pending');
+
+    // A session no order holds settles nothing.
+    postStripeWebhook(stripeEventPayload($other, 'checkout.session.completed', ['id' => 'cs_test_nobody', 'metadata' => []]))
+        ->assertOk();
+
+    expect($other->fresh()->status)->toBe('pending');
+    Mail::assertQueued(PaymentConfirmedMail::class, 1);
+});
+
 it('rejects a tampered payload', function () {
     $order = Order::factory()->create([
         'method' => 'stripe',
@@ -153,6 +202,66 @@ it('rejects a tampered payload', function () {
 
     $this->assertDatabaseCount('enrollments', 0);
     Mail::assertNotQueued(PaymentConfirmedMail::class);
+});
+
+it('refuses an event replayed after the five minutes Stripe allows, and one with no signature', function () {
+    $order = stripeOpenOrder();
+    $event = stripeEventPayload($order, 'checkout.session.completed');
+
+    postStripeWebhook($event, age: 360)
+        ->assertForbidden()
+        ->assertJsonPath('message', 'Invalid signature.');
+    postStripeWebhook($event, '')
+        ->assertForbidden()
+        ->assertJsonPath('message', 'Invalid signature.');
+
+    expect($order->fresh()->status)->toBe('pending');
+    Mail::assertNothingQueued();
+
+    // The same event, signed four minutes ago, is still Stripe's.
+    postStripeWebhook($event, age: 240)->assertOk();
+
+    expect($order->fresh()->status)->toBe('paid');
+});
+
+it('answers an event of a type it does not handle, and changes nothing', function (string $type) {
+    $order = stripeOpenOrder();
+
+    // What Stripe sends around the same payment when the endpoint receives every type.
+    postStripeWebhook(stripeEventPayload($order, $type))->assertOk();
+
+    expect($order->fresh()->status)->toBe('pending')
+        ->and(Enrollment::query()->count())->toBe(0);
+    Mail::assertNothingOutgoing();
+})->with(['payment_intent.succeeded', 'charge.succeeded', 'checkout.session.updated']);
+
+it('logs a webhook by its event and order, never by the buyer\'s name, e-mail or phone', function () {
+    $order = stripeOpenOrder();
+    $entries = [];
+    Log::listen(function (MessageLogged $entry) use (&$entries): void {
+        $entries[] = ['message' => $entry->message, 'context' => $entry->context];
+    });
+
+    postStripeWebhook(stripeEventPayload($order, 'checkout.session.completed', [
+        'customer_email' => 'lucia@example.es',
+        'customer_details' => ['email' => 'lucia@example.es', 'name' => 'Lucía Fernández', 'phone' => '+34600111222'],
+    ]))->assertOk();
+
+    $received = collect($entries)->firstWhere('message', 'Stripe webhook received');
+
+    expect($received)->not->toBeNull()
+        ->and($received['context'])->toMatchArray([
+            'provider' => 'stripe',
+            'type' => 'checkout.session.completed',
+            'event_id' => 'evt_test_1',
+            'object_id' => $order->stripe_session_id,
+            'order_id' => (string) $order->id,
+        ]);
+
+    $written = json_encode($entries, JSON_UNESCAPED_UNICODE);
+    expect($written)->not->toContain('lucia@example.es')
+        ->not->toContain('Fernández')
+        ->not->toContain('600111222');
 });
 
 it('marks the order failed on checkout.session.expired', function () {
@@ -347,6 +456,31 @@ it('keeps the access open on a partial refund and says how much went back', func
         ->assertJsonPath('data.revenue_this_month.EUR', 148);
 });
 
+it('makes what Stripe reports together with its entry, so that a retried event leaves both', function (string $type, array $object, string $action, array $after) {
+    $order = stripePaidOrder();
+    $event = new ProcessPaymentEvent('stripe', stripeObjectEvent($type, ['id' => 'ch_or_dp_1', 'payment_intent' => 'pi_test_123', 'currency' => 'eur'] + $object));
+    $state = fn (): array => ['status' => $order->refresh()->status, 'refunded_c' => $order->refunded_c, 'disputed' => $order->disputed_at !== null];
+    $logDown = true;
+    AuditLog::creating(function () use (&$logDown): void {
+        if ($logDown) {
+            throw new RuntimeException('The audit log is unavailable.');
+        }
+    });
+
+    // The change alone used to stay, and the retried job, finding it made, never recorded it.
+    expect(fn () => $event->handle())->toThrow(RuntimeException::class)
+        ->and($state())->toBe(['status' => 'paid', 'refunded_c' => 0, 'disputed' => false]);
+
+    $logDown = false;
+    $event->handle();
+    expect($state())->toBe($after)
+        ->and(AuditLog::query()->where('action', $action)->count())->toBe(1);
+})->with([
+    'a full refund' => ['charge.refunded', ['amount' => 19900, 'amount_refunded' => 19900, 'refunded' => true], 'order.refunded', ['status' => 'refunded', 'refunded_c' => 19900, 'disputed' => false]],
+    'a partial refund' => ['charge.refunded', ['amount' => 19900, 'amount_refunded' => 5060, 'refunded' => false], 'order.partially_refunded', ['status' => 'paid', 'refunded_c' => 5060, 'disputed' => false]],
+    'a dispute' => ['charge.dispute.created', ['amount' => 19900, 'reason' => 'fraudulent', 'status' => 'needs_response'], 'order.disputed', ['status' => 'paid', 'refunded_c' => 0, 'disputed' => true]],
+]);
+
 it('changes nothing for a refund or a dispute of a payment no order holds', function (string $type) {
     $order = stripePaidOrder();
 
@@ -433,3 +567,33 @@ it('refunds the order and closes its access when the dispute is lost', function 
         ->and(AuditLog::query()->where('action', 'order.refunded')->value('meta'))
         ->toMatchArray(['dispute' => 'dp_test_1', 'status' => 'lost']);
 });
+
+it('keeps the access and the money when a dispute ends without a chargeback', function (string $ending) {
+    $order = stripePaidOrder();
+    $dispute = fn (string $type, string $status) => stripeObjectEvent($type, [
+        'id' => 'dp_test_1',
+        'object' => 'dispute',
+        'payment_intent' => 'pi_test_123',
+        'amount' => 19900,
+        'currency' => 'eur',
+        'reason' => 'general',
+        'status' => $status,
+    ]);
+
+    postStripeWebhook($dispute('charge.dispute.created', 'warning_needs_response'))->assertOk();
+    expect($order->fresh()->disputed_at)->not->toBeNull();
+
+    postStripeWebhook($dispute('charge.dispute.closed', $ending))->assertOk();
+
+    $order->refresh();
+
+    expect($order->status)->toBe('paid')
+        ->and($order->refunded_c)->toBe(0)
+        ->and($order->disputed_at)->toBeNull()
+        ->and($order->user->isEnrolledIn($order->course))->toBeTrue()
+        ->and(AuditLog::query()->where('action', 'order.refunded')->exists())->toBeFalse()
+        ->and(AuditLog::query()->where('action', 'order.dispute_closed')->sole()->meta)->toMatchArray(['status' => $ending]);
+})->with([
+    'an inquiry closed' => 'warning_closed',
+    'a dispute prevented' => 'prevented',
+]);

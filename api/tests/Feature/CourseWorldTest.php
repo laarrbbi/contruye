@@ -467,6 +467,22 @@ it('serves a module\'s steps to its owners only, with the student\'s regional ra
         ->and($adminWorld['steps'][0]['offices'])->toBe([]);
 });
 
+it('refuses the 3D overview to a signed-in user without the course, naming none of its modules', function () {
+    $course = Course::factory()->create(['status' => 'published']);
+    $module = Module::factory()->create(['course_id' => $course->id, 'order' => 1, 'number' => 1, 'title_es' => 'Solar de prueba']);
+    $url = "/api/courses/{$course->slug}/world";
+
+    $refused = $this->actingAs(User::factory()->create())->getJson($url)->assertForbidden();
+    expect($refused->getContent())->not->toContain('Solar de prueba')->not->toContain('"modules"');
+
+    // Who owns a module of it reads the town.
+    $owner = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $owner->id, 'course_id' => $course->id, 'module_id' => $module->id]);
+    $this->actingAs($owner)->getJson($url)->assertOk()
+        ->assertJsonPath('data.modules.0.id', $module->id)
+        ->assertJsonPath('data.modules.0.is_locked', false);
+});
+
 it('serves the works of Module 6: films stopped part-way, the X-ray, the plan and the course\'s name for each part', function () {
     $this->seed([CurriculumV2Seeder::class, ChecklistSeeder::class, ProvinceGuideSeeder::class]);
     $course = Course::query()->firstOrFail();

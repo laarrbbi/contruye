@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\Assistant\Credits;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Credits for one student this month, written to the ledger (append-only):
@@ -29,8 +30,10 @@ class AssistantCredits extends Command
             return self::FAILURE;
         }
 
-        $entry = $credits->grant($user, $amount, (string) $this->option('note'));
-        AuditLog::record(null, 'assistant.credits_granted', $user, ['credits' => $amount, 'entry' => $entry->id, 'via' => 'console']);
+        DB::transaction(function () use ($credits, $user, $amount): void {
+            $entry = $credits->grant($user, $amount, (string) $this->option('note'));
+            AuditLog::record(null, 'assistant.credits_granted', $user, ['credits' => $amount, 'entry' => $entry->id, 'via' => 'console']);
+        });
         $this->info("{$amount} credits for {$user->email} in ".Credits::period().'.');
 
         return self::SUCCESS;

@@ -1,18 +1,28 @@
 <?php
 
+use App\Http\Controllers\Api\AttachmentController;
+use App\Http\Controllers\Api\ChecklistController;
+use App\Http\Controllers\Api\CourseDocumentController;
+use App\Http\Controllers\Api\CourseFileController;
+use App\Http\Controllers\Api\CourseWorldController;
 use App\Http\Controllers\Api\FinancialsController;
 use App\Http\Controllers\Api\LearnContentController;
 use App\Http\Controllers\Api\PlaybackController;
+use App\Http\Controllers\Api\ProvinceDirectoryController;
 use App\Http\Controllers\Api\QuizController;
 use App\Http\Controllers\Api\SmallTemplateController;
 use App\Models\AuditLog;
 use App\Models\Course;
+use App\Models\CourseDocument;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Module;
 use App\Models\Quiz;
 use App\Models\User;
 use App\Support\Protection\ContentFingerprint;
+use Database\Seeders\ChecklistSeeder;
+use Database\Seeders\CurriculumV2Seeder;
+use Database\Seeders\ProvinceGuideSeeder;
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Event;
@@ -95,6 +105,26 @@ it('marks the text with its reader, invisibly, and reads the mark back', functio
     unlink($file);
 });
 
+it('names every account a copy was put together from, and finds nothing in a text without a mark', function () {
+    config(['protection.fingerprint' => true]);
+    [$one, $two] = User::factory()->count(2)->create();
+    $copy = tempnam(sys_get_temp_dir(), 'copy');
+
+    file_put_contents($copy, 'El solar '.ContentFingerprint::mark($one->id).'se compra con números. La '.ContentFingerprint::mark($two->id).'repercusión manda.');
+    expect(Artisan::call('content:trace', ['file' => $copy]))->toBe(0);
+    expect(Artisan::output())->toContain($one->email)->toContain($two->email)->toContain('2 accounts');
+
+    file_put_contents($copy, 'El solar se compra con números.');
+    expect(Artisan::call('content:trace', ['file' => $copy]))->toBe(1);
+    expect(Artisan::output())->toContain('No mark found');
+
+    file_put_contents($copy, '');
+    expect(Artisan::call('content:trace', ['file' => $copy]))->toBe(1);
+    expect(Artisan::output())->toContain('No text to read');
+
+    unlink($copy);
+});
+
 it('cannot be made to name an account without the key', function () {
     config(['protection.fingerprint' => true, 'app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
     $target = 4242;
@@ -159,6 +189,41 @@ it('marks every paragraph, item and cell, also one that opens in bold, with a li
     expect(preg_replace('/[\x{2061}-\x{2063}]/u', '', $html))->toContain('<strong>Objetivo:</strong> comprar bien el solar.');
 });
 
+it('marks every text a student reads with their mark: a document, a module\'s introduction and sections, a lesson\'s blocks', function () {
+    config(['protection.fingerprint' => true]);
+    ['course' => $course, 'owned' => $owned, 'lesson' => $lesson, 'student' => $student] = protectedCourse();
+    CourseDocument::query()->create(['course_id' => $course->id, 'slug' => 'introduccion', 'order' => 1, 'title_es' => 'Introducción', 'body_es' => 'El curso sigue una promoción real de principio a fin.', 'access' => 'enrolled']);
+    $owned->contentBlocks()->create(['order' => 1, 'type' => 'overview', 'body_es' => "## Dónde ir\n\nAl ayuntamiento de tu municipio, con el proyecto."]);
+    $lesson->contentBlocks()->create(['order' => 1, 'type' => 'expert_tip', 'body_es' => 'No firmes nunca antes de tener la licencia.']);
+
+    $traced = fn (?string $html) => ContentFingerprint::trace(strip_tags((string) $html));
+
+    $document = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/documents/introduccion")->assertOk()->json('data.body_html');
+    $module = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$owned->id}/content")->assertOk()->json('data');
+    $blocks = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/lessons/{$lesson->id}/content")->assertOk()->json('data.blocks');
+
+    expect($traced($document))->toBe([$student->id => 1])
+        ->and($traced($module['description_html']))->toBe([$student->id => 1])
+        ->and($traced($module['blocks'][0]['body_html']))->toBe([$student->id => 1])
+        ->and($traced($blocks[0]['body_html']))->toBe([$student->id => 1]);
+});
+
+it('marks the 3D script\'s quotes of the lessons with the student who reads them', function () {
+    config(['protection.fingerprint' => true]);
+    $this->seed([CurriculumV2Seeder::class, ChecklistSeeder::class, ProvinceGuideSeeder::class]);
+    $course = Course::query()->firstOrFail();
+    $one = Module::query()->where('course_id', $course->id)->where('number', 1)->firstOrFail();
+    $student = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => $one->id]);
+
+    $steps = $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$one->id}/world")->assertOk()->json('data.steps');
+    $quotes = collect($steps)->pluck('quote_html')->filter()->implode(' ');
+    $found = ContentFingerprint::trace(strip_tags($quotes));
+
+    expect(array_keys($found))->toBe([$student->id])
+        ->and($found[$student->id])->toBeGreaterThanOrEqual(count($steps));
+});
+
 it('stops a script walking the course, and tells the owner once', function () {
     config(['protection.per_minute' => 3]);
     ['course' => $course, 'lesson' => $lesson, 'student' => $student] = protectedCourse();
@@ -174,6 +239,22 @@ it('stops a script walking the course, and tells the owner once', function () {
     $this->actingAs($student)->getJson($url)->assertStatus(429);
 
     expect(AuditLog::query()->where('action', 'content.rate_limited')->where('user_id', $student->id)->count())->toBe(1);
+});
+
+it('stops a reader at the hour\'s ceiling too, however slowly each minute is used', function () {
+    config(['protection.per_minute' => 100, 'protection.per_hour' => 3]);
+    ['course' => $course, 'owned' => $owned, 'student' => $student] = protectedCourse();
+    $url = "/api/courses/{$course->slug}/modules/{$owned->id}/content";
+
+    foreach (range(1, 3) as $i) {
+        $this->actingAs($student)->getJson($url)->assertOk();
+    }
+
+    $refused = $this->actingAs($student)->getJson($url)->assertTooManyRequests();
+
+    // The wait is the hour's, not a minute's.
+    expect((int) $refused->headers->get('Retry-After'))->toBeGreaterThan(60)
+        ->and(AuditLog::query()->where('action', 'content.rate_limited')->where('user_id', $student->id)->count())->toBe(1);
 });
 
 it('serves no more than its ceiling to requests that come together', function () {
@@ -208,12 +289,33 @@ it('counts starting a quiz as reading it', function () {
     $this->actingAs($student)->postJson("/api/quizzes/{$quiz->id}/attempts")->assertTooManyRequests();
 });
 
-it('meters every route that serves course material, the quizzes and the templates included', function () {
+it('counts a signed-in student\'s playback in the meter, and never a visitor\'s', function () {
+    config([
+        'protection.per_minute' => 1,
+        'services.bunny.library_id' => '123456',
+        'services.bunny.token_key' => 'test-token-key',
+    ]);
+    ['locked' => $locked, 'student' => $student] = protectedCourse();
+    $preview = Lesson::factory()->freePreview()->for($locked)->create(['bunny_video_id' => 'vid-preview']);
+
+    foreach (range(1, 3) as $i) {
+        $this->getJson("/api/lessons/{$preview->id}/playback")->assertOk();
+    }
+
+    $this->actingAs($student)->getJson("/api/lessons/{$preview->id}/playback")->assertOk();
+    $this->actingAs($student)->getJson("/api/lessons/{$preview->id}/playback")->assertTooManyRequests();
+});
+
+it('meters every route that serves course material, from the lessons to the downloads and the 3D scripts', function () {
     // Calculating with a template is not material: it is not metered.
     $material = [
         [LearnContentController::class, 'lesson'], [LearnContentController::class, 'module'],
         [PlaybackController::class, 'show'],
         [QuizController::class, 'show'], [QuizController::class, 'start'],
+        [ChecklistController::class, 'index'], [CourseDocumentController::class, 'show'],
+        [AttachmentController::class, 'download'], [CourseFileController::class, 'download'],
+        [CourseWorldController::class, 'module'], [CourseWorldController::class, 'track'],
+        [ProvinceDirectoryController::class, 'show'],
         [SmallTemplateController::class, 'show'], [SmallTemplateController::class, 'excel'],
         [FinancialsController::class, 'inputs'], [FinancialsController::class, 'excel'],
     ];
@@ -242,6 +344,26 @@ it('flags an account that opens an unusual number of pages in a day', function (
     $this->actingAs($student)->getJson("/api/courses/{$course->slug}/checklists")->assertOk();
     $alert = AuditLog::query()->where('action', 'content.unusual_reading')->where('user_id', $student->id)->sole();
     expect($alert->meta['pages_today'] ?? null)->toBe(3);
+});
+
+it('tells the owner about an unusual day of reading once, and again on another day', function () {
+    config(['protection.daily_alert' => 1]);
+    ['course' => $course, 'owned' => $owned, 'locked' => $locked, 'student' => $student] = protectedCourse();
+    $alerts = fn () => AuditLog::query()->where('action', 'content.unusual_reading')->where('user_id', $student->id)->count();
+
+    $this->travelTo(now()->startOfDay()->addHours(10));
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$owned->id}/content")->assertOk();
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$locked->id}/content")->assertOk();
+    // A third distinct page the same day: still one entry.
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/checklists")->assertOk();
+    expect($alerts())->toBe(1);
+
+    $this->travel(1)->days();
+    $this->travel(1)->hours();
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$owned->id}/content")->assertOk();
+    expect($alerts())->toBe(1);
+    $this->actingAs($student)->getJson("/api/courses/{$course->slug}/modules/{$locked->id}/content")->assertOk();
+    expect($alerts())->toBe(2);
 });
 
 it('does not meter the people who write the course', function () {

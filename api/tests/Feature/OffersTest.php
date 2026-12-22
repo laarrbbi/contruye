@@ -1,6 +1,7 @@
 <?php
 
 use App\Mail\OfferMail;
+use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
@@ -55,6 +56,21 @@ it('offers the after-purchase offer from 24 to 48 hours after the first purchase
     expect(offerStages($student))->toBe([]);
 });
 
+it('keeps a recorded moment, and its deadline, when the purchase it came from is later refunded', function () {
+    liveOffer('after_purchase');
+    $firstPaidAt = now()->subHours(30)->startOfSecond();
+    $student = paidStudent($firstPaidAt);
+    $closes = $this->actingAs($student)->getJson('/api/me/offers')->assertOk()->json('data.0.closes_at');
+
+    // The first order is refunded; another is paid now.
+    Order::query()->where('user_id', $student->id)->update(['status' => 'refunded']);
+    Order::factory()->create(['user_id' => $student->id, 'status' => 'paid', 'paid_at' => now()]);
+    $this->actingAs($student)->getJson('/api/me/offers')->assertOk();
+
+    expect(UserOffer::query()->where('user_id', $student->id)->sole()->triggered_at->equalTo($firstPaidAt))->toBeTrue()
+        ->and($closes)->toBe($firstPaidAt->copy()->addHours(48)->toIso8601String());
+});
+
 it('offers the milestone offer once the first module is finished, not before', function () {
     liveOffer('milestone');
     $course = Course::factory()->create(['status' => 'published']);
@@ -105,6 +121,23 @@ it('records seen and click once, and never shows a closed offer again', function
     $this->actingAs($student)->postJson('/api/me/offers/after_purchase/delete')->assertNotFound();
 });
 
+it('marks only the student\'s own offer seen, clicked or closed', function () {
+    liveOffer('after_purchase', ['delay_hours' => 0]);
+    $alice = paidStudent();
+    $bob = paidStudent();
+    expect(offerStages($alice))->toBe(['after_purchase'])
+        ->and(offerStages($bob))->toBe(['after_purchase']);
+
+    foreach (['seen', 'click', 'dismiss'] as $action) {
+        $this->actingAs($alice)->postJson("/api/me/offers/after_purchase/{$action}")->assertNoContent();
+    }
+
+    $bobs = UserOffer::query()->where('user_id', $bob->id)->sole();
+    expect($bobs->only(['seen_at', 'clicked_at', 'dismissed_at']))->toBe(['seen_at' => null, 'clicked_at' => null, 'dismissed_at' => null])
+        ->and(offerStages($bob))->toBe(['after_purchase'])
+        ->and(offerStages($alice))->toBe([]);
+});
+
 it('does not sell a course to a student who already has it in full', function () {
     $big = Course::factory()->create(['status' => 'published', 'slug' => 'formacion-excel']);
     Module::factory()->create(['course_id' => $big->id]);
@@ -117,6 +150,22 @@ it('does not sell a course to a student who already has it in full', function ()
 
     Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $big->id, 'module_id' => null]);
     expect(offerStages($student))->toBe([]);
+});
+
+it('e-mails no offer for a course the student already has in full', function () {
+    Mail::fake();
+    $excel = Course::factory()->create(['status' => 'published', 'slug' => 'formacion-excel']);
+    Module::factory()->create(['course_id' => $excel->id]);
+    liveOffer('after_purchase', ['url' => null, 'course_id' => $excel->id]);
+    $owner = paidStudent(now()->subHours(25));
+    Enrollment::factory()->create(['user_id' => $owner->id, 'course_id' => $excel->id, 'module_id' => null]);
+    $other = paidStudent(now()->subHours(25));
+
+    $this->artisan('offers:send')->assertSuccessful();
+
+    Mail::assertQueued(OfferMail::class, 1);
+    Mail::assertQueued(OfferMail::class, fn (OfferMail $mail) => $mail->hasTo($other->email));
+    expect(UserOffer::query()->where('user_id', $owner->id)->value('emailed_at'))->toBeNull();
 });
 
 it('e-mails an offer once when its window opens, and respects the unsubscribe link', function () {
@@ -285,6 +334,56 @@ it('lets the admin write the three offers, and refuses one switched on with noth
     expect($offer->fresh()->activated_at)->not->toBeNull();
 
     $this->actingAs(User::factory()->create())->getJson('/api/admin/offers')->assertForbidden();
+});
+
+it('refuses an offer link that is not a web address, and a price in cents, and keeps the offer as it was', function () {
+    $admin = User::factory()->admin()->create();
+    $offer = Offer::query()->where('stage', Offer::STAGES[0])->firstOrFail();
+    $base = ['is_active' => true, 'title_es' => 'Formación Excel', 'delay_hours' => 0, 'available_hours' => null, 'modules_required' => 1, 'send_email' => false];
+
+    // The link is a button in the student's app and in an e-mail: only a web address.
+    foreach (['javascript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'ftp://example.es/oferta', 'oferta'] as $link) {
+        $this->actingAs($admin)->putJson("/api/admin/offers/{$offer->id}", $base + ['url' => $link])
+            ->assertUnprocessable()->assertJsonValidationErrors('url');
+    }
+    foreach ([990.5, -1, '9,90'] as $price) {
+        $this->actingAs($admin)->putJson("/api/admin/offers/{$offer->id}", $base + ['url' => 'https://example.es/excel', 'price_eur' => $price])
+            ->assertUnprocessable()->assertJsonValidationErrors('price_eur');
+    }
+
+    $offer->refresh();
+    expect($offer->is_active)->toBeFalse()
+        ->and($offer->url)->toBeNull()
+        ->and($offer->title_es)->toBeNull();
+});
+
+it('records who changed an offer and whether it is on', function () {
+    $admin = User::factory()->admin()->create();
+    $offer = Offer::query()->where('stage', 'milestone')->firstOrFail();
+
+    $this->actingAs($admin)->putJson("/api/admin/offers/{$offer->id}", [
+        'is_active' => true, 'title_es' => 'Formación Excel', 'url' => 'https://example.es/excel',
+        'delay_hours' => 0, 'available_hours' => null, 'modules_required' => 1, 'send_email' => true,
+    ])->assertOk();
+
+    $entry = AuditLog::query()->where('action', 'offer.updated')->sole();
+    expect($entry->user_id)->toBe($admin->id)
+        ->and($entry->auditable_id)->toBe($offer->id)
+        ->and($entry->meta)->toBe(['stage' => 'milestone', 'is_active' => true]);
+});
+
+it('changes no offer without the entry that records it', function () {
+    $admin = User::factory()->admin()->create();
+    $offer = Offer::query()->where('stage', 'milestone')->firstOrFail();
+
+    AuditLog::creating(fn () => throw new RuntimeException('The audit log is unavailable.'));
+
+    $this->actingAs($admin)->putJson("/api/admin/offers/{$offer->id}", [
+        'is_active' => true, 'title_es' => 'Formación Excel', 'url' => 'https://example.es/excel',
+        'delay_hours' => 0, 'available_hours' => null, 'modules_required' => 1, 'send_email' => true,
+    ])->assertServerError();
+
+    expect($offer->fresh()->only(['is_active', 'title_es', 'url']))->toBe(['is_active' => false, 'title_es' => null, 'url' => null]);
 });
 
 it('leaves an e-mail it could not queue unclaimed, and the next run sends it', function () {

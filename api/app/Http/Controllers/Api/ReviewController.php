@@ -63,6 +63,7 @@ class ReviewController extends Controller
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
                 'per_page' => $page->perPage(),
+                'total' => $page->total(),
                 'distribution' => $distribution,
                 'can_review' => $user !== null && $user->isEnrolledIn($course),
                 'my_review' => $mine === null ? null : ReviewResource::make($mine)->resolve(),

@@ -12,6 +12,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CourseController extends Controller
@@ -34,10 +35,12 @@ class CourseController extends Controller
             $data['slug'] = $this->uniqueSlug($data['title_es']);
         }
 
-        $course = Course::create($data);
-        $course->refresh(); // pick up DB defaults (status)
+        $course = DB::transaction(function () use ($request, $data): Course {
+            $course = Course::create($data)->refresh(); // pick up DB defaults (status)
+            AuditLog::record($request->user(), 'course.created', $course, ['slug' => $course->slug]);
 
-        AuditLog::record($request->user(), 'course.created', $course, ['slug' => $course->slug]);
+            return $course;
+        });
 
         return AdminCourseResource::make($course)
             ->response()
@@ -62,14 +65,15 @@ class CourseController extends Controller
             unset($data['slug']);
         }
 
-        // Price and publication state are the two levers worth attributing.
-        $before = $course->only(['slug', 'status', 'price_eur']);
-        $course->update($data);
-
-        AuditLog::record($request->user(), 'course.updated', $course, [
-            'before' => $before,
-            'after' => $course->only(array_keys($before)),
-        ]);
+        DB::transaction(function () use ($request, $course, $data): void {
+            // Price and publication state are the two levers worth attributing.
+            $before = $course->only(['slug', 'status', 'price_eur']);
+            $course->update($data);
+            AuditLog::record($request->user(), 'course.updated', $course, [
+                'before' => $before,
+                'after' => $course->only(array_keys($before)),
+            ]);
+        });
 
         return AdminCourseResource::make($course);
     }
@@ -91,9 +95,10 @@ class CourseController extends Controller
             ], 409);
         }
 
-        AuditLog::record($request->user(), 'course.deleted', $course, ['slug' => $course->slug]);
-
-        $course->delete();
+        DB::transaction(function () use ($request, $course): void {
+            AuditLog::record($request->user(), 'course.deleted', $course, ['slug' => $course->slug]);
+            $course->delete();
+        });
 
         return response()->noContent();
     }

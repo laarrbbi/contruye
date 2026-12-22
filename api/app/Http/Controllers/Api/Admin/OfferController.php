@@ -8,6 +8,7 @@ use App\Models\Offer;
 use App\Models\UserOffer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -65,8 +66,10 @@ class OfferController extends Controller
             }
         }
 
-        $offer->update($data);
-        AuditLog::record($request->user(), 'offer.updated', $offer, ['stage' => $offer->stage, 'is_active' => $offer->is_active]);
+        DB::transaction(function () use ($request, $offer, $data): void {
+            $offer->update($data);
+            AuditLog::record($request->user(), 'offer.updated', $offer, ['stage' => $offer->stage, 'is_active' => $offer->is_active]);
+        });
 
         return response()->json(['data' => $this->payload($offer->refresh())]);
     }

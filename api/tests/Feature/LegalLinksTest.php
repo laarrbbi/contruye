@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Services\LegalParameters;
 use App\Support\Legal\WebLinks;
 use App\Support\Markdown;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 
 it('links a law to its official text in a new tab, without changing a word', function () {
     $html = Markdown::toHtml('El **RDL 7/2015**, texto refundido de la Ley de Suelo.');
@@ -98,6 +100,28 @@ it('only links to official sites, over https', function () {
         expect(parse_url($url, PHP_URL_SCHEME))->toBe('https')
             ->and(collect($official)->contains(fn (string $domain) => $host === $domain || str_ends_with($host, '.'.$domain)))->toBeTrue("{$url} is not an official site");
     }
+});
+
+it('says which official link no longer answers or no longer shows its law, without going online', function () {
+    $laws = collect(config('legal.laws'));
+    $numbers = $laws->map(fn (array $law) => preg_match('#\d+/\d{4}#', $law['title'], $match) === 1 ? $match[0] : '')->implode(' ');
+    $broken = [];
+    Http::fake(function (HttpRequest $request) use ($numbers, &$broken) {
+        return match ($broken[$request->url()] ?? null) {
+            'gone' => Http::response('', 404),
+            'silent' => Http::response('<html>Una página que ya no cita la ley</html>'),
+            default => Http::response("<html>{$numbers}</html>"),
+        };
+    });
+
+    $this->artisan('legal:check-links')->assertSuccessful();
+
+    [$gone, $silent] = $laws->filter(fn (array $law) => preg_match('#\d+/\d{4}#', $law['title']) === 1)->pluck('url')->unique()->take(2)->values()->all();
+    $broken = [$gone => 'gone', $silent => 'silent'];
+    $this->artisan('legal:check-links')
+        ->expectsOutputToContain('404')
+        ->expectsOutputToContain('(no muestra')
+        ->assertFailed();
 });
 
 it('gives each province its community\'s official pages', function () {

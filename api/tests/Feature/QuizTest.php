@@ -53,6 +53,20 @@ it('gives a module quiz to the owners of its module, without the answers', funct
     $this->actingAs($student)->postJson("/api/quizzes/{$lockedQuiz->id}/attempts")->assertForbidden();
 });
 
+it('lists each quiz in the outline without a question or an answer, the exam\'s included', function () {
+    [$course, $owned] = quizCourse();
+    Quiz::factory()->forModule($owned)->create();
+    Quiz::factory()->finalExam($course)->create();
+    $full = User::factory()->create();
+    Enrollment::factory()->create(['user_id' => $full->id, 'course_id' => $course->id, 'module_id' => null]);
+
+    $outline = $this->actingAs($full)->getJson("/api/courses/{$course->slug}/learn")->assertOk();
+
+    expect($outline->json('data.modules.0.quiz.questions_count'))->toBe(4)
+        ->and($outline->json('data.course.final_exam.questions_count'))->toBe(4)
+        ->and($outline->getContent())->not->toContain('Pregunta 1')->not->toContain('Opción B')->not->toContain('correcta');
+});
+
 it('grades on the server, keeps the attempt, and then shows the right answers', function () {
     [, $owned] = quizCourse();
     $quiz = Quiz::factory()->forModule($owned)->create();
@@ -87,6 +101,28 @@ it('grades on the server, keeps the attempt, and then shows the right answers', 
     $module = collect($this->actingAs($student)->getJson("/api/courses/{$owned->course->slug}/learn")->json('data.modules'))
         ->firstWhere('id', $owned->id);
     expect($module['quiz'])->toMatchArray(['passed' => true, 'best_score' => 3, 'attempts_count' => 1]);
+});
+
+it('grades an attempt once when another tab\'s sheet is recorded while this one is on its way', function () {
+    [, $owned] = quizCourse();
+    $student = studentOwning($owned);
+    $quiz = Quiz::factory()->forModule($owned)->create();
+    $attemptId = $this->actingAs($student)->postJson("/api/quizzes/{$quiz->id}/attempts")->assertCreated()->json('data.open_attempt.id');
+    $attempt = QuizAttempt::query()->findOrFail($attemptId);
+
+    // The other tab's sheet, all four right, is recorded right after this request first reads the attempt.
+    changeRowOnFirstRead($attempt, [
+        'answers' => json_encode(['1' => 'B', '2' => 'B', '3' => 'B', '4' => 'B']),
+        'score' => 4, 'passed' => true, 'submitted_at' => now(),
+    ]);
+
+    $this->actingAs($student)->postJson("/api/quiz-attempts/{$attemptId}/submit", ['answers' => ['1' => 'A', '2' => 'A', '3' => 'A', '4' => 'A']])
+        ->assertConflict()
+        ->assertJsonPath('data.score', 4)
+        ->assertJsonPath('data.results.0.answer', 'B');
+
+    expect($attempt->fresh()->score)->toBe(4)
+        ->and($attempt->fresh()->answers)->toBe(['1' => 'B', '2' => 'B', '3' => 'B', '4' => 'B']);
 });
 
 it('fails an attempt below the pass mark, and refuses answers to questions that do not exist', function () {
@@ -390,4 +426,26 @@ it('still grades an exam that arrives within the grace after its deadline', func
     $this->actingAs($student)->postJson("/api/quiz-attempts/{$attemptId}/submit", [
         'answers' => ['1' => 'B', '2' => 'B', '3' => 'B', '4' => 'B'],
     ])->assertOk()->assertJsonPath('data.score', 4);
+});
+
+it('grades an exam sheet that arrives in the last second of its grace, and closes one a second later', function () {
+    [$course] = quizCourse();
+    $exam = Quiz::factory()->finalExam($course)->create();
+    [$onTime, $late] = User::factory()->count(2)->create();
+    foreach ([$onTime, $late] as $student) {
+        Enrollment::factory()->create(['user_id' => $student->id, 'course_id' => $course->id, 'module_id' => null]);
+    }
+    $sheet = ['answers' => ['1' => 'B', '2' => 'B', '3' => 'B', '4' => 'B']];
+
+    $this->travelTo(now()->startOfMinute());
+    $first = $this->actingAs($onTime)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated()->json('data.open_attempt.id');
+    $second = $this->actingAs($late)->postJson("/api/quizzes/{$exam->id}/attempts")->assertCreated()->json('data.open_attempt.id');
+
+    // Sixty minutes, then the 120 seconds of grace to the second.
+    $this->travel(60 * 60 + 120)->seconds();
+    $this->actingAs($onTime)->postJson("/api/quiz-attempts/{$first}/submit", $sheet)->assertOk()->assertJsonPath('data.score', 4);
+
+    $this->travel(1)->seconds();
+    $this->actingAs($late)->postJson("/api/quiz-attempts/{$second}/submit", $sheet)->assertConflict();
+    expect(QuizAttempt::query()->findOrFail($second)->score)->toBe(0);
 });

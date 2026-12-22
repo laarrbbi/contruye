@@ -8,10 +8,13 @@ use App\Models\ChecklistItem;
 use App\Models\Course;
 use App\Models\CustomTask;
 use App\Models\Module;
+use App\Models\User;
 use App\Support\Markdown;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The student's roadmap: per-module curated checklists plus their own tasks.
@@ -22,6 +25,9 @@ use Illuminate\Http\Response;
 class ChecklistController extends Controller
 {
     use AuthorizesCourseAccess;
+
+    /** A student's own tasks in one module. */
+    private const MAX_TASKS = 100;
 
     public function index(Request $request, Course $course): JsonResponse
     {
@@ -108,22 +114,24 @@ class ChecklistController extends Controller
 
         $data = $request->validate(['body' => ['required', 'string', 'max:500']]);
 
-        // A personal list, not a database dump — keep it human-sized.
-        abort_if(
-            CustomTask::query()->where('user_id', $user->id)->where('module_id', $module->id)->count() >= 100,
-            422,
-            __('Task limit reached for this module.'),
-        );
+        // Counted and saved under a lock on the student's row: two tasks sent at
+        // once are counted, and take their place in the list, one after the other.
+        $task = DB::transaction(function () use ($user, $module, $data): CustomTask {
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+            $tasks = CustomTask::query()->where('user_id', $user->id)->where('module_id', $module->id);
 
-        $task = CustomTask::create([
-            'user_id' => $user->id,
-            'module_id' => $module->id,
-            'body' => $data['body'],
-            'order' => (int) CustomTask::query()
-                ->where('user_id', $user->id)
-                ->where('module_id', $module->id)
-                ->max('order') + 1,
-        ]);
+            // A personal list, not a database dump — keep it human-sized.
+            if ((clone $tasks)->count() >= self::MAX_TASKS) {
+                throw ValidationException::withMessages(['body' => [__('Task limit reached for this module.')]]);
+            }
+
+            return CustomTask::create([
+                'user_id' => $user->id,
+                'module_id' => $module->id,
+                'body' => $data['body'],
+                'order' => (int) $tasks->max('order') + 1,
+            ]);
+        });
 
         // A new task is not done: the column's default, which create() does not read back.
         return response()->json(['data' => [

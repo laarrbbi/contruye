@@ -6,12 +6,14 @@ use App\Models\Course;
 use App\Models\Invoice;
 use App\Models\Module;
 use App\Models\Order;
+use App\Models\OrderModule;
 use App\Models\User;
 use App\Services\InvoiceBuilder;
 use App\Services\SpanishNumberSpeller;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\View;
 
 it('blocks invoicing endpoints for guests and non-admins', function () {
     $this->getJson('/api/admin/invoicing/settings')->assertUnauthorized();
@@ -46,6 +48,23 @@ it('round-trips seller settings and reports missing required fields', function (
         ->assertJsonPath('seller.business_name', '[DEMO] Construye Academy');
 });
 
+it('refuses a seller field over 500 characters, naming each one, and keeps the seller as it was', function () {
+    $admin = User::factory()->admin()->create();
+    completeSellerSettings();
+
+    $this->actingAs($admin)->putJson('/api/admin/invoicing/settings', [
+        'business_name' => str_repeat('a', 501),
+        'nif' => 'B12345674',
+        'address' => str_repeat('b', 501),
+    ])->assertUnprocessable()->assertJsonValidationErrors(['business_name', 'address']);
+
+    $this->actingAs($admin)->getJson('/api/admin/invoicing/settings')
+        ->assertOk()
+        ->assertJsonPath('complete', true)
+        ->assertJsonPath('seller.business_name', '[DEMO] Construye Academy');
+    expect(AuditLog::query()->where('action', 'invoicing.settings_updated')->exists())->toBeFalse();
+});
+
 it('refuses to invoice unpaid orders, incomplete settings, and duplicates', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $student = User::factory()->create();
@@ -75,6 +94,36 @@ it('refuses to invoice unpaid orders, incomplete settings, and duplicates', func
         ->assertCreated();
     $this->actingAs($admin)->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
         ->assertConflict();
+});
+
+it('issues no invoice for an order whose money went back', function () {
+    $admin = User::factory()->admin()->create();
+    completeSellerSettings();
+    $order = paidModulesOrder(User::factory()->create());
+    expect($order->markRefunded(13200))->toBeTrue();
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertConflict()
+        ->assertJsonPath('message', 'Only paid orders can be invoiced.');
+
+    expect(Invoice::query()->count())->toBe(0);
+});
+
+it('issues no invoice for an order refunded while the request was on its way', function () {
+    $admin = User::factory()->admin()->create();
+    completeSellerSettings();
+    $order = paidModulesOrder(User::factory()->create());
+    // The refund (Stripe's webhook, another admin) commits right after this request first read the order.
+    changeOrderOnFirstRead($order, ['status' => 'refunded', 'refunded_c' => 13200, 'refunded_at' => now()]);
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertConflict()
+        ->assertJsonPath('message', 'Only paid orders can be invoiced.');
+
+    expect(Invoice::query()->count())->toBe(0)
+        ->and(AuditLog::query()->where('action', 'invoice.created')->exists())->toBeFalse();
 });
 
 it('computes the net/IVA breakdown from IVA-inclusive amounts, exactly', function () {
@@ -255,6 +304,40 @@ it('rejects out-of-range issue dates', function () {
     }
 });
 
+it('lists every field an invoice request gets wrong, and takes only the four Spanish IVA rates', function () {
+    $admin = User::factory()->admin()->create();
+    completeSellerSettings();
+    $order = paidModulesOrder(User::factory()->create());
+
+    $this->actingAs($admin)
+        ->postJson("/api/admin/orders/{$order->id}/invoice", [])
+        ->assertUnprocessable()
+        ->assertJsonStructure(['message', 'errors'])
+        ->assertJsonValidationErrors(['buyer_name', 'buyer_address', 'iva_rate']);
+
+    foreach ([19, 7, 21.5, '21%', -21] as $rate) {
+        $this->actingAs($admin)
+            ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload(['iva_rate' => $rate]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['iva_rate']);
+    }
+
+    expect(Invoice::query()->count())->toBe(0);
+
+    // A correction takes the same rates, and a refused one changes nothing.
+    $this->actingAs($admin)->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())->assertCreated();
+    $invoice = Invoice::query()->sole();
+
+    $this->actingAs($admin)
+        ->putJson("/api/admin/invoices/{$invoice->id}", invoicePayload(['iva_rate' => 19]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['iva_rate']);
+
+    expect((float) $invoice->fresh()->iva_rate)->toBe(21.0)
+        ->and($invoice->fresh()->iva_c)->toBe($invoice->iva_c)
+        ->and(AuditLog::query()->where('action', 'invoice.updated')->exists())->toBeFalse();
+});
+
 it('lets the admin correct an invoice without touching number or date', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $student = User::factory()->create();
@@ -310,6 +393,31 @@ it('serves the PDF to the buyer and the admin, and to nobody else', function () 
         ->assertHeader('content-type', 'application/pdf');
 });
 
+it('prints the total in words on the invoice, the same document for the buyer and the admin', function () {
+    $admin = User::factory()->admin()->create();
+    $student = User::factory()->create();
+    completeSellerSettings();
+    $order = paidModulesOrder($student);
+    $this->actingAs($admin)->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())->assertCreated();
+    $invoice = Invoice::query()->sole();
+
+    $rendered = [];
+    View::composer('pdf.invoice', function ($view) use (&$rendered): void {
+        $rendered[] = [$view->getData()['invoice']->number, $view->getData()['amountInWords']];
+    });
+
+    expect($this->actingAs($student)->get("/api/orders/{$order->id}/invoice")->assertOk()->headers->get('content-disposition'))
+        ->toContain('factura-'.$invoice->number.'.pdf');
+    expect($this->actingAs($admin)->get("/api/admin/invoices/{$invoice->id}/pdf")->assertOk()->headers->get('content-disposition'))
+        ->toContain('factura-'.$invoice->number.'.pdf');
+
+    // 132 € paid, IVA included: the total in words, never the base (109,09 €).
+    expect($rendered)->toBe([
+        [$invoice->number, 'ciento treinta y dos euros'],
+        [$invoice->number, 'ciento treinta y dos euros'],
+    ]);
+});
+
 it('exposes the invoice on both order resources once issued', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     $student = User::factory()->create();
@@ -327,6 +435,37 @@ it('exposes the invoice on both order resources once issued', function () {
     $this->actingAs($admin)->getJson("/api/admin/orders/{$order->id}")
         ->assertOk()
         ->assertJsonPath('data.invoice.number', 'FAC-'.now()->year.'-00001');
+});
+
+it('lists invoices newest year and number first, and finds one by its number, buyer or e-mail', function () {
+    $admin = User::factory()->admin()->create();
+    $ana = User::factory()->create(['name' => 'Ana Ruiz Prieto', 'email' => 'ana.ruiz@example.es']);
+    $issue = fn (int $year, int $sequence, array $attributes = []) => Invoice::factory()->create([
+        'number' => sprintf('FAC-%d-%05d', $year, $sequence),
+        'year' => $year,
+        'sequence' => $sequence,
+        ...$attributes,
+    ]);
+
+    $issue(2025, 7);
+    $issue(2026, 2);
+    $issue(2026, 10, ['buyer_name' => 'Comunidad de Bienes Río Tajo']);
+    $issue(2026, 3, ['order_id' => Order::factory()->paid()->for($ana)->create()->id]);
+
+    $this->actingAs($admin)->getJson('/api/admin/invoices')
+        ->assertOk()
+        ->assertJsonPath('data.*.number', ['FAC-2026-00010', 'FAC-2026-00003', 'FAC-2026-00002', 'FAC-2025-00007']);
+
+    foreach ([
+        'FAC-2026-00002' => 'FAC-2026-00002',
+        'Río Tajo' => 'FAC-2026-00010',
+        'ana.ruiz@' => 'FAC-2026-00003',
+        'Ruiz Prieto' => 'FAC-2026-00003',
+    ] as $search => $number) {
+        $this->actingAs($admin)->getJson('/api/admin/invoices?search='.urlencode($search))
+            ->assertOk()
+            ->assertJsonPath('data.*.number', [$number]);
+    }
 });
 
 it('spells Spanish amounts correctly, including the awkward ones', function () {
@@ -436,6 +575,26 @@ it('names Financials, the extra, by its title: it has no module number', functio
     expect(array_column($lines, 'designation'))->toBe([
         'Curso online — CONSTRUYE — Financials — extra: la plantilla financiera profesional (acceso de por vida)',
     ]);
+});
+
+it('names the invoice lines in Spanish, whatever language the admin\'s browser reads', function () {
+    $admin = User::factory()->admin()->create();
+    $student = User::factory()->create(['locale' => 'en']);
+    $course = Course::factory()->create(['status' => 'published', 'title_es' => 'CONSTRUYE', 'title_en' => 'BUILD']);
+    $module = Module::factory()->create(['course_id' => $course->id, 'order' => 1, 'number' => 1, 'title_es' => 'El solar', 'title_en' => 'The plot', 'price_eur' => 49]);
+    $paid = ['user_id' => $student->id, 'course_id' => $course->id, 'discount_percent' => 0, 'currency' => 'EUR', 'method' => 'manual_transfer', 'status' => 'paid', 'paid_at' => now()];
+    $modules = Order::factory()->create($paid + ['amount' => 49, 'scope' => 'modules']);
+    OrderModule::query()->create(['order_id' => $modules->id, 'module_id' => $module->id, 'unit_price' => 49]);
+    $full = Order::factory()->create($paid + ['amount' => 490, 'scope' => 'full']);
+    completeSellerSettings();
+
+    $lines = fn (Order $order) => array_column($this->actingAs($admin)->withHeader('Accept-Language', 'en')
+        ->postJson("/api/admin/orders/{$order->id}/invoice", invoicePayload())
+        ->assertCreated()
+        ->json('data.lines'), 'designation');
+
+    expect($lines($modules))->toBe(['Curso online — CONSTRUYE — Módulo 1: El solar (acceso de por vida)'])
+        ->and($lines($full))->toBe(['Curso online — CONSTRUYE — Acceso completo (acceso de por vida)']);
 });
 
 it('freezes the seller block into the invoice at issuance', function () {

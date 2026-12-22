@@ -52,6 +52,22 @@ it('keeps one person\'s limit apart from another\'s', function () {
     $this->actingAs($second)->putJson('/api/me/password', [])->assertStatus(422);
 });
 
+it('holds a buyer to ten checkouts a minute, and no one else', function () {
+    $buyer = User::factory()->create();
+
+    for ($i = 0; $i < 10; $i++) {
+        $this->actingAs($buyer)->postJson('/api/checkout', [])->assertUnprocessable();
+    }
+
+    $this->actingAs($buyer)->withHeader('Accept-Language', 'es')->postJson('/api/checkout', [])
+        ->assertTooManyRequests()
+        ->assertHeader('Retry-After')
+        ->assertExactJson(['message' => 'Demasiados intentos. Inténtalo de nuevo en un momento.']);
+
+    // The limit is the buyer's, not the address's.
+    $this->actingAs(User::factory()->create())->postJson('/api/checkout', [])->assertUnprocessable();
+});
+
 it('writes every limit of a route as a number a minute or a named limiter', function () {
     // The form this file's promise covers: «throttle:<n>,<minutes>» or «throttle:<name>».
     $odd = collect(Route::getRoutes()->getRoutes())

@@ -183,25 +183,19 @@ class ProcessPaymentEvent implements ShouldQueue
         }
 
         // `refunded` is Stripe's word that the charge was refunded in full.
-        if (($charge['refunded'] ?? false) === true) {
-            if ($order->markRefunded($refunded)) {
-                AuditLog::record(null, 'order.refunded', $order, [
+        $full = ($charge['refunded'] ?? false) === true;
+
+        // One transaction for the change and its entry: with the change alone
+        // committed, the retried job found it made and never recorded it.
+        DB::transaction(function () use ($order, $charge, $refunded, $full): void {
+            if ($full ? $order->markRefunded($refunded) : $order->recordPartialRefund($refunded)) {
+                AuditLog::record(null, $full ? 'order.refunded' : 'order.partially_refunded', $order, [
                     'source' => $this->provider,
                     'refunded_c' => $refunded,
                     'charge' => $charge['id'] ?? null,
                 ]);
             }
-
-            return;
-        }
-
-        if ($order->recordPartialRefund($refunded)) {
-            AuditLog::record(null, 'order.partially_refunded', $order, [
-                'source' => $this->provider,
-                'refunded_c' => $refunded,
-                'charge' => $charge['id'] ?? null,
-            ]);
-        }
+        });
     }
 
     /**
@@ -214,14 +208,20 @@ class ProcessPaymentEvent implements ShouldQueue
     {
         $order = $this->orderPaidWith($dispute);
 
-        if ($order !== null && $order->markDisputed()) {
-            AuditLog::record(null, 'order.disputed', $order, [
-                'source' => $this->provider,
-                'dispute' => $dispute['id'] ?? null,
-                'reason' => $dispute['reason'] ?? null,
-                'amount_c' => $dispute['amount'] ?? null,
-            ]);
+        if ($order === null) {
+            return;
         }
+
+        DB::transaction(function () use ($order, $dispute): void {
+            if ($order->markDisputed()) {
+                AuditLog::record(null, 'order.disputed', $order, [
+                    'source' => $this->provider,
+                    'dispute' => $dispute['id'] ?? null,
+                    'reason' => $dispute['reason'] ?? null,
+                    'amount_c' => $dispute['amount'] ?? null,
+                ]);
+            }
+        });
     }
 
     /**

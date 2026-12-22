@@ -140,6 +140,49 @@ it('lists the devices without ever sending a session id out', function () {
     $this->actingAs($user)->deleteJson('/api/me/sessions/'.DeviceSessions::publicId(str_repeat('e', 40)))->assertNotFound();
 });
 
+it('signs every other device out from the account page, and no one else\'s', function () {
+    config(['session.driver' => 'database']);
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    signedInOn($user, str_repeat('a', 40), IPHONE, 5);
+    signedInOn($user, str_repeat('b', 40), WINDOWS_EDGE, 50);
+    signedInOn($other, str_repeat('c', 40), IPHONE);
+
+    $this->actingAs($user)->deleteJson('/api/me/sessions')
+        ->assertOk()
+        ->assertExactJson(['data' => ['closed_sessions' => 2]]);
+
+    expect(DB::table('sessions')->whereIn('id', [str_repeat('a', 40), str_repeat('b', 40)])->exists())->toBeFalse()
+        ->and(DB::table('sessions')->where('id', str_repeat('c', 40))->exists())->toBeTrue();
+});
+
+it('never closes the device the request comes from, even named by its own public id', function () {
+    config(['session.driver' => 'database']);
+    $user = User::factory()->create();
+    $current = str_repeat('f', 40);
+    signedInOn($user, $current, IPHONE);
+
+    expect(DeviceSessions::close($user, DeviceSessions::publicId($current), $current))->toBeFalse()
+        ->and(DeviceSessions::closeOthers($user, $current))->toBe(0)
+        ->and(DB::table('sessions')->where('id', $current)->exists())->toBeTrue();
+});
+
+it('lists no device and closes none where sessions are not kept in the database, and says so', function () {
+    config(['session.driver' => 'array']);
+    $user = User::factory()->create();
+    signedInOn($user, str_repeat('d', 40), IPHONE);
+
+    $this->actingAs($user)->getJson('/api/me/sessions')->assertOk()
+        ->assertJsonPath('data', [])
+        ->assertJsonPath('meta.supported', false)
+        ->assertJsonPath('meta.max_devices', config('auth.max_devices'));
+    $this->actingAs($user)->deleteJson('/api/me/sessions')->assertOk()->assertJsonPath('data.closed_sessions', 0);
+    $this->actingAs($user)->deleteJson('/api/me/sessions/'.DeviceSessions::publicId(str_repeat('d', 40)))->assertNotFound();
+
+    expect(DB::table('sessions')->where('id', str_repeat('d', 40))->exists())->toBeTrue()
+        ->and(DeviceSessions::keepNewest($user, 1, str_repeat('e', 40)))->toBe(0);
+});
+
 it('keeps only the newest sessions, never the current one', function () {
     config(['session.driver' => 'database']);
     $user = User::factory()->create();

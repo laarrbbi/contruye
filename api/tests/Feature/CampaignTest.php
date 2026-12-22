@@ -228,6 +228,17 @@ it('lets an admin manage campaigns and refuses dishonest deadlines', function ()
     $this->assertDatabaseCount('campaigns', 0);
 });
 
+it('lists the campaigns for the admin, the newest first, saying which one runs', function () {
+    $course = campaignCourse();
+    $ended = Campaign::factory()->expired()->create(['course_id' => $course->id, 'percent_off' => 20, 'created_at' => now()->subDays(10)]);
+    $running = Campaign::factory()->create(['course_id' => $course->id, 'percent_off' => 15]);
+
+    $data = $this->actingAs(User::factory()->admin()->create())->getJson('/api/admin/campaigns')->assertOk()->json('data');
+
+    expect(collect($data)->map(fn (array $c) => [$c['id'], $c['percent_off'], $c['is_running'], $c['course']['id']])->all())
+        ->toBe([[$running->id, 15, true, $course->id], [$ended->id, 20, false, $course->id]]);
+});
+
 it('forbids campaign management for non-admins', function () {
     $course = campaignCourse();
     $student = User::factory()->create();

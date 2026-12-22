@@ -203,6 +203,19 @@ it('refuses an address that is not one', function () {
     $this->postJson('/api/newsletter', ['email' => 'a@example.es', 'source' => 'otra'])->assertUnprocessable()->assertJsonValidationErrors('source');
 });
 
+it('refuses a newsletter link whose token is not 64 letters long, and changes no one', function (string $address, string $status) {
+    $subscriber = NewsletterSubscriber::query()->create([
+        'email' => 'lector@example.es', 'status' => $status, 'locale' => 'es', 'source' => 'landing',
+        'token' => str_repeat('a', 64), 'unsubscribe_token' => str_repeat('b', 64),
+    ]);
+
+    foreach ([str_repeat('a', 63), str_repeat('b', 65), '', null, ['a']] as $token) {
+        $this->postJson($address, ['token' => $token])->assertUnprocessable()->assertJsonValidationErrors(['token']);
+    }
+
+    expect($subscriber->fresh()->status)->toBe($status);
+})->with([['/api/newsletter/confirm', 'pending'], ['/api/newsletter/unsubscribe', 'confirmed']]);
+
 it('gives the owner the list and the confirmed addresses with their unsubscribe links', function () {
     $admin = User::factory()->create(['role' => 'admin']);
     NewsletterSubscriber::query()->create(['email' => 'confirmada@example.es', 'status' => 'confirmed', 'token' => NewsletterSubscriber::newToken(), 'confirmed_at' => now(), 'source' => 'home']);
@@ -224,4 +237,17 @@ it('gives the owner the list and the confirmed addresses with their unsubscribe 
 
     $student = User::factory()->create();
     $this->actingAs($student)->getJson('/api/admin/newsletter')->assertForbidden();
+});
+
+it('lists the subscribers of the status the admin filters by, and refuses a status there is not', function () {
+    $admin = User::factory()->admin()->create();
+    foreach (['pending', 'confirmed', 'unsubscribed'] as $status) {
+        NewsletterSubscriber::query()->create(['email' => "{$status}@example.es", 'status' => $status, 'token' => NewsletterSubscriber::newToken(), 'confirmed_at' => $status === 'pending' ? null : now()]);
+    }
+
+    foreach (['pending', 'confirmed', 'unsubscribed'] as $status) {
+        expect(collect($this->actingAs($admin)->getJson("/api/admin/newsletter?status={$status}")->assertOk()->json('data'))->pluck('email')->all())
+            ->toBe(["{$status}@example.es"]);
+    }
+    $this->actingAs($admin)->getJson('/api/admin/newsletter?status=deleted')->assertUnprocessable()->assertJsonValidationErrors('status');
 });

@@ -1,9 +1,12 @@
 <?php
 
+use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\Lesson;
 use App\Models\Module;
+use App\Models\NewsPost;
 use App\Models\Order;
+use App\Models\Partner;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Foundation\MaintenanceMode;
@@ -65,6 +68,22 @@ it('words a missing record in the reader\'s language', function () {
         ->getJson('/api/orders/999999')
         ->assertNotFound()
         ->assertExactJson(['message' => 'Not found.']);
+});
+
+it('answers a delete of something already deleted with a not found, in the reader\'s language', function () {
+    $admin = User::factory()->admin()->create();
+    $coupon = Coupon::factory()->create();
+    $partner = Partner::factory()->create();
+    $post = NewsPost::query()->create(['slug' => 'borrar', 'title_es' => 'Borrar', 'summary_es' => 'Borrar', 'body_es' => 'Borrar']);
+
+    foreach (["/api/admin/coupons/{$coupon->id}", "/api/admin/partners/{$partner->id}", "/api/admin/news/{$post->id}"] as $url) {
+        $this->actingAs($admin)->deleteJson($url)->assertNoContent();
+
+        // Sent again (a retry after a lost answer, a second tab): nothing left to delete.
+        $this->actingAs($admin)->withHeader('Accept-Language', 'es')->deleteJson($url)
+            ->assertNotFound()
+            ->assertExactJson(['message' => 'No encontrado.']);
+    }
 });
 
 it('says in the reader\'s language that requests came too fast', function () {

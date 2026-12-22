@@ -46,6 +46,11 @@ it('publishes identity and contact, and never the fiscal-only fields', function 
     expect(json_encode($data))->not->toContain('ES91 2100');
 });
 
+it('tells the browser to ask again for the seller\'s profile every time', function () {
+    expect($this->getJson('/api/business')->assertOk()->headers->get('Cache-Control'))->toContain('no-cache')
+        ->not->toContain('max-age=');
+});
+
 it('turns the ways people actually type a number into one it can dial', function (string $typed, ?string $expected) {
     expect(BusinessProfile::international($typed))->toBe($expected);
 })->with([

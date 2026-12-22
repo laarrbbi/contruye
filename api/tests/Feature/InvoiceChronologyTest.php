@@ -52,7 +52,7 @@ it('still lets the first invoice of a year be backdated', function () {
         ->assertJsonPath('data.issued_at', '2026-09-01');
 });
 
-it('refuses a second invoice for the same order with a 422, not a 500', function () {
+it('refuses a second invoice for the same order with a 409, not a 500', function () {
     $order = Order::factory()->paid()->create();
 
     issueFor($order)->assertCreated();

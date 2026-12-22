@@ -152,8 +152,10 @@ class AssistantController extends Controller
             'note' => ['required', 'string', 'max:160'],
         ]);
         $user = User::query()->where('email', User::normalizeEmail($data['email']))->firstOrFail();
-        $entry = $credits->grant($user, (int) $data['credits'], $data['note']);
-        AuditLog::record($request->user(), 'assistant.credits_granted', $user, ['credits' => (int) $data['credits'], 'entry' => $entry->id]);
+        DB::transaction(function () use ($request, $credits, $user, $data): void {
+            $entry = $credits->grant($user, (int) $data['credits'], $data['note']);
+            AuditLog::record($request->user(), 'assistant.credits_granted', $user, ['credits' => (int) $data['credits'], 'entry' => $entry->id]);
+        });
 
         // The balance as the student sees it (Credits::peek): with this month's allowance, written or not.
         $course = Indexer::course();

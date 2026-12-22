@@ -38,3 +38,19 @@ it('puts each film of the package on the lesson its heading names, with its leng
     expect(Lesson::query()->whereNotNull('bunny_video_id')->count())->toBe(9)
         ->and($untouched->fresh()->bunny_video_id)->toBeNull();
 });
+
+it('puts each film on the lesson of its number, wherever its module is shown', function () {
+    $course = Course::factory()->create();
+    $modules = [];
+    foreach (PreviewVideoSeeder::films() as $film) {
+        // Module 1 shown second, Module 2 first.
+        $modules[$film['module']] ??= Module::factory()->create(['course_id' => $course->id, 'kind' => 'phase', 'number' => $film['module'], 'order' => 3 - $film['module']]);
+        Lesson::factory()->create(['module_id' => $modules[$film['module']]->id, 'number' => CourseSource::lessonNumber($film['title']), 'title_es' => $film['title'], 'bunny_video_id' => null]);
+    }
+
+    (new PreviewVideoSeeder)->run();
+
+    expect(Lesson::query()->where('number', '1.1')->value('bunny_video_id'))->toBe('CONSTRUYE_M1_L1.1')
+        ->and(Lesson::query()->where('number', '2.1')->value('bunny_video_id'))->toBe('CONSTRUYE_M2_L2.1')
+        ->and(Lesson::query()->whereNull('bunny_video_id')->count())->toBe(0);
+});

@@ -8,6 +8,7 @@ use App\Models\Review;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -70,13 +71,14 @@ class ReviewController extends Controller
             'admin_note' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $review->update([
-            'status' => $validated['status'],
-            'admin_note' => $validated['admin_note'] ?? null,
-            'approved_at' => $validated['status'] === 'approved' ? now() : null,
-        ]);
-
-        AuditLog::record($request->user(), "review.{$validated['status']}", $review);
+        DB::transaction(function () use ($request, $review, $validated): void {
+            $review->update([
+                'status' => $validated['status'],
+                'admin_note' => $validated['admin_note'] ?? null,
+                'approved_at' => $validated['status'] === 'approved' ? now() : null,
+            ]);
+            AuditLog::record($request->user(), "review.{$validated['status']}", $review);
+        });
 
         return response()->json(['data' => [
             'id' => $review->id,
@@ -86,8 +88,10 @@ class ReviewController extends Controller
 
     public function destroy(Request $request, Review $review): Response
     {
-        AuditLog::record($request->user(), 'review.deleted', $review);
-        $review->delete();
+        DB::transaction(function () use ($request, $review): void {
+            AuditLog::record($request->user(), 'review.deleted', $review);
+            $review->delete();
+        });
 
         return response()->noContent();
     }

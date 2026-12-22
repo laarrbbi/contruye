@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\Module;
 use App\Models\Order;
@@ -52,6 +53,33 @@ it('names the order on the session and on its payment', function () {
         ->and($params['line_items'][0]['price_data']['unit_amount'])->toBe(49000)
         ->and($params['metadata'])->toBe(['order_id' => (string) $order->id])
         ->and($params['payment_intent_data']['metadata'])->toBe(['order_id' => (string) $order->id]);
+});
+
+it('asks Stripe for the quoted total in euro cents', function () {
+    $sent = new ArrayObject;
+    ApiRequestor::setHttpClient(new class($sent) implements ClientInterface
+    {
+        public function __construct(private ArrayObject $sent) {}
+
+        public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1', $maxNetworkRetries = null)
+        {
+            $this->sent->append($params);
+
+            return [json_encode(['id' => 'cs_test_11', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/cs_test_11']), 200, []];
+        }
+    });
+    app()->instance(StripeService::class, new StripeService(new StripeClient('sk_test_dummy'), 'whsec_dummy'));
+
+    $course = Course::factory()->create(['status' => 'published', 'price_eur' => 490]);
+    Coupon::factory()->create(['code' => 'CARD20', 'percent_off' => 20, 'max_uses' => null]);
+
+    $this->actingAs(User::factory()->create())->postJson('/api/checkout', [
+        'course_id' => $course->id, 'method' => 'stripe', 'coupon_code' => 'CARD20',
+    ])->assertCreated()->assertJsonPath('data.order.amount', 392);
+
+    expect($sent)->toHaveCount(1)
+        ->and($sent[0]['line_items'][0]['price_data']['currency'])->toBe('eur')
+        ->and($sent[0]['line_items'][0]['price_data']['unit_amount'])->toBe(39200);
 });
 
 it('says on Stripe\'s page what the payment buys, in the buyer\'s language', function (string $locale, string $scope, array $numbers, string $expected) {

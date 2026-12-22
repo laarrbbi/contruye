@@ -120,6 +120,19 @@ it('rejects reviews from non-buyers and guests', function () {
     $this->assertDatabaseCount('reviews', 0);
 });
 
+it('neither shows nor takes reviews of a course that is not published', function () {
+    $course = publishedCourse();
+    $student = enrolledStudent($course);
+    Review::factory()->create(['course_id' => $course->id, 'status' => 'approved', 'approved_at' => now(), 'body' => 'Una reseña ya aprobada.']);
+    $course->update(['status' => 'draft']);
+
+    $this->getJson("/api/courses/{$course->slug}/reviews")->assertNotFound()->assertDontSee('Una reseña ya aprobada.');
+    $this->actingAs($student)->postJson("/api/courses/{$course->slug}/reviews", ['rating' => 5, 'body' => 'Muy útil para mi primera promoción.'])
+        ->assertNotFound();
+
+    expect(Review::query()->where('user_id', $student->id)->exists())->toBeFalse();
+});
+
 it('validates the rating range', function () {
     $course = publishedCourse();
     $student = enrolledStudent($course);
@@ -233,6 +246,25 @@ it('lets an admin approve and reject reviews but not author them', function () {
     $this->getJson("/api/courses/{$course->slug}/reviews")
         ->assertOk()
         ->assertJsonPath('meta.count', 0);
+});
+
+it('records each moderation, and moderates to approved or rejected only', function () {
+    $admin = User::factory()->admin()->create();
+    $review = Review::factory()->create();
+
+    $this->actingAs($admin)->postJson("/api/admin/reviews/{$review->id}/moderate", ['status' => 'pending'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['status']);
+    $this->actingAs($admin)->postJson("/api/admin/reviews/{$review->id}/moderate", ['status' => 'approved', 'admin_note' => str_repeat('x', 1001)])
+        ->assertUnprocessable()->assertJsonValidationErrors(['admin_note']);
+    expect($review->fresh()->status)->toBe('pending');
+
+    $this->actingAs($admin)->postJson("/api/admin/reviews/{$review->id}/moderate", ['status' => 'approved'])->assertOk();
+    expect($review->fresh()->approved_at)->not->toBeNull();
+    $this->actingAs($admin)->postJson("/api/admin/reviews/{$review->id}/moderate", ['status' => 'rejected', 'admin_note' => 'Fuera de tema'])->assertOk();
+    expect($review->fresh())->status->toBe('rejected')->approved_at->toBeNull()->admin_note->toBe('Fuera de tema');
+
+    expect(AuditLog::query()->where('auditable_id', $review->id)->orderBy('id')->get()->map(fn (AuditLog $entry) => [$entry->action, $entry->user_id])->all())
+        ->toBe([['review.approved', $admin->id], ['review.rejected', $admin->id]]);
 });
 
 it('filters the moderation list by a review\'s status, and refuses any other', function () {

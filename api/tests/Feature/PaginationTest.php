@@ -154,6 +154,21 @@ it('reads page and per_page by one rule on every list', function (string $list, 
     }
 })->with('paginated lists');
 
+it('tells on every list how many rows there are, and answers a page past the last with none', function (string $list) {
+    [$reader, $url] = paginationFixture($list);
+    $get = fn (string $query) => ($reader === null ? $this : $this->actingAs($reader))
+        ->getJson($url.(str_contains($url, '?') ? '&' : '?').$query);
+
+    $get('')->assertOk()
+        ->assertJsonStructure(['data', 'meta' => ['current_page', 'last_page', 'per_page', 'total']])
+        ->assertJsonPath('meta.total', 2);
+
+    $get('page=3&per_page=1')->assertOk()
+        ->assertJsonPath('data', [])
+        ->assertJsonPath('meta.total', 2)
+        ->assertJsonPath('meta.last_page', 2);
+})->with('paginated lists');
+
 it('ends every list\'s order on a unique key, so no row is on two pages', function (string $list, int $size, int $max, array $key) {
     [$reader, $url] = paginationFixture($list);
 

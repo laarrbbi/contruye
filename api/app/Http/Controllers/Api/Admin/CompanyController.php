@@ -8,6 +8,7 @@ use App\Models\Company;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -53,8 +54,10 @@ class CompanyController extends Controller
     public function update(Request $request, Company $company): JsonResponse
     {
         $validated = $request->validate(['is_visible' => ['required', 'boolean']]);
-        $company->update($validated);
-        AuditLog::record($request->user(), $company->is_visible ? 'company.shown' : 'company.hidden', $company);
+        DB::transaction(function () use ($request, $company, $validated): void {
+            $company->update($validated);
+            AuditLog::record($request->user(), $company->is_visible ? 'company.shown' : 'company.hidden', $company);
+        });
 
         return response()->json(['data' => ['id' => $company->id, 'is_visible' => $company->is_visible]]);
     }
@@ -78,12 +81,16 @@ class CompanyController extends Controller
                 'message' => __('The list changed before this was applied. Check what the filter finds now and try again.'),
             ], 409);
         }
-        $count = $query->where('is_visible', '!=', $visible)->update(['is_visible' => $visible, 'updated_at' => now()]);
+        $count = DB::transaction(function () use ($request, $query, $visible): int {
+            $count = $query->where('is_visible', '!=', $visible)->update(['is_visible' => $visible, 'updated_at' => now()]);
+            AuditLog::record($request->user(), $visible ? 'companies.shown' : 'companies.hidden', null, [
+                'count' => $count,
+                'filters' => $request->only(['q', 'category', 'province', 'visible']),
+            ]);
+
+            return $count;
+        });
         Company::forgetCounts();
-        AuditLog::record($request->user(), $visible ? 'companies.shown' : 'companies.hidden', null, [
-            'count' => $count,
-            'filters' => $request->only(['q', 'category', 'province', 'visible']),
-        ]);
 
         return response()->json(['data' => ['updated' => $count]]);
     }

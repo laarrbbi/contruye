@@ -3,6 +3,7 @@
 use App\Models\Province;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 it('registers a new student and logs them in', function () {
     $response = $this->postJson('/api/register', [
@@ -110,6 +111,15 @@ it('refuses a phone number that is neither a Spanish mobile nor international', 
     'French mobile with its home zero after +33' => ['+33 06 12 34 56 78'],
     'the same, with 00 for +' => ['0033 06 12 34 56 78'],
 ]);
+
+it('refuses a sign-up in a language the platform does not speak', function () {
+    $this->postJson('/api/register', [
+        'name' => 'Hans', 'email' => 'hans@example.org', 'phone' => '+49 151 2345 6789',
+        'password' => 'una-frase-de-paso', 'password_confirmation' => 'una-frase-de-paso', 'locale' => 'de',
+    ])->assertUnprocessable()->assertJsonValidationErrors(['locale']);
+
+    $this->assertDatabaseMissing('users', ['email' => 'hans@example.org']);
+});
 
 it('logs in with valid credentials', function () {
     $province = Province::query()->firstOrCreate(['code' => 28], ['name_es' => 'Madrid', 'name_en' => 'Madrid']);
@@ -235,6 +245,18 @@ it('throttles the auth routes at ten attempts a minute per IP', function () {
     ])->assertStatus(429);
 });
 
+it('counts sign-in attempts per address: another address is not held back', function () {
+    $user = User::factory()->create(['password' => Hash::make('password123')]);
+    $from = fn (string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip]);
+
+    foreach (range(1, 10) as $ignored) {
+        $from('203.0.113.7')->postJson('/api/login', ['email' => $user->email, 'password' => 'wrong'])->assertUnprocessable();
+    }
+    $from('203.0.113.7')->postJson('/api/login', ['email' => $user->email, 'password' => 'wrong'])->assertStatus(429);
+
+    $from('198.51.100.9')->postJson('/api/login', ['email' => $user->email, 'password' => 'password123'])->assertOk();
+});
+
 it('ends the session on logout: guard dropped, session flushed, CSRF token rotated', function () {
     $user = User::factory()->create(['password' => 'password123']);
 
@@ -266,6 +288,42 @@ it('ends the session on logout: guard dropped, session flushed, CSRF token rotat
     $this->app['auth']->forgetGuards();
 
     $this->getJson('/api/me')->assertUnauthorized();
+});
+
+// A session that existed before a sign-in (planted by someone else, or left by
+// the last person at a shared computer) is not the one that signs in.
+it('gives the device a new session and form token when it signs in, signs up or changes its password', function () {
+    $user = User::factory()->create(['email' => 'ana@example.es', 'password' => Hash::make('the-old-password')]);
+    $cookie = config('session.cookie');
+    $planted = Str::random(40);
+    $session = fn () => [session()->getId(), session()->token()];
+    // JSON requests carry the browser's cookies only when asked to.
+    $this->withCredentials();
+
+    // The planted cookie is honoured: a request that signs nobody in keeps its id and token.
+    $this->withCookie($cookie, $planted)->withSession(['_token' => 'planted-token'])->getJson('/api/provinces')->assertOk();
+    expect($session())->toBe([$planted, 'planted-token']);
+
+    $this->withCookie($cookie, $planted)->withSession(['_token' => 'planted-token'])
+        ->postJson('/api/login', ['email' => 'ana@example.es', 'password' => 'the-old-password'])->assertOk();
+    [$id, $token] = $session();
+    expect($id)->not->toBe($planted)->and($token)->not->toBe('planted-token');
+
+    $this->app['auth']->forgetGuards();
+    $this->withCookie($cookie, $planted)->withSession(['_token' => 'planted-token'])->postJson('/api/register', [
+        'name' => 'Nueva Alumna', 'email' => 'nueva@example.es', 'phone' => '612345678',
+        'password' => 'una-frase-de-paso', 'password_confirmation' => 'una-frase-de-paso',
+    ])->assertCreated();
+    [$id, $token] = $session();
+    expect($id)->not->toBe($planted)->and($token)->not->toBe('planted-token');
+
+    // A fresh session for the last step: the one above now holds the new account.
+    $this->app['auth']->forgetGuards();
+    $this->flushSession();
+    $this->actingAs($user)->withCookie($cookie, $planted)->putJson('/api/me/password', [
+        'current_password' => 'the-old-password', 'password' => 'a-brand-new-one', 'password_confirmation' => 'a-brand-new-one',
+    ])->assertOk();
+    expect(session()->getId())->not->toBe($planted);
 });
 
 it('ignores an email or password change submitted to the profile endpoint', function () {

@@ -66,6 +66,17 @@ it('answers 500 when the app cannot write where it keeps the buyers\' receipts',
     Exceptions::assertReported(fn (RuntimeException $e) => str_contains($e->getMessage(), 'cannot write to'));
 });
 
+it('answers 500 when the cache does not answer or the compiled pages have nowhere to go', function (array $broken, string $said) {
+    config(['cache.stores.broken' => ['driver' => 'database', 'table' => 'no_such_table']] + $broken);
+
+    $this->get('/up')->assertStatus(500)->assertDontSee('no_such_table');
+    Exceptions::assertReported(fn (RuntimeException $e) => str_starts_with($e->getMessage(), $said));
+})->with([
+    'the cache' => [['cache.default' => 'broken'], 'Health: the cache does not answer.'],
+    // Under a file, where no one can make a directory: the health page would make a missing one when it compiles itself.
+    'the compiled pages' => [['view.compiled' => __FILE__.'/views'], 'Health: the app cannot write to '.__FILE__.'/views.'],
+]);
+
 it('answers 500 when no queue worker has taken a job that has been due for ten minutes', function () {
     config(['queue.default' => 'database']);
 
